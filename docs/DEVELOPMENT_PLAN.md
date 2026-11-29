@@ -104,6 +104,7 @@
 - Официальный README всё ещё помечает Vulkan backend в `sokol_gfx.h` как experimental.
 - В `sokol_app.h` Linux+Vulkan перечислен как поддерживаемый target, но с общей пометкой highly experimental; серьёзная frame-pacing проблема отдельно указана для Windows+NVIDIA с FIFO, а swap interval отмечен как неподдерживаемый на Vulkan.
 - В upstream `linux-wallpaperengine` на изученном commit Sokol зафиксирован на `662761bc242382216f8d508cde3d5ee317cc34f3` (2026-08-17), а не на текущей версии Sokol.
+- На том же upstream commit `xmake.lua` линкует `slang-compiler` и `slang-rt`; `shader_backend.cpp` передаёт исходные строки в `shader_slang_compile.cpp`, который компилирует GLSL в SPIR-V во время выполнения. У GARGANTUA-Δ9 четыре фиксированных shader stage, поэтому этот runtime compiler/cache можно заменить build-time glslang compilation.
 - В Sokol issue #1542 среди недостающих swapchain возможностей перечислен HDR для Linux+Vulkan. Это HDR вывод через swapchain, а не поддержка float intermediate texture. Для нашей сцены нужен RGBA16F intermediate target, но SDR финальный вывод.
 - Открытый Vulkan TODO issue #1391 перечисляет дальнейшую работу над barrier system, allocator integration/VMA, multi-swapchain passes и native resource injection. Это сигнал о продолжающемся развитии backend, а не доказательство конкретной ошибки на RX 5600 XT.
 
@@ -116,7 +117,7 @@
 
 ### Build strategy
 
-Сохранять xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
+Сохранять xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
 
 Итоговый target не должен линкуется с Sokol или Slang runtime. Шейдеры сцены (четыре GLSL stage) переводятся на Vulkan GLSL 450 и компилируются в SPIR-V при сборке с glslangValidator; spirv-val используется как build/test tool. На целевой системе остаются Vulkan loader/driver и X11 библиотеки.
 
