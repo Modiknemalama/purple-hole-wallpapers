@@ -14,6 +14,49 @@ Never remove a library based only on its name. For every candidate, trace:
 5. runtime call sites, CLI/config options and asset paths;
 6. generated assets and packaging/install rules.
 
+## Pinned upstream static build inventory (pre-import)
+
+This is a read-only inspection of `AzPepoze/linux-wallpaperengine` at `dbc43d6447609a8845817fe0d5fb5bc473bee625`, not a build result and not yet a complete call-graph audit. Source file: [xmake.lua at the pinned revision](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/xmake.lua) (625 lines; blob `d96b43bf5ae26d9dd6957e48eda4284fe1e8e111`).
+
+### Main executable target
+
+The `linux-wallpaperengine` target (xmake lines 155–231) is a broad source glob over `src/**.cpp`, with plugin sources excluded. It declares:
+
+| Category | Pinned xmake declarations | Initial interpretation |
+|---|---|---|
+| Core packages | `sokol`, `linmath.h`, `vulkan-headers`, `lz4`, `cjson`, `stb`, `miniaudio`, `quickjs` | Sokol/Vulkan graphics; math; package/texture handling; JSON; image codecs; audio; SceneScript runtime. Trace each remaining call path after import. |
+| System links | `slang-compiler`, `slang-rt`, `vulkan`, `X11`, `Xcursor`, `Xi`, `avformat`, `avcodec`, `avutil`, `swscale`, `swresample`, `va`, `va-drm`, `drm`, `dl`, `m`, `pthread` | Includes runtime shader compilation, video/VA-API, X11/input and generic engine services. These are current upstream links, not the target's final runtime list. |
+| Optional package | `imgui` | Added in debug/asan/ubsan builds for developer UI. |
+| Generated/vendor inputs | `third_party/smaa/SMAA.hlsl`, `third_party/fxaa/FXAA3_11.h` | Embedded into generated C++ includes during xmake load; preserve their license/provenance if the relevant paths remain. |
+
+The main source target defines `LWE_WEB` and `LWE_LAYER_SHELL`, and compiles a broad source set. Removing a dependency requires narrowing both the source glob and its target declarations; changing only `add_packages`/link flags is insufficient.
+
+### Optional/plugin targets
+
+| Target/option | Current upstream behavior | Target direction |
+|---|---|---|
+| `web` / `linux-wallpaperengine-webrender` | Optional Qt6 WebEngine helper, separate executable | Remove from single-scene runtime. |
+| `layer_shell` / `wayland` | Optional Wayland layer-shell plugin; generates protocol code and links Wayland/Vulkan | Exclude from initial X11-only target. |
+| `x11` | Shared plugin containing `x11_desktop.cpp`; links X11 + Xrandr | Reuse algorithms selectively, but replace plugin loading with native Xlib ownership. |
+| `mpris` | Optional shared plugin; links systemd and uses stb/media metadata | Remove. |
+| `xkbcommon` | Optional text-input support for debug UI on Wayland | Remove with Wayland/debug UI unless a proven remaining need exists. |
+
+The only Git submodule declared at this revision is `third_party/wlr-protocols` (Wayland layer-shell protocol XML). Do not initialize/import it into the target if the Wayland path is excluded; verify whether any remaining build rule references it first.
+
+### High-value source entry points
+
+- `src/app/main.cpp`: defines `SOKOL_VULKAN`, includes Sokol App/GFX and the audio engine, initializes/shuts down audio, and loads platform plugins. This is the startup boundary to specialize.
+- `src/app/frame_loop.cpp`: calls `AudioEngine::update` and forwards audio spectrum bands into SceneScript. Audio removal must include this per-frame path, not only CLI flags.
+- `src/wallpaper/2d/scene_2d.cpp`: generic scene runtime and Sokol app coupling; use only as a dependency map, not as the target architecture.
+- `src/app/platform/x11_desktop/x11_desktop.cpp`: X11 desktop helper currently built as a plugin; inspect which XRandR/EWMH routines can be detached.
+- `src/shared/graphics/passes/` and `src/shared/graphics/backend/sokol/`: upstream Sokol pass/backend implementation; the target replaces this boundary with direct Vulkan.
+
+### Tests and tools
+
+The pinned xmake file defines many opt-in unit-test targets. Several explicitly link Sokol, QuickJS, LZ4, cJSON, stb, or FFmpeg. Preserve useful pure-math/CLI tests, but remove or rewrite tests coupled to deleted subsystems as part of the corresponding focused change. Do not retain the entire universal test graph by default.
+
+**Audit boundary:** these declarations establish what upstream currently builds and links. They do not prove which shared libraries the final executable loads on the target machine, nor which individual source files are dead. Complete the call graph after the source import and verify the resulting binary with dynamic-link inspection.
+
 ## Target runtime boundary
 
 Required capability groups:
