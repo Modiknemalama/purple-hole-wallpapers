@@ -14,7 +14,7 @@ Status: source-level mathematical correction for the standalone LUT prototype. R
 In the weak-field limit, the legacy acceleration gives a leading deflection magnitude of approximately `2*uLens/b`. Schwarzschild's leading deflection is `4*M/b`; matching the two gives
 
 \[
-M_{\\mathrm{eff}} = \\frac{uLens}{2} = 0.45.
+M_{\mathrm{eff}} = \frac{uLens}{2} = 0.45.
 \]
 
 This also matches the legacy shadow parameter because `3*sqrt(3)*M_eff = 2.598*uLens`. It is a compatibility normalization for the existing fixed `uLens`; it does not prove that the legacy numerical integrator is an exact Schwarzschild solver.
@@ -36,13 +36,13 @@ The old `r < 1` capture cutoff is a separate legacy scene rule. Do not silently 
 The LUT parameter `b` is the Schwarzschild impact parameter. For a static observer, the local launch angle obeys
 
 \[
-\\sin\\alpha = \\frac{b}{R_o}\\sqrt{1-\\frac{2M_{\\mathrm{eff}}}{R_o}}.
+\sin\alpha = \frac{b}{R_o}\sqrt{1-\frac{2M_{\mathrm{eff}}}{R_o}}.
 \]
 
 A flat-space ray with the same local launch angle has Euclidean impact `R_o*sin(alpha)`. Therefore its angular sweep is
 
 \[
-\\Phi_{\\mathrm{flat}} = \\frac{\\pi}{2} + \\arccos(\\sin\\alpha).
+\Phi_{\mathrm{flat}} = \frac{\pi}{2} + \arccos(\sin\alpha).
 \]
 
 The previous expression `π/2 + acos(b/R_o)` incorrectly treated the curved-spacetime impact parameter as the Euclidean impact parameter. This overestimated the deflection toward the high-impact edge of the LUT.
