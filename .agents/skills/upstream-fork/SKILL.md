@@ -12,6 +12,9 @@ description: Preserve upstream provenance while specializing linux-wallpaperengi
 3. Pin upstream repository and exact commit: AzPepoze/linux-wallpaperengine, dbc43d6447609a8845817fe0d5fb5bc473bee625.
 4. Inspect upstream LICENSE and all relevant third-party notices before copying.
 5. Treat Gargantua-Delta9 PR #1 as scene-specific patch provenance, not as the full engine source.
+6. Audit the PR branch for excluded assets and behavior before importing: its current head still contains `scene.pkg`, `sounds/gargantua-ambient.wav` and audio references in SceneScript.
+7. Review launcher semantics against the target specification. The current PR launcher checks both maximize atoms but scans all stacked client windows rather than `_NET_ACTIVE_WINDOW`; its README says fullscreen and its function/environment names are misleading. Rewrite to active-window-only before reuse.
+8. Treat the PR's Sokol Vulkan backend and its universal-engine dependency installer as temporary upstream integration material, not the target's direct Vulkan architecture or runtime dependency list.
 
 ## Import requirements
 
