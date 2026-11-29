@@ -109,123 +109,51 @@ Sokol не удалять заранее: это существующий graphi
 
 Финальную структуру определять после dependency audit. Не создавать параллельный набор `src/platform/x11` и `src/renderer/vulkan`, если соответствующие модули upstream уже выполняют нужные функции. Предпочитать адаптацию существующих модулей с сохранением понятной истории изменений.
 
-## 4. Оконная система и взаимодействие с рабочим столом
+## 4. X11 desktop integration внутри upstream fork
 
-### Окно
+Не создавать отдельную Xlib-платформу рядом с upstream. Базовый код уже содержит `src/app/platform/x11_desktop/`, platform/layer backend и интеграцию оконного цикла с Sokol app. Сначала исследовать существующий путь создания desktop window и выбора output.
 
-Использовать Xlib напрямую. Создавать окно на выбранном RandR output и до map задавать EWMH hints:
+План адаптации:
 
-- _NET_WM_WINDOW_TYPE_DESKTOP;
-- _NET_WM_STATE_BELOW;
-- _NET_WM_STATE_STICKY;
-- _NET_WM_STATE_SKIP_TASKBAR;
-- _NET_WM_STATE_SKIP_PAGER.
+- сохранить текущую реализацию X11 desktop window и менять её только для подтверждённых проблем Cinnamon;
+- проверить EWMH window type/state, stacking, geometry и поведение на нескольких outputs;
+- использовать уже существующий XRandR/output selection, если он покрывает нужный сценарий;
+- оставить pointer source `x11` и существующий input path, если они корректно работают;
+- исправление рекурсивного поиска окна и чтения `_NET_WM_NAME`/legacy `WM_NAME` из PR #1 перенести в соответствующий upstream module;
+- правило pause-on-maximize реализовать в текущем platform/app lifecycle, не вводить отдельный внешний watcher, если это можно сделать внутри приложения.
 
-Нужно проверить поведение именно на Cinnamon: EWMH hints являются соглашением с window manager, а не гарантией, что любое DE разместит окно идентично.
+Семантика паузы остаётся согласованной: активное окно должно иметь одновременно `_NET_WM_STATE_MAXIMIZED_HORZ` и `_NET_WM_STATE_MAXIMIZED_VERT`. Не подменять это `_NET_WM_STATE_FULLSCREEN`.
 
-Одна копия приложения обслуживает один output. По умолчанию выбирать primary output; CLI --output HDMI-A-0 позволяет явно выбрать монитор. Не делать multi-monitor renderer до проверки первой версии.
+## 5. Vulkan rendering path внутри форка
 
-### Курсор и клик
+Vulkan уже используется upstream через Sokol GFX backend. Не создавать вручную второй instance/device/swapchain/command scheduler. Использовать текущие graphics abstractions, пока не найдено конкретное ограничение, которое нельзя устранить внутри существующего backend.
 
-- Положение курсора опрашивать через XQueryPointer и переводить в координаты выбранного output.
-- Сглаживание и преобразование координат выполнять в SceneState.
-- Для глобального click pulse использовать XInput2 XI_RawButtonPress, выбранный на root window. Raw events не требуют grab и не должны перехватывать клики.
-- Если XInput2 недоступен, приложение продолжает работать с параллаксом, а click pulse отключается с предупреждением. Не использовать глобальный pointer grab.
+Задачи по графике:
 
-### Пауза при максимизированном окне
+1. Проследить путь создания Sokol device/backend до Vulkan и определить, где задаются format, usage и lifetime render targets.
+2. Перенести HDR patch из PR #1 в актуальный fork: RGBA16F только для нужного именованного offscreen target; не переводить автоматически все промежуточные ping-pong buffers в HDR.
+3. Проверить fallback формата и диагностические сообщения на RX 5600 XT / RADV.
+4. Сохранить существующий механизм render pass / effect chain и named target, используемый raymarch → post.
+5. Проверить, что 0.55 scale применяется к нужному эффекту, а не к физическому окну или swapchain.
+6. Использовать upstream diagnostics/render observer для проверки фактических размеров и форматов target-ов.
+7. Изменять Vulkan backend напрямую только если Sokol abstraction не позволяет реализовать требуемое поведение или обнаружена ошибка backend.
 
-Сохраняем согласованное ранее поведение: пауза при активном окне, у которого одновременно присутствуют _NET_WM_STATE_MAXIMIZED_HORZ и _NET_WM_STATE_MAXIMIZED_VERT. Не заменять это проверкой _NET_WM_STATE_FULLSCREEN: fullscreen и maximized — разные состояния.
+Точные Vulkan image layouts, semaphores, fences и swapchain ownership остаются ответственностью существующего Sokol backend. Не дублировать их в scene-specific коде.
 
-Проверять active window через _NET_ACTIVE_WINDOW, затем читать его _NET_WM_STATE. Опрос можно делать с небольшой частотой (например, 4 раза/сек), а не каждый кадр. При паузе прекращать GPU submissions и ожидать событий/следующей проверки; при возобновлении сбрасывать dt, чтобы не было скачка phase.
+## 6. Shader passes и shader toolchain
 
-## 5. Vulkan rendering path inside the fork
+Не переводить шейдеры автоматически на Vulkan GLSL 450 и не вводить независимую glslang build pipeline до проверки того, как закреплённый upstream загружает и компилирует shader passes.
 
-### GPU и surface
+Сначала:
 
-1. Создать Vulkan instance с VK_KHR_surface и VK_KHR_xlib_surface.
-2. Создать Xlib surface через vkCreateXlibSurfaceKHR.
-3. Выбрать physical device, у которого есть graphics queue и present support для именно этой surface.
-4. Выбрать queue family и создать logical device с VK_KHR_swapchain.
-5. Проверить format features для RGBA16F: color attachment + sampled image.
-6. Получить surface capabilities, formats и present modes, создать swapchain.
+- проследить `pass_loader`, `shader_pass`, shader compiler и Sokol pipeline creation;
+- определить фактический shader language/toolchain на pinned commit;
+- сохранить существующий механизм descriptor/sampler binding и uniform updates;
+- проверить оба pass-а на неизменённом shader source;
+- перенести только необходимые shader compatibility fixes из исходной сцены/PR;
+- сравнить intermediate raymarch target и финальный post output с baseline.
 
-Не выбирать GPU только по названию или максимальной мощности. Критерий — совместимость graphics/present queue и необходимые форматы. Логировать выбранный GPU, driver, Vulkan API version и форматы.
-
-### Два прохода
-
-    X11 / Vulkan swapchain
-              |
-              v
-      Pass 1: Raymarch
-      target = output * 0.55
-      format = RGBA16F
-              |
-              v
-      Pass 2: Post
-      input = raymarch target
-      output = swapchain image
-              |
-              v
-           Present
-
-Для 1920×1080 raymarch target равен 1056×594. Округление размера должно быть детерминированным и не давать нулевые размеры на маленьких окнах.
-
-Создавать по одному offscreen target на frame-in-flight. Один общий target при двух кадрах в полёте может быть перезаписан следующим кадром, пока предыдущий post pass ещё его читает. Альтернатива — один кадр в полёте, но она снижает CPU/GPU overlap. Рекомендуется два набора frame resources.
-
-### HDR и вывод
-
-- Первый target — VK_FORMAT_R16G16B16A16_SFLOAT, если поддерживаются color attachment и sampled image usage.
-- Если формат недоступен, проверить VK_FORMAT_R32G32B32A32_SFLOAT. Не переходить молча на RGBA8: это теряет значения выше 1 до post-process.
-- Post shader уже выполняет tone mapping и gamma encoding (pow(..., 1/2.2)). Поэтому предпочтителен swapchain UNORM format с подходящим nonlinear color space; нельзя автоматически выбирать SRGB format и получить двойное gamma conversion.
-- Проверить все доступные surface formats. Если доступен только SRGB attachment, изменить output conversion осознанно и сравнить screenshot.
-
-### Synchronization и ресурсы
-
-Сначала исследовать и сохранить существующий механизм синхронизации Sokol/Vulkan. Не создавать второй независимый Vulkan frame scheduler поверх upstream. Любые изменения render-target ownership и frames-in-flight делать в текущей архитектуре backend.
-
-Для целевой сцены проверить:
-
-- два frames-in-flight (если это соответствует существующему backend lifecycle);
-- command pool/buffer, fence и acquire/render semaphores на frame;
-- image-in-flight fence tracking для swapchain images;
-- отдельный raymarch target на frame slot;
-- descriptor set для raymarch UBO и descriptor set для post UBO + sampled image;
-- переход offscreen target из color attachment в shader read;
-- переход swapchain image в color attachment и затем в present layout через render pass/layout transitions.
-
-На resize: остановить использование старых swapchain resources, дождаться GPU, пересоздать swapchain-dependent targets/framebuffers/descriptors. Не пересоздавать Vulkan instance/device при обычном resize.
-
-В debug build включать Khronos validation layer, если он установлен. Ошибки validation — блокирующие для соответствующего этапа.
-
-## 6. Перенос GLSL и uniform-ов
-
-Исходные шейдеры написаны в legacy GLSL стиле:
-
-- attribute, varying;
-- texture2D;
-- gl_FragColor;
-- отдельные uniform variables без Vulkan descriptor layout.
-
-Для Vulkan нужны явные vertex input locations, varying locations, fragment output, descriptor set/binding и uniform block layout.
-
-Не делать глобальный regex-rewrite всех файлов. У нас только четыре stage-файла, поэтому лучше один раз явно перевести их на Vulkan GLSL 450, сохранив математику raymarch/post без изменений.
-
-Предлагаемая схема:
-- set 0, binding 0: uniform buffer текущего pass;
-- set 0, binding 1: combined image sampler только у post pass;
-- vertex input: position и UV;
-- fragment output: location 0.
-
-Uniform buffer layout должен иметь проверяемое соответствие C++/GLSL: std140, alignas(16), offsetof static_assert или упакованные vec4-группы. Не полагаться на случайное совпадение glm::vec3 и std140.
-
-Компиляция только при сборке:
-- glslangValidator -V --target-env vulkan1.2;
-- spirv-val --target-env vulkan1.2;
-- SPIR-V binaries в build directory, не обязательны как исходные файлы в Git.
-
-### Важная тонкость uRes
-
-Исходный SceneScript задаёт uRes = output_size * 0.55 на effect. И raymarch, и post shaders используют uRes не только для aspect ratio, но и для частоты некоторых screen-space деталей. Не менять это поведение на uRes = текущий framebuffer size автоматически. Сначала сохранить source values, затем отдельно проверить, должны ли uniforms отличаться между pass-ами.
+Если шейдеры требуют изменений для Vulkan backend, вносить их в формате, который поддерживает существующий shader pipeline. Любая замена Slang/glslang или runtime/build-time compilation — отдельное архитектурное решение после dependency audit.
 
 ## 7. SceneState — нативная замена SceneScript
 
