@@ -20,6 +20,20 @@ This file is the compact handoff for a new chat. Always re-check the live GitHub
 - The full upstream source tree must be imported into this repository with provenance/license notices before implementation can claim to be a complete fork.
 - The repository is still in documentation/source-preparation stage. Exact path checks returned 404 for xmake.lua, src/app/main.cpp and root LICENSE. The upstream GPL-3.0 text is present as COPYING.linux-wallpaperengine, but the full source tree and third-party notices have not been imported. No native renderer has been implemented or built.
 
+## Local workspace constraints
+
+- There is **no local clone** of `purple-hole-wallpapers`. Do not give commands that assume a `cd purple-hole-wallpapers` directory exists. The target repository is being inspected/updated through GitHub until a local clone is deliberately created.
+- The user's local engine checkout is `~/src/linux-wallpaperengine`, and it is the **AzPepoze** C++/Sokol/xmake project pinned above. It contains user-added diagnostic/logging changes that are not necessarily committed or represented on GitHub.
+- Never use `git reset`, `git clean`, force checkout or other destructive cleanup on that engine checkout. Before applying any patch, first request read-only output from `git status --short --branch`, `git remote -v`, `git rev-parse HEAD` and `git diff --stat`.
+- Do not confuse the source with `Almamu/linux-wallpaperengine`, which is a separate C++ CMake/OpenGL codebase.
+
+## PR #1 review notes
+
+- PR #1 is still open and draft; it has 7 changed files (398 additions, 22 deletions).
+- The PR branch still tracks `scene.pkg` and `sounds/gargantua-ambient.wav`; its `scene.json` still has audio-related SceneScript state/property/layer references. The target repository's current `scene/` tree has neither the package nor a sounds directory, and its current `scene/scene.json` contains no audio hooks. Do not reintroduce the PR's audio remnants.
+- The PR README says pause is triggered by `_NET_WM_STATE_FULLSCREEN`, while `launch-mint-x11.sh` actually checks both `_NET_WM_STATE_MAXIMIZED_HORZ` and `_NET_WM_STATE_MAXIMIZED_VERT`. Its helper names, environment variable names and comments still use “fullscreen”. The target requirement is the two maximize atoms; do not copy the misleading README description.
+- The PR patches were authored against `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`; that SHA was verified as the upstream `main` HEAD on 2026-11-29.
+
 ## Documentation preparation checkpoint
 
 The documentation/AI-skill reconciliation was checked through commit e4f82cf933fe30a79aa8e0075eccca19542f85e3 (the handoff refresh itself is a subsequent commit). This pass added/updated the upstream import procedure, Linux Mint build-environment checklist, dependency audit and two specialized AI skills; stale Sokol/audio guidance and the unverified screenshot claim were corrected.
@@ -46,7 +60,7 @@ Documentation and local AI skills:
 - .agents/skills/vulkan-x11-renderer/
 - .agents/skills/shader-porting/
 
-Scene assets are under scene/. Do not assume every legacy artifact is already removed. Audio is prohibited; scene.pkg is not part of the target runtime regardless of whether a legacy copy remains tracked.
+Scene source/assets are under scene/. At the current target-repository HEAD, neither `scene.pkg` nor a `sounds/` directory is tracked. The separate PR #1 branch still contains both plus audio code; do not import those remnants. Audio is prohibited in the target runtime.
 
 ## Verified workstation and capture state
 
