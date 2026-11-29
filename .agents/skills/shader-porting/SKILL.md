@@ -56,7 +56,7 @@ Then validate:
 
 spirv-val --target-env vulkan1.2 output.spv
 
-Use CMake custom commands with explicit source dependencies. Runtime must load SPIR-V binaries; it must not link Slang or invoke a compiler.
+Register shader compilation as a build-time xmake rule or helper script with explicit source dependencies. Runtime must load SPIR-V binaries; it must not link Slang or invoke a compiler. Keep glslangValidator and spirv-val as developer/build tools only.
 
 ## Image-space correctness
 
