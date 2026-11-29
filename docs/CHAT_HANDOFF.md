@@ -37,7 +37,7 @@ This file is the compact handoff for a new chat. Always re-check the live GitHub
 
 ## Documentation preparation checkpoint
 
-The documentation/AI-skill reconciliation was checked through commit e4f82cf933fe30a79aa8e0075eccca19542f85e3 (the handoff refresh itself is a subsequent commit). This pass added/updated the upstream import procedure, Linux Mint build-environment checklist, dependency audit and two specialized AI skills; stale Sokol/audio guidance and the unverified screenshot claim were corrected.
+The initial documentation/AI-skill reconciliation was checked through commit e4f82cf933fe30a79aa8e0075eccca19542f85e3. Subsequent review confirmed the exact AzPepoze upstream pin, corrected the scene audio provenance, documented the PR #1 active-window pause mismatch and completed a file-by-file PR disposition table in `docs/UPSTREAM_FORK.md`. The import procedure now explicitly accounts for the fact that no local target clone exists. The target remains in documentation/source-preparation stage.
 
 ## Current repository state
 
