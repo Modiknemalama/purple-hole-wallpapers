@@ -9,6 +9,7 @@ This repository separates the scene from the general-purpose `linux-wallpapereng
 - `scene/` — imported GARGANTUA-Δ9 scene definition and original source assets.
 - `scene/scene.pkg` — original PKGV0008 package, retained as a reference and compatibility artifact.
 - `scene/README-original-linux-wallpaperengine.md` — documentation from the source scene repository; it describes the previous runtime, not installation instructions for this project.
+- `docs/linux-wallpaperengine-analysis.md` — architecture research and dependency assessment for the dedicated renderer.
 
 ## Source revision
 
@@ -23,6 +24,6 @@ At the time of import, this branch was 24 commits ahead of `main` and 0 commits 
 
 ## Current status
 
-Scene files only. No renderer implementation has been started in this repository yet.
+Scene files and architecture research only. No renderer implementation has been started in this repository yet.
 
-The next phase is architectural analysis: identify the smallest runtime needed for this fixed scene, then decide which parts of the upstream renderer can be reused and which can be replaced with scene-specific code.
+The next phase is to choose the smallest viable rendering backend and verify the two-pass pipeline, actual 0.55 render-target scaling, HDR intermediate format, X11 desktop-window behavior, and looped audio before implementation.
