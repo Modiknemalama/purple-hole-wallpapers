@@ -22,7 +22,7 @@ sudo apt install --no-install-recommends \
   libx11-dev libxrandr-dev libxi-dev \
   glslang-tools spirv-tools \
   vulkan-validationlayers \
-  x11-utils
+  x11-utils x11-xserver-utils
 ```
 
 Package availability/names can vary by Mint base release. If a package is unavailable, inspect the configured Ubuntu/Mint repositories before substituting another package.
