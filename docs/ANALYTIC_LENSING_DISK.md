@@ -67,7 +67,7 @@ The implementation and numerical details are in \`tools/generate_deflection_lut.
 ### Table layout
 
 - 2048 single-precision floats.
-- Hybrid sampling is logarithmic in b/b_c-1 from the capture threshold to b_split=15M, then linear from 15M to b_max. This preserves resolution near the photon sphere and near the high-impact observer-tangent region.
+- Hybrid sampling is logarithmic in b/b_c-1 from the capture threshold to b_split=15 M_eff (6.75 scene units for the current scene), then linear to b_max. This preserves resolution near the photon sphere and near the high-impact observer-tangent region.
 - Binary header: <8sII7d> (72 bytes): magic GARG1DLT, version, sample count, mass, observer radius, critical impact, maximum impact, epsilon, split impact and low-range fraction.
 - Payload: \`count\` little-endian float32 deflection angles.
 - Defaults for the current scene: M_eff=0.45, R_o=24 scene units, b_critical=2.338268590, epsilon=1e-4, b_split=6.75 scene units (15 M_eff), and b_max=24.460618882 scene units (just inside the local tangent limit); 55% of entries are logarithmically allocated near capture.
