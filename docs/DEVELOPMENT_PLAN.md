@@ -356,6 +356,22 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 См. REFERENCE_INDEX.md. Важные первичные источники — Vulkan Specification/Guide, Khronos glslang и SPIR-V tools, AMD VMA, Xlib/XInput2, EWMH, XRandR, Sokol Vulkan status and issue tracker (для обоснования отказа от него), а также Vulkan/Xlib specifications.
 
 
+
+### Проверка импорта исходников (2026-11-29)
+
+Рекурсивное сравнение Git trees закреплённого upstream и целевого main показало:
+
+- upstream: 497 blob-файлов, 57 каталогов;
+- target: 30 blob-файлов;
+- 496 upstream-only путей;
+- 28 target-only путей;
+- единственное совпадение путей — корневой `README.md`;
+- один upstream gitlink: `third_party/wlr-protocols` → `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`.
+
+Подготовлена точная процедура в `docs/UPSTREAM_IMPORT.md`: отдельный clone в `~/src/purple-hole-wallpapers`, отдельная integration branch, проверка SHA upstream main, merge unrelated histories и разрешение только ожидаемого конфликта README в пользу целевого проекта. Команды не затрагивают существующий `~/src/linux-wallpaperengine`.
+
+**Важно:** это preflight и документация. Git merge/import не выполнялся, upstream source tree по-прежнему отсутствует в target. Бинарная сборка и native renderer отсутствуют. Следующий реальный шаг требует выполнить процедуру в отдельном локальном clone и проверить результат; нельзя выдавать текущую документацию за выполненный импорт.
+
 ## Фактический статус текущего checkout (2026-11-29)
 
 Проверено по GitHub main 2026-11-29 (перед каждой новой работой перепроверять актуальный HEAD):
