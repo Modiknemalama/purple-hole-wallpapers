@@ -7,7 +7,7 @@ description: Keep Purple Hole Wallpapers focused, verify each stage, make safe r
 
 ## Before starting a task
 
-1. Read AGENTS.md, docs/CHAT_HANDOFF.md and the relevant part of docs/DEVELOPMENT_PLAN.md.
+1. Read AGENTS.md, docs/CHAT_HANDOFF.md, docs/UPSTREAM_FORK.md and the relevant part of docs/DEVELOPMENT_PLAN.md. Confirm whether the upstream tree is actually present; do not assume the repository is already a GitHub fork.
 2. Inspect current GitHub branch head and files. Do not assume the previous chat's commit is still HEAD.
 3. Identify the current roadmap stage and its acceptance criteria.
 4. Make the smallest change that advances that stage.
@@ -18,7 +18,7 @@ description: Keep Purple Hole Wallpapers focused, verify each stage, make safe r
 - Compare alternatives only when they solve the current requirement.
 - Do not add an abstraction for a hypothetical future platform or scene type.
 - Do not add audio; audio is explicitly out of scope permanently.
-- Do not copy code from linux-wallpaperengine without reviewing GPL-3.0 obligations.
+- Do not copy code from linux-wallpaperengine until GPL-3.0-or-later licensing, copyright notices and source provenance are preserved.
 - Do not combine shader API conversion with visual redesign.
 
 ## Verification
@@ -34,7 +34,7 @@ description: Keep Purple Hole Wallpapers focused, verify each stage, make safe r
 - Keep commits focused and messages descriptive.
 - Verify the new commit and branch head after every write sequence.
 - Do not overwrite concurrent user changes; use expected-head checks where available.
-- Preserve source asset provenance and licenses.
+- Preserve source asset provenance and licenses. Distinguish the current preparation repository from the not-yet-imported upstream codebase.
 
 ## Handoff maintenance
 
