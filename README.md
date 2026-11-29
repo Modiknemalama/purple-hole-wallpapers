@@ -9,6 +9,7 @@ The goal is to make the fork itself own and build the complete scene runtime. It
 - scene/ — scene definition, shaders, materials/effects and visual reference assets.
 - docs/linux-wallpaperengine-analysis.md — pinned upstream runtime analysis.
 - docs/DEVELOPMENT_PLAN.md — architecture decisions, alternatives and roadmap.
+- docs/UPSTREAM_FORK.md — upstream source integration, Git provenance and license gate.
 - docs/DEPENDENCY_AUDIT.md — dependency tracing/removal procedure and current audit status.
 - docs/BUILD_ENVIRONMENT.md — Linux Mint/X11 developer workstation preparation.
 - docs/REFERENCE_INDEX.md — technical reference index.
@@ -42,7 +43,7 @@ The scene files originated from:
 
 PR #1 includes historical audio references; the new runtime must not carry audio files, APIs, libraries or abstractions. The ambient WAV and audio metadata were removed from the scene work. Do not claim that scene.pkg is absent from Git until the repository tree has been checked; it is not part of the target runtime either way.
 
-Engine source and scene asset licensing must be reviewed separately. Preserve upstream GPL-3.0 and third-party notices when importing code.
+Engine source and scene asset licensing must be reviewed separately. The pinned upstream GPL-3.0 license text is preserved in COPYING.linux-wallpaperengine; source copyright headers and third-party notices must also be retained when importing code.
 
 ## Start here
 
