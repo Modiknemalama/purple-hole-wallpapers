@@ -122,3 +122,10 @@ After baseline, implement only the X11 window skeleton and verify EWMH behavior 
 - Keep scene assets and renderer code conceptually separate.
 - Avoid implementing future abstractions for unsupported scene types.
 - If context is lost, use this handoff plus DEVELOPMENT_PLAN and re-check repository state.
+
+### Legacy scene source of truth
+
+- Prior working scene: [Gargantua-Delta9 PR #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1), branch `fix/vulkan-hdr-camera-x11`, commit `34bac7b1662ef22ba31f9f7e76cb706983fb34d7`.
+- Engine patch base: `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
+- The PR's launcher describes X11 + primary output + 55% even-sized effect target + 60 FPS + X11 pointer + fill scaling + bottom layer + no transition + local assets. Do not treat this as the exact command used for the current captured screenshot until confirmed.
+- PR #1 still includes audio material/dependencies; audio is explicitly excluded from the new renderer and must not be restored.
