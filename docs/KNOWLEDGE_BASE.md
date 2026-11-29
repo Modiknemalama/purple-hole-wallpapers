@@ -6,6 +6,8 @@ Curated technical knowledge map for AI-assisted work on the single-scene fork. T
 
 ## 1. Project identity and verified state
 
+Current integration plan and dependency policy: [UPSTREAM_FORK.md](UPSTREAM_FORK.md) and [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). The full upstream tree is not yet imported; do not infer buildability from remote source inspection.
+
 Purple Hole Wallpapers is a specialized fork of linux-wallpaperengine for one fixed scene: GARGANTUA-Δ9. It is not an unrelated launcher and not a general Wallpaper Engine runtime.
 
 - Scene source: Gargantua-Delta9 PR #1, head commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
