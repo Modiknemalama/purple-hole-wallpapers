@@ -75,7 +75,8 @@ Review each PR patch against the pinned upstream source; do not copy blindly if 
 
 - [ ] Complete pinned upstream source tree present.
 - [ ] Upstream ancestry/merge-base or documented subtree provenance verified.
-- [ ] GPL-3.0-or-later text and copyright notices preserved.
+- [x] Upstream GPL-3.0 license text copied to COPYING.linux-wallpaperengine.
+- [ ] Source-file copyright notices and third-party notices verified/preserved during full source import.
 - [ ] Scene asset provenance recorded separately.
 - [ ] Unmodified pinned upstream build succeeds on target environment.
 - [ ] PR #1 changes mapped to upstream files and classified.
