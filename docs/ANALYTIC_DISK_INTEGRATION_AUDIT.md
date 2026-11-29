@@ -27,9 +27,15 @@ Instead, split each returned annulus interval into a small, bounded number of or
 3. Convert the resulting column to optical depth `tau_i = kappa * column_i`.
 4. Accumulate in front-to-back order: `alpha_i = 1 - exp(-tau_i)`, `L += T * S_i * alpha_i`, `T *= exp(-tau_i)`.
 
-Start with 2, 4, 8 and 16 subsegments per annulus interval in a CPU reference test. Compare radiance and optical depth against a high-resolution numerical reference over representative radial, grazing and near-vertical rays. Select the smallest fixed upper bound that meets the chosen error tolerance. Do not pick a subdivision count from visual intuition alone.
+An independent CPU spot-check illustrates the radial error. For a diameter-crossing ray in the disk plane, use only the smooth radial envelope `D(r) = diskHeat(r) * vedge(r)` from the legacy shader (omit animated noise), over `RIN=2.9` to `uDiskOut=10.8`. A high-resolution trapezoidal reference gives an integral of approximately `10.33069` scene-radiance units. One midpoint per entire annulus interval gives about 10.9% relative error; 16 uniform midpoint subsegments give about 1.02%, and 32 give about 0.154%.
 
-The number of annulus intervals is already bounded at two per straight ray leg. The subdivision count must also have a strict small upper bound, so the per-pixel cost remains predictable. This is bounded analytic/quadrature integration, not the old `uSteps` gravity/volume raymarch.
+A better low-order option for the smooth radial envelope is to split at existing profile boundaries before quadrature: `RIN`, `RIN+0.45`, the `diskTint` transition `RIN+0.35*(uDiskOut-RIN)`, the outer taper start `0.62*uDiskOut`, and `uDiskOut`. On the resulting radial bands, 2-point Gauss-Legendre per band gave about 0.0051% relative error in the same diameter-ray spot-check. This indicates that boundary-aware radial bands can be cheaper and more accurate than uniform midpoint subdivision for the smooth radial profile.
+
+This result does **not** validate the animated `pnoise`/`pfbm` density field or oblique rays. Those require separate CPU convergence cases (radial, grazing, near-vertical, and both sides of the annulus). If band boundaries are used in GLSL, find their intersections analytically and preserve front-to-back order; do not introduce a data-dependent unbounded loop.
+
+Start with a CPU reference test that compares candidate fixed schemes (uniform 2/4/8/16 subdivisions and boundary-aware two-point quadrature) against a high-resolution numerical reference over representative radial, grazing and near-vertical rays. Select the smallest bounded scheme that meets the chosen radiance/optical-depth tolerance. Do not pick a subdivision count from visual intuition alone.
+
+The number of annulus intervals is already bounded at two per straight ray leg. The subsegment/quadrature count must also have a strict small upper bound, so per-pixel cost remains predictable. This is bounded analytic/quadrature integration, not the old `uSteps` gravity/volume raymarch.
 
 ## 3. Avoid double-counting the disk
 
