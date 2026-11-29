@@ -52,6 +52,40 @@ def gaussian_column(y0, direction_y, ds, height, density):
     return density * max(integral, 0.0)
 
 
+def smoothstep(edge0, edge1, value):
+    t = min(1.0, max(0.0, (value - edge0) / (edge1 - edge0)))
+    return t * t * (3.0 - 2.0 * t)
+
+
+def legacy_smooth_radial_envelope(radius):
+    rin, rout = 2.9, 10.8
+    heat = ((rin / radius) ** 2.2 * 3.2 + 0.15) * math.sqrt(
+        max(0.05, 1.0 - 1.0 / radius)
+    )
+    inner_edge = smoothstep(rin, rin + 0.45, radius)
+    outer_edge = 1.0 - smoothstep(rout * 0.62, rout, radius)
+    return heat * inner_edge * outer_edge
+
+
+def radial_envelope_simpson(a, b, steps=8192):
+    n = max(2, steps + (steps % 2))
+    h = (b - a) / n
+    total = legacy_smooth_radial_envelope(a) + legacy_smooth_radial_envelope(b)
+    for i in range(1, n):
+        value = legacy_smooth_radial_envelope(a + i * h)
+        total += (4.0 if i & 1 else 2.0) * value
+    return total * h / 3.0
+
+
+def radial_envelope_gauss2(a, b):
+    midpoint = 0.5 * (a + b)
+    half = 0.5 * (b - a)
+    offset = half / math.sqrt(3.0)
+    return half * (
+        legacy_smooth_radial_envelope(midpoint - offset)
+        + legacy_smooth_radial_envelope(midpoint + offset)
+    )
+
 class AnalyticDiskMathTests(unittest.TestCase):
     def test_annulus_crossing_produces_two_intervals(self):
         intervals = annulus_intervals((-6.0, 0.0), (1.0, 0.0), 12.0, 2.0, 5.0)
@@ -104,6 +138,26 @@ class AnalyticDiskMathTests(unittest.TestCase):
             result, gaussian_column(-y0, -dy, ds, height, density)
         )
 
+    def test_radial_band_gauss2_matches_high_resolution_reference(self):
+        rin, rout = 2.9, 10.8
+        boundaries = sorted({
+            rin,
+            rin + 0.45,
+            rin + 0.35 * (rout - rin),
+            rout * 0.62,
+            rout,
+        })
+        reference = 2.0 * sum(
+            radial_envelope_simpson(a, b) for a, b in zip(boundaries, boundaries[1:])
+        )
+        approximation = 2.0 * sum(
+            radial_envelope_gauss2(a, b) for a, b in zip(boundaries, boundaries[1:])
+        )
+        single_midpoint = 2.0 * (rout - rin) * legacy_smooth_radial_envelope(
+            0.5 * (rin + rout)
+        )
+        self.assertGreater(abs(single_midpoint - reference) / reference, 0.08)
+        self.assertLess(abs(approximation - reference) / reference, 1.0e-4)
 
 if __name__ == "__main__":
     unittest.main()
