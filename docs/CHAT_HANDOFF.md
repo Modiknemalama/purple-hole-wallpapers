@@ -28,7 +28,7 @@ User-confirmed local integration:
 - Import commit staged 497 added files, 0 modified and 0 deleted target files. Required project docs, scene files, upstream `src/app/main.cpp`, `xmake.lua`, `LICENSE` and `.gitmodules` were present. No unresolved conflicts or staged deletions.
 - README conflict was resolved in favor of the target README.
 - Local merge commit has NOT been pushed. Do not claim it exists on GitHub until branch/commit is fetched remotely.
-- The remote `main` was last observed at `f1e5faa80600da4e162cfe0508ecb5c210dad42c` before the documentation-only updates in this session. Documentation commits may advance remote main; re-check it.
+- Public remote `main` was checked on 2026-11-29 at `1051921bcd5eba3c98f37eebea020ad4b6ee693d`. It contains docs and scene assets, but no imported upstream `src/`, `xmake.lua` or full `third_party/` tree. Re-check the live branch before work.
 - Last observed local status had three accidental untracked files (`-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`). The user was instructed to remove only these files, but no post-removal status was supplied. Verify before further local edits.
 - Do not push the local integration branch without explicit approval.
 
@@ -45,7 +45,7 @@ User-confirmed local integration:
 - No Sokol App/GFX, Slang runtime, QuickJS, miniaudio/audio, FFmpeg/VA-API/video, Qt WebEngine, MPRIS, generic scene/layer/effect runtime, PKG/VFS, Wayland in the initial target, SDL/GLFW, VMA/vk-bootstrap/Volk/Vulkan-Hpp unless evidence changes a decision.
 - Keep xmake initially; explicitly enumerate target sources instead of globbing the whole upstream tree.
 - Build GLSL 450 to SPIR-V with glslangValidator; use spirv-val in build/test workflows.
-- Fixed scene pipeline remains two passes initially: raymarch into linear HDR RGBA16F intermediate, then post-process to SDR swapchain.
+- Fixed scene pipeline remains two passes: Scene Render into linear HDR RGBA16F intermediate, then post-process to SDR swapchain. The existing raymarch shader is a legacy visual reference; the approved target Scene Render uses 1D lensing LUT + analytic disk integration without runtime raymarching.
 - Keep two frames in flight and per-frame intermediate resources to avoid read/write overlap.
 - Preserve scene math, timing, camera, pointer parallax and 1.6-second click pulse during API port.
 - Pause only when the active window has BOTH `_NET_WM_STATE_MAXIMIZED_HORZ` and `_NET_WM_STATE_MAXIMIZED_VERT`. Do not substitute fullscreen and do not scan all stacked windows.
@@ -76,11 +76,11 @@ Post:
 - Also performs glitch/ripple coordinate warps, radial shadow, scanlines, tear, vignette, tone/color transform, gamma and grain.
 
 Performance decision:
-- Do NOT merge the whole post shader into raymarch by default. Spatial effects need neighboring/displaced samples of the completed image. Reproducing them inside raymarch would require extra raymarch evaluations or would change/drop effects.
-- Keep two passes for first native renderer. Profile both separately.
+- Do NOT merge the whole post shader into Scene Render by default. Spatial effects need neighboring/displaced samples of the completed image. Reproducing them in the first pass would require extra scene evaluations or would change/drop effects.
+- Keep two passes for the native renderer. Profile Scene Render and post separately.
 - Evaluate selective fusion only for pixel-local operations (shadow/vignette/scanline/tear/final color/grain) or coordinate warps after exact coordinate mapping is understood.
 - Keep chromatic aberration, glow and anamorphic streaks in post initially.
-- First optimization candidate: skip `nebula(vd)` when `uNebula == 0`.
+- Legacy-reference-only optimization candidate: skip `nebula(vd)` when `uNebula == 0`; this is not part of the target analytic Scene Render.
 - Do not reduce glow/anamorphic taps until GPU timing and image A/B comparison exist.
 - Detailed analysis: `docs/SHADER_PIPELINE_OPTIMIZATION.md`.
 
@@ -89,7 +89,7 @@ Performance decision:
 - Scene script uses `OUTPUT_SCALE = 0.55` and sets `uRes = (W*0.55, H*0.55)`. This uniform does not allocate/resize Vulkan images.
 - Upstream effect-chain dimensions come from the engine effect resolution. The named target `_rt_SingularityBH` is configured with `scale: 1`; its pass render scale is derived from this target scale. The second pass without a named target renders at the effect-chain dimensions too.
 - Thus both passes use the effect-chain resolution. If launch effect resolution is 1056×594, both passes render at 1056×594; final layer composition scales to the physical desktop output.
-- Do not state that raymarch is 1056×594 while post is 1920×1080.
+- Do not state that Scene Render is 1056×594 while post is 1920×1080; both passes use the effect-chain extent.
 - The exact launch effect resolution and native baseline screenshot/FPS are still unverified. Keep physical output extent, effect extent and shader `uRes` as separate values in the native design.
 
 ## Workstation and unverified runtime facts
@@ -102,16 +102,41 @@ Performance decision:
 - No GPU timings, FPS baseline, validation-layer run or image A/B test exists yet.
 - Do not claim build/runtime/performance success without fresh user-provided evidence.
 
+## Analytic lensing / disk prototype — current task
+
+User clarification (2026-11-29): the old disk volume was deliberately disabled at uThick=0.01 to avoid artifacts. Do not re-enable the old volume branch and do not restore runtime raymarching for disk thickness. The approved target is analytic disk thickness integrated along a 1D-LUT-bent path.
+
+Remote prototype branch: work/analytic-lensing-disk-prototype, created from public main 1051921bcd5eba3c98f37eebea020ad4b6ee693d. It is not merged into main and does not contain the imported engine source.
+
+Added:
+- docs/ANALYTIC_LENSING_DISK.md — algorithm, assumptions, limitations and integration order.
+- tools/generate_deflection_lut.py — standard-library offline finite-observer Schwarzschild deflection table generator.
+- tools/tests/test_generate_deflection_lut.py — numerical/header/interpolation tests.
+- tools/tests/test_analytic_disk_math.py — annulus interval, Gaussian integral and optical-depth reference tests.
+- scene/shaders/singularity/analytic_disk.glsl — impact parameter, broken-ray direction, analytic cylinder/annulus intervals, 1D LUT sampling, erf approximation, Gaussian column density and optical-depth helpers.
+- Updated DEVELOPMENT_PLAN.md, KNOWLEDGE_BASE.md, REFERENCE_INDEX.md, UPSTREAM_FORK.md, AGENTS.md and Vulkan/shader skills to reflect the approved Scene Render path.
+
+Prototype code commits: 4787c616205b19b9e4464c82655ec7567b1b2bcd (initial helper), 6f43b45719584c92a798cd67e895c5a53d610be9 (broken-ray and annulus intersection helpers), 09c71b14405651720c617067cae4c7ec7ef3d9e9 (hybrid LUT shader mapping), f2becfce07b08d7218ee26aa1c346ffbad420065 and 0e55d31d37c5c72f67f6a1c1a3855a613ee0175f (hybrid generator/tests), d3ab54d27dbc58f4ff1771ab08bc5eac930434a1 (shader mapping comment), and b53990bc639409f7368e1b586b5d3ca953c379dc (captured-ray status). Additional reference tests were added in commit d1a4e118800738cd52bfc9182d21d0407652d50a (tools/tests/test_analytic_disk_math.py). Subsequent commits update project documentation and agent guidance.
+
+Verification actually performed in the editing environment:
+- python -m unittest -v tools/tests/test_generate_deflection_lut.py — 11 tests passed (5 LUT tests + 6 analytic disk math tests).
+- Default LUT generation — 2048 entries, 8264-byte output (72-byte header + 8192-byte float32 payload), all values finite.
+- Quadrature convergence spot checks at 512 vs 2048 Simpson intervals differed by less than 1e-7 radians for tested impact parameters; 1000-point hybrid-LUT interpolation sweep stayed below 0.001 rad maximum error.
+- glslangValidator and spirv-val were not installed; analytic_disk.glsl has NOT been compiled or validated as SPIR-V.
+- No Vulkan app integration, GPU run, screenshot A/B, or performance benchmark has been performed.
+
+Algorithm boundary: the 1D LUT stores total deflection angle versus impact parameter for an observer radius near 24M. It does not store the full geodesic r(phi). The initial renderer will use a two-segment thin-lens/broken-ray approximation, analytic cylinder-annulus intersections and Gaussian column integration. If far-side lensing is inadequate, evaluate a 2D trajectory LUT; do not fall back to runtime raymarching for disk thickness.
+
 ## Next tasks
 
-1. Confirm local branch status and remove only the three known accidental files if they still exist.
-2. Fetch/merge the documentation-only remote main commits into the local integration branch when appropriate; do not overwrite local work.
-3. Reconcile documentation with the imported source tree; several old docs were stale and need to reflect the local-only import accurately.
-4. Finish source-level dependency map: xmake target, includes, symbols, call sites, plugin loading, tests, asset paths.
-5. Write typed `SceneState` spec and uniform mapping.
-6. Establish effect resolution semantics and exact launch command; obtain reproducible upstream baseline build and capture if feasible.
-7. Design native Vulkan resource lifetime and two-pass implementation.
-8. Implement/validate in small commits; only then remove generic subsystems and dependencies.
+1. Re-check the user's local `~/src/purple-hole-wallpapers` status and HEAD; preserve any uncommitted changes and the known diagnostics in `~/src/linux-wallpaperengine`.
+2. Fetch `work/analytic-lensing-disk-prototype` and integrate it into the local upstream-import branch only after confirming the common base and a clean, understood diff.
+3. Compile the analytic helper through the actual Vulkan GLSL 450 Scene Render shader; install/use glslangValidator and spirv-val, then validate the UBO/descriptor contract.
+4. Implement impact-parameter calculation and the two-segment thin-lens path; add exact analytic cylinder-annulus interval solving.
+5. Connect generated LUT loading to the native Vulkan renderer, checking sampled-image format support and camera-radius tolerance.
+6. Implement analytic disk source function, Gaussian column integration and front-to-back optical-depth compositing.
+7. Preserve the old raymarch render as a reference and run fixed-time/camera A/B screenshots plus per-pass GPU timestamps on the RX 5600 XT.
+8. Only after visual/performance acceptance, switch the target Scene Render path; keep post-processing separate.
 
 ## Workflow rules
 

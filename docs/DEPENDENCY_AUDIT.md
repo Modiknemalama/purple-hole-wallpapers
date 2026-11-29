@@ -176,3 +176,9 @@ Do not merge the complete post shader into raymarch by default. Chromatic aberra
 
 The scene script's `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate/resize Vulkan images. In the reviewed upstream, effect-chain dimensions come from the engine effect resolution. The named target has `scale:1`, and the following pass renders at the effect-chain dimensions too. Thus both passes share the effect resolution; do not describe raymarch as reduced resolution with post at physical desktop resolution. Track physical output extent, effect extent and shader uniform separately. Exact launch effect resolution still needs confirmation from the actual run configuration/log.
 
+
+## Scene-render architecture update (2026-11-29)
+
+The shader inventory in this audit describes the current legacy raymarch/post source. The user has approved a separate visual refactor: the target first pass is Scene Render with a 1D deflection LUT and analytic disk integration. The old raymarch shader remains a reference and must not be re-enabled for disk thickness.
+
+This visual change does not authorize broad dependency removal or a build-system migration. Keep the Vulkan 1.2 + Xlib, xmake, build-time GLSL-to-SPIR-V and two-pass constraints. See docs/ANALYTIC_LENSING_DISK.md.

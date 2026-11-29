@@ -5,7 +5,7 @@
 
 ## 1. Границы проекта
 
-Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Ветка не опубликована; remote main пока не содержит этот merge. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения исходной сборки не менять математику сцены.
+Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Ветка не опубликована; remote main пока не содержит этот merge. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения baseline не менять математику в рамках чистого API-порта. Отдельный визуальный рефакторинг линзирования и диска явно одобрен пользователем и ведётся отдельным этапом.
 
 Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Цель — получить прослеживаемую upstream историю и сохранить сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
@@ -15,7 +15,7 @@
 
 - X11 desktop window, привязанный к выбранному монитору;
 - Vulkan renderer;
-- два фиксированных fullscreen pass: raymarch и post;
+- два фиксированных fullscreen pass: Scene Render и Post-processing. Исходный raymarch остаётся reference path; целевой Scene Render использует аналитическое линзирование и диск без runtime raymarching.
 - точный перенос SceneScript в C++;
 - cursor parallax и click pulse;
 - пауза рендера по согласованному правилу максимизированного окна;
@@ -63,7 +63,7 @@
 - запуск только локальной сцены GARGANTUA-Δ9;
 - фиксированную структуру слоёв и shader passes;
 - загрузку только реально необходимых scene assets;
-- параметры raymarch/post и HDR target;
+- параметры Scene Render/Post-processing и HDR target;
 - SceneScript заменять нативным C++ состоянием только после сверки uniform-ов и временной логики;
 - CLI и конфигурацию — оставить только нужные параметры, сохранив полезные диагностики.
 
@@ -153,7 +153,7 @@ Window lifecycle и event loop будут небольшими и принадл
 
 Ограничить renderer только двумя fullscreen passes:
 
-1. Raymarch fragment shader пишет в intermediate image формата `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage. Размер задаётся effect/render extent, а не uniform `uRes`.
+1. Scene Render fragment shader пишет в intermediate image формата `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage. Размер задаётся effect/render extent, а не uniform `uRes`.
 2. Post-process pass читает эту image и пишет в output image соответствующего effect extent; затем готовый слой масштабируется/композится в физический swapchain extent.
 
 При физическом output 1920×1080 и effect extent 1056×594 оба shader pass-а работают в 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
@@ -168,7 +168,7 @@ Window lifecycle и event loop будут небольшими и принадл
 - traditional render passes/framebuffers для Vulkan 1.2 baseline;
 - per-frame command buffer, fence и acquire/render semaphores;
 - два frames-in-flight с отдельным intermediate target на frame slot;
-- post pass обязательно читает target того же frame slot, который был заполнен raymarch pass;
+- post pass обязательно читает target того же frame slot, который был заполнен Scene Render pass;
 - явные image layout transitions и resource lifetime;
 - обработка resize, `VK_ERROR_OUT_OF_DATE_KHR`, `VK_SUBOPTIMAL_KHR` и корректное завершение.
 
@@ -178,7 +178,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 ### Diagnostics
 
-В debug build включать Khronos validation layer при наличии. Логировать GPU, driver, Vulkan version, graphics/present queue, surface format, present mode, intermediate format и размеры. Использовать timestamp queries для raymarch и post раздельно. Validation errors и synchronization warnings блокируют этап.
+В debug build включать Khronos validation layer при наличии. Логировать GPU, driver, Vulkan version, graphics/present queue, surface format, present mode, intermediate format и размеры. Использовать timestamp queries для Scene Render и Post-processing раздельно. Validation errors и synchronization warnings блокируют этап.
 
 ## 6. Shader passes и shader toolchain
 
@@ -186,7 +186,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 - Использовать исходные GLSL stage файлы сцены как математический источник.
 - Явно перевести четыре stage-файла на Vulkan GLSL 450: explicit locations, descriptor set/binding, typed UBOs, fragment output.
-- Сохранить математику raymarch/post без художественных изменений.
+- В чистом API-порте сохранять математику reference raymarch/post. Одобренный аналитический Scene Render реализуется отдельным визуальным изменением, не смешанным с Vulkan API conversion.
 - Компилировать GLSL в SPIR-V на build-time через `glslangValidator -V --target-env vulkan1.2`.
 - Проверять модули через `spirv-val --target-env vulkan1.2`.
 - Не линковать Slang runtime и не компилировать shader source во время работы приложения.
@@ -194,7 +194,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 - Сохранить source semantics `uRes = output_resolution × 0.55` для uniforms сцены на первом этапе; отдельно задать Vulkan effect extent. Не выводить размер image из `uRes`; проверить aspect/UV orientation на диагностическом градиенте.
 - Не допустить double gamma: post shader уже содержит gamma encoding.
 
-Сравнивать сначала raymarch intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
+Сравнивать сначала Scene Render intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
  
 ## 7. SceneState — нативная замена SceneScript
 
@@ -238,8 +238,8 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 Переиспользовать только независимые upstream logger/timing/diagnostic helpers, если они не тянут Sokol или generic engine dependencies. Добавлять узкие unit tests для scene state и camera/pulse math после отделения этой логики от SceneScript.
 
 Проверки целевой сцены:
-- native Vulkan raymarch target использует ожидаемый RGBA16F format;
-- post pass читает именно именованный target raymarch;
+- native Vulkan Scene Render target использует ожидаемый RGBA16F format;
+- post pass читает именно именованный target Scene Render;
 - effect extent действительно соответствует согласованному scale 0.55 и оба pass-а имеют ожидаемые размеры;
 - фактические uniforms и их обновление соответствуют source SceneScript;
 - screenshot readback сравнивается с эталоном;
@@ -290,7 +290,7 @@ Source import acceptance criteria выполнены локально. Baseline 
 ### Этап 4 — fixed scene renderer и SceneState
 
 - добавить два native Vulkan fullscreen pass-а;
-- RGBA16F raymarch target и post-process output;
+- RGBA16F Scene Render target и post-process output;
 - build-time GLSL → SPIR-V pipeline;
 - перенести camera/phase/pointer/click math из SceneScript в C++;
 - сравнить intermediate и финальные screenshot с baseline.
@@ -382,10 +382,25 @@ Source import acceptance criteria выполнены локально. Baseline 
 
 Source review completed for the current scene shaders; no GPU measurements have been run. See [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
-Decision: retain two passes for the first native Vulkan renderer. The post shader performs spatial resampling (3 chromatic base samples, 8 glow samples and 16 anamorphic samples at current settings; radial rays are disabled). Fusing it into raymarch without changing appearance would require extra raymarch evaluations for displaced/neighbouring samples, likely costing much more than texture sampling. Do not remove the intermediate HDR image as an assumed optimization.
+Decision: retain two passes for the first native Vulkan renderer. The post shader performs spatial resampling (3 chromatic base samples, 8 glow samples and 16 anamorphic samples at current settings; radial rays are disabled). Fusing it into Scene Render without changing appearance would require extra Scene Render evaluations for displaced/neighbouring samples, likely costing much more than texture sampling. Do not remove the intermediate HDR image as an assumed optimization.
 
-Source-level optimization candidate: current raymarch material sets `uNebula=0`, but `nebula(vd)` is still called and evaluates multi-octave noise before its result is multiplied by zero. Guard the call and compare output. Profile raymarch and post separately before reducing post taps.
+Source-level optimization candidate: the legacy raymarch material sets `uNebula=0`, but `nebula(vd)` is still called and evaluates multi-octave noise before its result is multiplied by zero. This optimization applies only if the legacy reference shader is still run for A/B; it is not a target Scene Render task. Profile Scene Render and post separately before reducing post taps.
 
-Only consider selective fusion for pixel-local operations (shadow/vignette/scanline/tear/final color/grain) or coordinate warps after exact mapping. Keep gamma encoding at one defined linear-to-display boundary; the raymarch intermediate remains linear HDR.
+Only consider selective fusion for pixel-local operations (shadow/vignette/scanline/tear/final color/grain) or coordinate warps after exact mapping. Keep gamma encoding at one defined linear-to-display boundary; the Scene Render intermediate remains linear HDR.
 
-Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate the render target. In the reviewed upstream, both passes use the effect-chain resolution. The named target has `scale:1`; do not claim the post pass is full physical output resolution while raymarch is reduced. Track physical output extent, effect extent and shader uniform separately.
+Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate the render target. In the reviewed upstream, both passes use the effect-chain resolution. The named target has `scale:1`; do not claim the post pass is full physical output resolution while Scene Render is reduced. Track physical output extent, effect extent and shader uniform separately.
+
+## 11. Одобренный аналитический рефакторинг сцены
+
+Это решение принято пользователем 2026-11-29 и уточняет более раннее описание raymarch как целевого первого pass-а. Два-pass архитектура сохраняется, но первый pass называется Scene Render. Старый raymarch.frag остаётся визуальным reference и не должен возвращаться в production path ради толщины диска.
+
+Целевой вариант:
+- 1D LUT impact parameter → Schwarzschild deflection angle для фиксированной камеры около 24M;
+- thin-lens/broken-ray аппроксимация: входящий сегмент и выходящий сегмент с поворотом на LUT-угол;
+- аналитические пересечения этих сегментов с цилиндрическим кольцом диска;
+- аналитическая интеграция вертикального Gaussian density по найденным сегментам и optical-depth compositing;
+- сохранение второго Post-processing pass-а без преждевременного fusion.
+
+Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Ветка-прототип: work/analytic-lensing-disk-prototype. Прототип пока не подключён к runtime. 1D LUT не содержит полной траектории r(phi); если A/B покажет недостаточную точность дальней стороны диска, рассмотреть 2D trajectory LUT, но не runtime raymarching.
+
+Приоритет следующей интеграции: проверить локальную integration branch и baseline, затем подключить helper/LUT в Vulkan GLSL 450 Scene Render pass. Не менять старый shader до готовности A/B-сравнения.

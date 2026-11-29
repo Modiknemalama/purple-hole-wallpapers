@@ -146,3 +146,11 @@ Do not infer performance from source operation counts alone. The RX 5600 XT/RADV
 - Optimize post texture taps only after per-pass GPU profiling.
 - Treat selective fusion as a visual/performance experiment, not an architectural prerequisite.
 - Preserve the original shaders as the reference implementation.
+
+## Status after analytic Scene Render approval (2026-11-29)
+
+The raymarch-specific optimization inventory above describes the legacy reference shader only. It must not be interpreted as a plan to restore runtime raymarching for disk thickness or lensing. The user explicitly disabled the old volume branch to avoid artifacts.
+
+The target Scene Render is now the analytic path described in docs/ANALYTIC_LENSING_DISK.md: 1D impact-parameter deflection LUT, a two-segment bent-ray approximation, analytic annulus intersections and Gaussian column-density integration. Keep the two-pass HDR/post architecture and measure Scene Render and post independently.
+
+Do not spend implementation effort on optimizing the old uSteps loop as the target renderer. Keep it available for visual A/B reference until the analytic path passes quality and performance checks.

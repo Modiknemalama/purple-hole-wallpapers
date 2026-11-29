@@ -85,3 +85,14 @@ The original SceneScript sets uRes to output resolution multiplied by 0.55. Both
 - glslang: https://github.com/KhronosGroup/glslang
 - SPIR-V tools: https://github.com/KhronosGroup/SPIRV-Tools
 - GLSL specification: https://github.com/KhronosGroup/GLSL
+
+
+## Approved analytic Scene Render refactor
+
+The user explicitly approved a visual refactor separate from the mechanical Vulkan API port:
+
+- Keep raymarch.frag as the legacy visual reference; do not re-enable its uThick volume branch.
+- The target Scene Render fragment shader uses a 1D impact-parameter deflection LUT and analytic disk intersections/column integration.
+- scene/shaders/singularity/analytic_disk.glsl is a helper include, not a standalone shader stage. Compile it only through the eventual Vulkan GLSL 450 fragment shader.
+- Preserve the existing post-processing pass and linear HDR intermediate.
+- Do not claim exact geodesic tracing: the first LUT path is a thin-lens/broken-ray approximation. See docs/ANALYTIC_LENSING_DISK.md.
