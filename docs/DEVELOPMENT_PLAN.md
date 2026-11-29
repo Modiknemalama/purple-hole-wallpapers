@@ -129,52 +129,75 @@ VMA не включать автоматически: для одного RGBA16
 
 Финальную структуру определять после dependency audit. Не создавать параллельный набор `src/platform/x11` и `src/renderer/vulkan`, если соответствующие модули upstream уже выполняют нужные функции. Предпочитать адаптацию существующих модулей с сохранением понятной истории изменений.
 
-## 4. X11 desktop integration внутри upstream fork
+## 4. X11 desktop integration
 
-Не создавать отдельную Xlib-платформу рядом с upstream. Базовый код уже содержит `src/app/platform/x11_desktop/`, platform/layer backend и интеграцию оконного цикла с Sokol app. Сначала исследовать существующий путь создания desktop window и выбора output.
+Целевой runtime использует native Xlib напрямую, потому что Sokol App не будет частью итоговой архитектуры. При этом не обязательно писать всю X11 логику заново: изучить и адаптировать независимые алгоритмы из upstream `src/app/platform/x11_desktop/`, output selection и pointer source.
 
-План адаптации:
+Требования:
 
-- сохранить текущую реализацию X11 desktop window и менять её только для подтверждённых проблем Cinnamon;
-- проверить EWMH window type/state, stacking, geometry и поведение на нескольких outputs;
-- использовать уже существующий XRandR/output selection, если он покрывает нужный сценарий;
-- оставить pointer source `x11` и существующий input path, если они корректно работают;
-- исправление рекурсивного поиска окна и чтения `_NET_WM_NAME`/legacy `WM_NAME` из PR #1 перенести в соответствующий upstream module;
-- правило pause-on-maximize реализовать в текущем platform/app lifecycle, не вводить отдельный внешний watcher, если это можно сделать внутри приложения.
+- создать собственное Xlib desktop window для выбранного RandR output;
+- установить до map EWMH properties: `_NET_WM_WINDOW_TYPE_DESKTOP`, `_NET_WM_STATE_BELOW`, `_NET_WM_STATE_STICKY`, `_NET_WM_STATE_SKIP_TASKBAR`, `_NET_WM_STATE_SKIP_PAGER`;
+- primary output по умолчанию, `--output HDMI-A-0` для явного выбора;
+- использовать существующий upstream код/идеи для XRandR geometry, рекурсивного поиска X11 окон и чтения `_NET_WM_NAME` с fallback на `WM_NAME`, если он может быть отделён от Sokol lifecycle;
+- cursor position получать через XQueryPointer, преобразовывать в локальные координаты output и передавать в SceneState;
+- click pulse получать через XI2 raw button press на root без grab; если XI2 недоступен — оставить сцену работоспособной без click pulse;
+- pause only when active window has both `_NET_WM_STATE_MAXIMIZED_HORZ` and `_NET_WM_STATE_MAXIMIZED_VERT`. Не использовать `_NET_WM_STATE_FULLSCREEN` как замену.
 
-Семантика паузы остаётся согласованной: активное окно должно иметь одновременно `_NET_WM_STATE_MAXIMIZED_HORZ` и `_NET_WM_STATE_MAXIMIZED_VERT`. Не подменять это `_NET_WM_STATE_FULLSCREEN`.
+Window lifecycle и event loop будут небольшими и принадлежат нашему приложению. Не сохранять Sokol App только для получения окна/callbacks. Проверять реальное поведение на Cinnamon X11.
 
-## 5. Vulkan rendering path внутри форка
+## 5. Native Vulkan renderer
 
-Vulkan уже используется upstream через Sokol GFX backend. Не создавать вручную второй instance/device/swapchain/command scheduler. Использовать текущие graphics abstractions, пока не найдено конкретное ограничение, которое нельзя устранить внутри существующего backend.
+### Выбранный путь
 
-Задачи по графике:
+Использовать Vulkan 1.2 напрямую через Vulkan loader/headers и Xlib surface. Sokol GFX/App не входят в целевой runtime. Причина — не утверждение, что Sokol вообще не работает на Linux, а его официальный статус experimental для Vulkan, ограниченные presentation controls и желание иметь полный контроль над форматом targets, synchronization, frame pacing и swapchain для одной фиксированной сцены.
 
-1. Проследить путь создания Sokol device/backend до Vulkan и определить, где задаются format, usage и lifetime render targets.
-2. Перенести HDR patch из PR #1 в актуальный fork: RGBA16F только для нужного именованного offscreen target; не переводить автоматически все промежуточные ping-pong buffers в HDR.
-3. Проверить fallback формата и диагностические сообщения на RX 5600 XT / RADV.
-4. Сохранить существующий механизм render pass / effect chain и named target, используемый raymarch → post.
-5. Проверить, что 0.55 scale применяется к нужному эффекту, а не к физическому окну или swapchain.
-6. Использовать upstream diagnostics/render observer для проверки фактических размеров и форматов target-ов.
-7. Изменять Vulkan backend напрямую только если Sokol abstraction не позволяет реализовать требуемое поведение или обнаружена ошибка backend.
+### Renderer scope
 
-Точные Vulkan image layouts, semaphores, fences и swapchain ownership остаются ответственностью существующего Sokol backend. Не дублировать их в scene-specific коде.
+Ограничить renderer только двумя fullscreen passes:
+
+1. Raymarch fragment shader пишет в intermediate image размером output × 0.55, формат `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage.
+2. Post-process pass читает эту image и пишет в swapchain image.
+
+На 1920×1080 целевой intermediate target — 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
+
+### Vulkan object lifecycle
+
+- instance + `VK_KHR_surface` + `VK_KHR_xlib_surface`;
+- `VkSurfaceKHR` из native Xlib Display/Window;
+- physical device и graphics/present queue family, совместимые с этой surface;
+- logical device + `VK_KHR_swapchain`;
+- query format features до создания RGBA16F target; не делать молчаливый fallback на RGBA8;
+- traditional render passes/framebuffers для Vulkan 1.2 baseline;
+- per-frame command buffer, fence и acquire/render semaphores;
+- два frames-in-flight с отдельным intermediate target на frame slot;
+- post pass обязательно читает target того же frame slot, который был заполнен raymarch pass;
+- явные image layout transitions и resource lifetime;
+- обработка resize, `VK_ERROR_OUT_OF_DATE_KHR`, `VK_SUBOPTIMAL_KHR` и корректное завершение.
+
+Для этого фиксированного набора ресурсов начать с явных `vkAllocateMemory`/memory type selection. Не добавлять VMA, vk-bootstrap, Volk, Vulkan-Hpp или render graph заранее. Добавить helper только если код/тесты покажут реальную сложность или повторяющийся boilerplate.
+
+Post shader уже выполняет gamma encoding. Выбрать совместимый UNORM surface format/color space так, чтобы не получить двойную gamma conversion. HDR intermediate image не означает HDR display swapchain.
+
+### Diagnostics
+
+В debug build включать Khronos validation layer при наличии. Логировать GPU, driver, Vulkan version, graphics/present queue, surface format, present mode, intermediate format и размеры. Использовать timestamp queries для raymarch и post раздельно. Validation errors и synchronization warnings блокируют этап.
 
 ## 6. Shader passes и shader toolchain
 
-Не переводить шейдеры автоматически на Vulkan GLSL 450 и не вводить независимую glslang build pipeline до проверки того, как закреплённый upstream загружает и компилирует shader passes.
+В целевой сцене только два фиксированных fullscreen pass-а. Не переносить upstream runtime shader compiler целиком.
 
-Сначала:
+- Использовать исходные GLSL stage файлы сцены как математический источник.
+- Явно перевести четыре stage-файла на Vulkan GLSL 450: explicit locations, descriptor set/binding, typed UBOs, fragment output.
+- Сохранить математику raymarch/post без художественных изменений.
+- Компилировать GLSL в SPIR-V на build-time через `glslangValidator -V --target-env vulkan1.2`.
+- Проверять модули через `spirv-val --target-env vulkan1.2`.
+- Не линковать Slang runtime и не компилировать shader source во время работы приложения.
+- UBO layout считать бинарным интерфейсом: std140, явные alignas/offsetof/static_assert; не полагаться на случайный layout glm::vec3.
+- Сохранить source semantics `uRes = output_resolution × 0.55` для обоих shader uniforms на первом этапе; проверить aspect/UV orientation на диагностическом градиенте.
+- Не допустить double gamma: post shader уже содержит gamma encoding.
 
-- проследить `pass_loader`, `shader_pass`, shader compiler и Sokol pipeline creation;
-- определить фактический shader language/toolchain на pinned commit;
-- сохранить существующий механизм descriptor/sampler binding и uniform updates;
-- проверить оба pass-а на неизменённом shader source;
-- перенести только необходимые shader compatibility fixes из исходной сцены/PR;
-- сравнить intermediate raymarch target и финальный post output с baseline.
-
-Если шейдеры требуют изменений для Vulkan backend, вносить их в формате, который поддерживает существующий shader pipeline. Любая замена Slang/glslang или runtime/build-time compilation — отдельное архитектурное решение после dependency audit.
-
+Сравнивать сначала raymarch intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
+ 
 ## 7. SceneState — нативная замена SceneScript
 
 В C++ перенести только алгоритм сцены:
@@ -201,7 +224,7 @@ Vulkan уже используется upstream через Sokol GFX backend. Н
 
 ### Build system
 
-На первом этапе сохранять upstream xmake project и существующие build targets. Не переводить проект на CMake одновременно с вырезанием подсистем: это усложнит диагностику и потерю воспроизводимости. Сначала добиться чистой сборки pinned upstream base, затем удалять опции и зависимости по результатам dependency audit.
+На первом этапе сохранять xmake как уже знакомую систему сборки, но перестроить `xmake.lua` под native Vulkan target. Не собирать и не линковать весь upstream engine в итоговом target. CMake не вводить одновременно с заменой renderer; решение о смене build system принять отдельно позднее.
 
 Для каждой удаляемой функции проверять:
 - source file inclusion и conditional build options в `xmake.lua`;
@@ -210,14 +233,14 @@ Vulkan уже используется upstream через Sokol GFX backend. Н
 - runtime call sites, CLI/config flags и asset paths;
 - debug/release различия и generated sources.
 
-Сохранять отдельные smoke checks для shader compilation, X11 backend и Vulkan/Sokol initialization. Build-time tools не должны оставаться runtime dependencies.
+Сохранять smoke checks для shader compilation, Xlib window creation и Vulkan initialization/present. `glslangValidator` и `spirv-val` — build/test tools; runtime не должен зависеть от Slang.
 
 ### Тесты и GPU проверки
 
-Переиспользовать upstream diagnostics, render observer, pass tracing и GPU timing до тех пор, пока они полезны. Добавлять узкие unit tests для scene state и camera/pulse math после отделения этой логики от SceneScript.
+Переиспользовать только независимые upstream logger/timing/diagnostic helpers, если они не тянут Sokol или generic engine dependencies. Добавлять узкие unit tests для scene state и camera/pulse math после отделения этой логики от SceneScript.
 
 Проверки целевой сцены:
-- raymarch target использует ожидаемый RGBA16F format;
+- native Vulkan raymarch target использует ожидаемый RGBA16F format;
 - post pass читает именно именованный target raymarch;
 - render scale действительно 0.55 и размеры согласованы с baseline;
 - фактические uniforms и их обновление соответствуют source SceneScript;
@@ -236,38 +259,48 @@ Vulkan уже используется upstream через Sokol GFX backend. Н
 
 Готово, когда есть visual reference и параметры сравнения. Сам screenshot уже получен; недостающие run metadata ещё нужно зафиксировать.
 
-### Этап 1 — получить полный fork build
+### Этап 1 — подготовить fork source base
 
-- проверить remote/branch/base commit и Git provenance;
-- получить полный upstream source tree на pinned commit в собственном репозитории;
-- перенести scene-specific изменения из PR #1;
-- добиться чистой сборки debug и release существующим xmake;
-- запустить сцену из fork binary, без внешнего upstream executable.
+- закрепить upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
+- внести полный upstream source tree в историю собственного репозитория, сохранив происхождение и GPL-3.0 notices;
+- перенести scene-specific изменения PR #1 в отдельные commits;
+- не делать Sokol обязательным build target итогового приложения.
 
-Готово, когда fork самостоятельно собирается и запускает GARGANTUA-Δ9 с тем же результатом, что и reference build.
+Готово, когда полная исходная база доступна в Git и можно сравнивать форк с upstream, даже если финальный executable ещё не собран.
 
-### Этап 2 — dependency audit
+### Этап 2 — dependency audit и выбор минимальных модулей
 
 - построить карту source files → build targets → libraries → runtime features;
-- проверить зависимости SceneScript, image/effect chain, X11 desktop backend и shader passes;
-- разделить обязательные shared modules и кандидаты на удаление;
-- составить безопасный порядок удаления.
+- выделить независимые X11/window, monitor, input, logging, signal и timing utilities;
+- явно отметить исключаемые Sokol App/GFX, Slang runtime compiler и generic scene/effect abstractions;
+- проверить, какие upstream helpers можно перенести без зависимостей от Sokol, QuickJS, VFS и других generic modules;
+- составить список внешних runtime и build-time dependencies.
 
-Готово, когда каждый кандидат имеет подтверждённый список зависимостей и тест после удаления.
+Готово, когда целевой набор зависимостей документирован и не содержит неподтверждённых обязательных библиотек.
 
-### Этап 3 — специализация runtime
+### Этап 3 — native Xlib + Vulkan bring-up
 
-- оставить одну фиксированную сцену и только используемые assets;
-- удалить generic package/workshop loading, если локальная загрузка сцены не зависит от него;
-- заменить только действительно ненужные универсальные layer/effect paths;
-- перенести SceneScript в C++ после сверки uniform values и поведения;
-- оставить CLI, diagnostics и lifecycle, необходимые для desktop wallpaper.
+- native Xlib desktop window и RandR output selection;
+- Vulkan instance/surface/device/queue/swapchain;
+- clear/present loop, resize и shutdown;
+- validation layers на RX 5600 XT / RADV;
+- X11 EWMH stacking и desktop behavior на Cinnamon.
 
-Готово, когда сцена запускается из фиксированного локального layout, а удалённые функции не оставляют dangling dependencies.
+Готово, когда самостоятельный native Vulkan fork target стабильно present-ит на целевой машине без Sokol.
+
+### Этап 4 — fixed scene renderer и SceneState
+
+- добавить два native Vulkan fullscreen pass-а;
+- RGBA16F raymarch target и post-process output;
+- build-time GLSL → SPIR-V pipeline;
+- перенести camera/phase/pointer/click math из SceneScript в C++;
+- сравнить intermediate и финальные screenshot с baseline.
+
+Готово, когда сцена визуально и по интерактивности совпадает с исходной в согласованных условиях.
 
 ### Этап 4 — последовательное удаление подсистем
 
-Удалять отдельными коммитами: audio; video/media; web; MPRIS; Wayland; ненужные layer types; package/VFS и прочие общие функции. После каждой группы — build, launch, screenshot и runtime smoke test.
+Удалять отдельными коммитами: Sokol App/GFX; runtime Slang compiler; audio; video/media; web; MPRIS; Wayland; QuickJS; unused layer types; package/VFS; generic effect graph и прочие общие функции. После каждой группы — build, launch, screenshot и runtime smoke test.
 
 Готово, когда release build не линкует и не требует исключённые библиотеки, а сцена сохраняет поведение.
 
@@ -308,16 +341,17 @@ Vulkan уже используется upstream через Sokol GFX backend. Н
 
 ## 11. Что не делать
 
-- Не переписывать существующие frame loop, graphics backend, X11 integration и resource lifetime без доказанной причины; специализировать их в форке.
+- Не тащить Sokol App/GFX или Slang runtime только ради сохранения upstream архитектуры.
+- Не переносить generic frame loop и resource graph целиком, если фиксированной сцене достаточно небольшого native loop.
 - Не добавлять sound/audio subsystem.
 - Не вводить абстракции для несуществующих типов слоёв.
 - Не начинать с GUI или settings editor.
 - Не добавлять Wayland, Windows, macOS до готового X11 renderer.
 - Не оптимизировать шейдер до воспроизводимого эталона и GPU timing.
-- Не заменять Sokol/Vulkan backend на новый прямой Vulkan renderer без измеримого технического основания и отдельного решения.
+- Не добавлять Sokol обратно как graphics abstraction без подтверждённого преимущества для целевой Linux/RADV конфигурации.
 - Не терять upstream Git provenance, GPL-3.0 notices и лицензии third-party компонентов при переносе/удалении кода.
 - Не менять алгоритм шейдеров одновременно с переносом API: сначала port, потом отдельные visual changes.
 
 ## 12. Технические источники
 
-См. REFERENCE_INDEX.md. Важные первичные источники — Vulkan Specification/Guide, Khronos glslang и SPIR-V tools, AMD VMA, Xlib/XInput2, EWMH, XRandR, Sokol и SDL3 (для сравнения вариантов).
+См. REFERENCE_INDEX.md. Важные первичные источники — Vulkan Specification/Guide, Khronos glslang и SPIR-V tools, AMD VMA, Xlib/XInput2, EWMH, XRandR, Sokol Vulkan status and issue tracker (для обоснования отказа от него), а также Vulkan/Xlib specifications.
