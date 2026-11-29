@@ -1,5 +1,7 @@
 # Техническая документация и ссылки
 
+Расширенная база знаний, сравнение источников и правила их применения: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md).
+
 Проверено: 2026-11-29. Ссылки ниже выбраны для конкретных подсистем Purple Hole Wallpapers. Предпочитать первичные спецификации и официальные API docs; поисковые статьи и agent-skill каталоги использовать только как дополнительный материал.
 
 ## Vulkan
@@ -49,6 +51,9 @@ Reviewed candidates:
 
 - [awesome-gamedev-agent-skills — shader-programming](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/disciplines/shader-programming) — useful general GLSL math and shader-debugging guidance. It is engine-neutral and its examples target GLSL 330/ES, not Vulkan GLSL 450, so it must not be treated as the authority for descriptor layouts or SPIR-V.
 - [j4flmao/agent-skills — Vulkan](https://www.skills.sh/j4flmao/agent-skills/vulkan) — a Vulkan-specific skill exists, but the inspected public listing exposes only a short overview; it was not copied into the project as an unverified technical reference.
+- [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills) — large cross-domain collection; use as a discovery catalog and inspect the complete skill before adoption.
+- [NVIDIA Agent Skills](https://docs.nvidia.com/skills) — official catalog, but CUDA/Omniverse/robotics workflows are mostly outside this project's scope.
+- [Agent Skills specification](https://agentskills.io/) — portable SKILL.md structure and conventions.
 - [VTSTech/skills](https://github.com/VTSTech/skills) — broad reusable agent skill collection; most topics are not specific enough to this small renderer.
 
 The local project skills are deliberately authored for this codebase and point back to official references. They are not copied from the external repositories.
