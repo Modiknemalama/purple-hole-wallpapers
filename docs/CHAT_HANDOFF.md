@@ -7,7 +7,7 @@
 - Repository: https://github.com/Modiknemalama/purple-hole-wallpapers
 - Branch: main
 - Цель: собственная специализированная форк-реализация `linux-wallpaperengine`, запускающая только GARGANTUA-Δ9.
-- Это не renderer с нуля и не wrapper: весь нужный runtime должен жить в этом репозитории и собираться самостоятельно.
+- Это не независимый greenfield проект и не wrapper: сохраняем upstream Git ancestry и полезные source modules, но заменяем Sokol graphics path собственным native Vulkan renderer. Весь целевой runtime должен жить в этом репозитории и собираться самостоятельно.
 
 ## Последнее подтверждённое состояние
 
