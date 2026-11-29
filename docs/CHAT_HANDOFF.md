@@ -145,3 +145,9 @@ Algorithm boundary: the 1D LUT stores total deflection angle versus impact param
 - Keep source import, baseline build, Vulkan renderer, shader optimization and dependency removal as separate commits.
 - Do not run destructive Git commands in `~/src/linux-wallpaperengine`; it contains user diagnostic changes.
 - Never claim unperformed builds, captures, benchmarks or tests.
+
+## Agent collaboration workflow
+
+The detailed collaboration policy is in [`docs/AGENT_WORKFLOW.md`](AGENT_WORKFLOW.md). In brief: use the connected GitHub repository as the primary source for code/documentation analysis; request local commands only for target-machine checks or genuinely unpushed local state; keep commands and outputs small; and report remote and local Git state separately.
+
+Remote branch check performed while preparing this documentation update (2026-11-29): GitHub exposed `main` and `work/analytic-lensing-disk-prototype`; the user's `integration/upstream-azpepoze-dbc43d6` branch was not present remotely. Do not assume the local integration merge or its later local edits are published. The policy update is isolated on `docs/github-first-agent-workflow-prototype` until reviewed/merged.
