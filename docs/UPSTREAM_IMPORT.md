@@ -31,56 +31,101 @@ The user currently has no local clone of `purple-hole-wallpapers`. The commands 
 
 The target repository is not a GitHub fork (`fork: false`) and its project history has not yet been joined to the upstream history. Plan for an explicit unrelated-history merge after confirming the local commit graph; do not rewrite or force-push `main`.
 
-## Recommended safe Git procedure
+## Verified tree comparison and exact import procedure
 
-Perform this locally after confirming the current main HEAD and making a backup. Do not force-push or rewrite main.
+The pinned upstream tree and current target tree were compared recursively on 2026-11-29:
+
+- Upstream: 497 blob files, 57 directories, one git submodule.
+- Target: 30 blob files at the comparison point.
+- Path collisions: exactly one, root `README.md`.
+- Target-only paths: all project documentation, AI skills and `scene/` assets. These must remain untouched.
+- Upstream-only paths: 496 files, including `src/`, `xmake.lua`, upstream docs, `LICENSE`, `third_party/` and tests.
+- Upstream submodule: `third_party/wlr-protocols` at gitlink `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`. Do not initialize it for the initial X11-only target; keep the gitlink and `.gitmodules` for provenance until the Wayland build path is deliberately removed.
+
+This means the expected unrelated-history merge has one known content conflict: `README.md`. The target README must win. Do not apply a blanket `--ours` or `--theirs` strategy to the rest of the tree.
+
+### Commands to run when the user is ready
+
+These commands create a **new, separate** local clone. They do not operate inside `~/src/linux-wallpaperengine`.
+
+First ensure the intended destination does not already exist:
 
 ```bash
-git clone https://github.com/Modiknemalama/purple-hole-wallpapers.git
-cd purple-hole-wallpapers
-
-git status --short --branch
-git log --oneline --decorate -10
-git branch backup/pre-upstream-import
-
-git remote add upstream https://github.com/AzPepoze/linux-wallpaperengine.git
-git fetch upstream dbc43d6447609a8845817fe0d5fb5bc473bee625
-
-git show --stat --oneline FETCH_HEAD
-git show FETCH_HEAD:LICENSE
+test ! -e "$HOME/src/purple-hole-wallpapers" || {
+  echo "STOP: $HOME/src/purple-hole-wallpapers already exists; inspect it first."
+  exit 1
+}
 ```
 
-Before merging, inspect the pinned upstream tree and its license files. If the histories are unrelated, preserve both with an explicit merge commit:
+Clone the target and create a dedicated integration branch:
+
+```bash
+git clone https://github.com/Modiknemalama/purple-hole-wallpapers.git "$HOME/src/purple-hole-wallpapers"
+cd "$HOME/src/purple-hole-wallpapers"
+git status --short --branch
+git log --oneline --decorate -10
+git switch -c integration/upstream-azpepoze-dbc43d6
+```
+
+Add the actual upstream and fetch its current main. Verify that it is still the exact reviewed revision before merging:
+
+```bash
+git remote add upstream-azpepoze https://github.com/AzPepoze/linux-wallpaperengine.git
+git fetch upstream-azpepoze main
+test "$(git rev-parse FETCH_HEAD)" = "dbc43d6447609a8845817fe0d5fb5bc473bee625" || {
+  echo "STOP: upstream main moved; do not merge an unreviewed revision."
+  exit 1
+}
+```
+
+Create a merge commit while preserving both histories:
 
 ```bash
 git merge --allow-unrelated-histories --no-commit FETCH_HEAD
 ```
 
-Resolve overlapping root documentation deliberately:
-- keep Purple Hole Wallpapers README.md and project docs;
-- retain the upstream license and copyright notices;
-- do not discard upstream source, xmake metadata or third-party notices;
-- inspect every merge conflict rather than applying a blanket ours/theirs strategy.
-
-Then inspect the staged tree and commit:
+Git is expected to report a conflict in root `README.md`, because both projects own that path. Keep the target project's README only for that one file:
 
 ```bash
-git status
+git checkout --ours -- README.md
+git add README.md
+```
+
+Now inspect the merge before committing:
+
+```bash
+git status --short
+git diff --name-only --diff-filter=U
 git diff --cached --stat
 git diff --cached --check
-git diff --cached -- README.md LICENSE
-git commit -m "Import pinned linux-wallpaperengine source base"
+git diff --cached -- README.md LICENSE .gitmodules
 ```
 
-If Git reports that FETCH_HEAD is not the expected pinned commit, stop. Verify with:
+The unmerged-path command must print nothing. Verify that target scene/docs and the upstream source/build files are both present:
 
 ```bash
-git rev-parse FETCH_HEAD
+test -f AGENTS.md
+test -f docs/CHAT_HANDOFF.md
+test -f scene/scene.json
+test -f src/app/main.cpp
+test -f xmake.lua
+test -f LICENSE
+test -f .gitmodules
 ```
 
-The result must equal dbc43d6447609a8845817fe0d5fb5bc473bee625.
+Then create the import commit on the integration branch:
 
-This procedure intentionally does not force-push, reset main or rewrite existing project commits. If the merge is not clean or the histories are already related, stop and inspect the graph before choosing another strategy.
+```bash
+git commit -m "Import pinned AzPepoze linux-wallpaperengine source"
+git log --graph --oneline --decorate --all -20
+git merge-base HEAD dbc43d6447609a8845817fe0d5fb5bc473bee625
+```
+
+The final `merge-base` command should print the pinned upstream commit (or an ancestor if the import commit itself is now HEAD and the source commit is a parent). Do not push or merge this branch into target `main` until the imported tree and build baseline have been reviewed.
+
+If Git reports any conflict other than `README.md`, if the pinned upstream check fails, or if the target clone is not clean immediately after cloning, stop and inspect rather than guessing.
+
+This procedure does not touch the user's existing engine checkout, does not reset or clean any directory, does not force-push, and does not rewrite either history.
 
 ## After import
 
