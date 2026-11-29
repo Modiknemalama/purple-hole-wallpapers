@@ -1,21 +1,21 @@
 ---
 name: x11-desktop-wallpaper
-description: Implement the X11 desktop wallpaper window, EWMH properties, RandR output selection, cursor tracking, XI2 raw clicks and maximized-window pause behavior.
+description: Adapt and debug the existing upstream X11 desktop backend for the GARGANTUA-Δ9 fork.
 ---
 
 # X11 desktop wallpaper skill
 
 ## Project baseline
 
-- Xlib is the platform API.
-- XRandR selects one output per process.
-- XInput2 provides optional raw button events.
-- No SDL, Sokol App or Wayland in the first version.
-- Wallpaper window must not steal focus or grab pointer/keyboard.
+- Reuse upstream `src/app/platform/x11_desktop/` and its integration with the existing Sokol app/event loop.
+- Preserve the upstream output selection, window lifecycle and pointer source unless a verified defect requires a change.
+- XInput2 raw button events are optional and should reuse the existing pointer/input infrastructure.
+- Do not create a parallel Xlib windowing subsystem.
+- The target configuration is Cinnamon X11; do not add Wayland work while specializing this fork.
 
 ## Desktop window
 
-Before mapping, set EWMH properties:
+Inspect the existing upstream window creation and EWMH path first. Change only the required behavior. The intended desktop semantics are:
 
 - _NET_WM_WINDOW_TYPE_DESKTOP;
 - _NET_WM_STATE_BELOW;
@@ -23,15 +23,15 @@ Before mapping, set EWMH properties:
 - _NET_WM_STATE_SKIP_TASKBAR;
 - _NET_WM_STATE_SKIP_PAGER.
 
-Use RandR output geometry and explicit output name. Default to the primary output. Verify the result on Cinnamon; EWMH is a window-manager protocol, not a guarantee of identical behavior in every desktop environment.
+Use the existing upstream RandR/output geometry implementation. Verify explicit output selection and stacking on Cinnamon; EWMH is a window-manager protocol, not a guarantee of identical behavior in every desktop environment.
 
 ## Cursor
 
-Use XQueryPointer against the root window and transform root coordinates into the selected output's local coordinates. Normalize to [-1,1] in SceneState. Keep platform coordinate acquisition separate from scene smoothing.
+Prefer the existing upstream X11 pointer source. Verify coordinate space and output offsets before changing it. Keep platform coordinate acquisition separate from scene smoothing.
 
 ## Click pulse
 
-The wallpaper window may not receive ordinary button events because desktop icons or other windows can be above it. For the original click pulse, use XInput2 raw button press events selected on the root window:
+The wallpaper window may not receive ordinary button events because desktop icons or other windows can be above it. For the original click pulse, first inspect the existing upstream XI2/pointer event support. Only extend it if the existing path cannot deliver the required event:
 
 - negotiate XI2 version;
 - select XI_RawButtonPress for XIAllMasterDevices;
@@ -56,7 +56,7 @@ When paused, stop GPU submissions and avoid busy-spinning. On resume, reset the 
 
 - Subscribe to RandR screen/output change notifications.
 - On output removal or resize, either recreate window/swapchain safely or exit with a clear error in the first implementation.
-- Destroy Vulkan surface/device resources before destroying the X11 window/display.
+- Preserve upstream platform shutdown ordering. Do not introduce standalone Vulkan surface/device teardown in this module.
 - Handle WM_DELETE_WINDOW and X connection loss.
 
 ## References
