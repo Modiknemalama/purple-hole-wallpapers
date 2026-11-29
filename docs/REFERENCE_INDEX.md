@@ -8,6 +8,7 @@ Last curated: 2026-11-29. Prefer primary specifications and official API documen
 
 - [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) — selected architecture, rejected alternatives, roadmap and acceptance criteria.
 - [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) — method for tracing source/build/runtime dependencies before removing subsystems.
+- [UPSTREAM_FORK.md](UPSTREAM_FORK.md) — current fork identity, Git integration options and license gate.
 - [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md) — safe procedure for importing the pinned upstream tree while preserving history and notices.
 - [BUILD_ENVIRONMENT.md](BUILD_ENVIRONMENT.md) — Linux Mint/X11 developer packages and workstation verification.
 - [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md) — old renderer window capture procedure and visual acceptance checklist.
