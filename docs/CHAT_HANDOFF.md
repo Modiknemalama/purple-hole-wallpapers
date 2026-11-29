@@ -11,14 +11,16 @@
 
 ## Последнее подтверждённое состояние
 
-Последний проверенный commit с планом и очисткой audio/PKG: [9ad8c803114aaefabcb9c7e7ac941adf3c52762b](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/9ad8c803114aaefabcb9c7e7ac941adf3c52762b). После него handoff был дополнен результатами проверки. Перед продолжением всё равно проверь актуальный HEAD ветки main.
+Последний подтверждённый HEAD перед обновлением этого handoff: [6e2bfe08113f0ebb0cadac3ed054fd8fe91dd03a](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/6e2bfe08113f0ebb0cadac3ed054fd8fe91dd03a). После сохранения handoff появится новый commit; всегда перепроверяй HEAD перед продолжением.
 
-В этом изменении удалены sound layer и sound property из scene JSON, WAV и scene.pkg. Код сцены теперь содержит один визуальный объект. Сборка не запускалась: исходники приложения ещё не созданы.
+В коммите [9ad8c803114aaefabcb9c7e7ac941adf3c52762b](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/9ad8c803114aaefabcb9c7e7ac941adf3c52762b) удалены sound layer и sound property из scene JSON, WAV и scene.pkg. Код сцены содержит один визуальный объект. Сборка не запускалась: исходники приложения ещё не созданы.
+
+Текущий скриншот сцены, присланный пользователем 2026-11-29, имеет размер 1919×1041. Он показывает чёрную сингулярность, яркий фиолетово-голубой аккреционный диск, звёздное поле, линзирование и post-process артефакты. Скриншот пока не добавлен в Git; для этапа 0 нужно получить воспроизводимый эталонный кадр при 1920×1080 и зафиксировать точные параметры.
 
 В репозитории есть:
 - исходные файлы сцены (scene JSON, project JSON, effects/materials, четыре GLSL stage, preview/reference images);
 - исследование upstream linux-wallpaperengine;
-- план архитектуры, skills и reference docs.
+- план архитектуры, четыре локальных Agent Skills, технический reference index и расширенная база знаний в docs/KNOWLEDGE_BASE.md.
 
 **Renderer ещё не реализован.** Не утверждать, что приложение собирается или запускается.
 
@@ -89,11 +91,12 @@ Read in order:
 1. AGENTS.md
 2. docs/CHAT_HANDOFF.md
 3. docs/DEVELOPMENT_PLAN.md
-4. .agents/skills/vulkan-x11-renderer/SKILL.md
-5. .agents/skills/x11-desktop-wallpaper/SKILL.md
-6. .agents/skills/shader-porting/SKILL.md
+4. docs/KNOWLEDGE_BASE.md (for source hierarchy and technology references)
+5. .agents/skills/vulkan-x11-renderer/SKILL.md
+6. .agents/skills/x11-desktop-wallpaper/SKILL.md
+7. .agents/skills/shader-porting/SKILL.md
 
-Then begin **Stage 0 — visual baseline**, not renderer implementation:
+Then begin **Stage 0 — visual baseline**, not renderer implementation. Audio is permanently out of scope and must not appear in future architecture, dependency or roadmap proposals:
 - obtain a reproducible screenshot of the old working scene at 1920×1080;
 - record exact command/configuration, FPS and render-scale;
 - confirm visual result at scale 0.55;
