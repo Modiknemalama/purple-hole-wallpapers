@@ -116,7 +116,7 @@ Added:
 - scene/shaders/singularity/analytic_disk.glsl — impact parameter, broken-ray direction, analytic cylinder/annulus intervals, 1D LUT sampling, erf approximation, Gaussian column density and optical-depth helpers.
 - Updated DEVELOPMENT_PLAN.md, KNOWLEDGE_BASE.md, REFERENCE_INDEX.md, UPSTREAM_FORK.md, AGENTS.md and Vulkan/shader skills to reflect the approved Scene Render path.
 
-Prototype code commits: 4787c616205b19b9e4464c82655ec7567b1b2bcd (initial helper), 6f43b45719584c92a798cd67e895c5a53d610be9 (broken-ray and annulus intersection helpers), 09c71b14405651720c617067cae4c7ec7ef3d9e9 (hybrid LUT shader mapping), f2becfce07b08d7218ee26aa1c346ffbad420065 and 0e55d31d37c5c72f67f6a1c1a3855a613ee0175f (hybrid generator/tests), d3ab54d27dbc58f4ff1771ab08bc5eac930434a1 (shader mapping comment), and b53990bc639409f7368e1b586b5d3ca953c379dc (captured-ray status). Additional reference tests were added in commit d1a4e118800738cd52bfc9182d21d0407652d50a (tools/tests/test_analytic_disk_math.py). Subsequent commits update project documentation and agent guidance.
+Prototype implementation commit: ff45e989aae3926b2c60c43317cefa038565dd01 (single squashed commit based on public main; this handoff update will be a follow-up commit).
 
 Verification actually performed in the editing environment:
 - python -m unittest -v tools/tests/test_generate_deflection_lut.py — 11 tests passed (5 LUT tests + 6 analytic disk math tests).
