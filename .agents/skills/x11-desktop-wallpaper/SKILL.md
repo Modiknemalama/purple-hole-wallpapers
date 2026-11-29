@@ -7,15 +7,14 @@ description: Adapt and debug the existing upstream X11 desktop backend for the G
 
 ## Project baseline
 
-- Reuse upstream `src/app/platform/x11_desktop/` and its integration with the existing Sokol app/event loop.
-- Preserve the upstream output selection, window lifecycle and pointer source unless a verified defect requires a change.
-- XInput2 raw button events are optional and should reuse the existing pointer/input infrastructure.
-- Do not create a parallel Xlib windowing subsystem.
+- The target runtime owns a native Xlib window and event loop; it does not depend on Sokol App.
+- Extract/adapt independent Xlib/XRandR/EWMH/pointer utilities from upstream `src/app/platform/x11_desktop/` where useful.
+- XInput2 raw button events are optional; do not add a generic input framework.
 - The target configuration is Cinnamon X11; do not add Wayland work while specializing this fork.
 
 ## Desktop window
 
-Inspect the existing upstream window creation and EWMH path first. Change only the required behavior. The intended desktop semantics are:
+Study the upstream X11 desktop helper for reusable algorithms, but own the window creation/lifecycle in native Xlib. The intended desktop semantics are:
 
 - _NET_WM_WINDOW_TYPE_DESKTOP;
 - _NET_WM_STATE_BELOW;
@@ -23,11 +22,11 @@ Inspect the existing upstream window creation and EWMH path first. Change only t
 - _NET_WM_STATE_SKIP_TASKBAR;
 - _NET_WM_STATE_SKIP_PAGER.
 
-Use the existing upstream RandR/output geometry implementation. Verify explicit output selection and stacking on Cinnamon; EWMH is a window-manager protocol, not a guarantee of identical behavior in every desktop environment.
+Use XRandR output geometry and explicit output name. Default to the primary output. Verify stacking on Cinnamon; EWMH is a protocol, not a guarantee of identical behavior in every desktop environment.
 
 ## Cursor
 
-Prefer the existing upstream X11 pointer source. Verify coordinate space and output offsets before changing it. Keep platform coordinate acquisition separate from scene smoothing.
+Use XQueryPointer against the root window. Transform root coordinates into selected-output local coordinates and normalize to [-1,1] in SceneState. Keep platform acquisition separate from scene smoothing.
 
 ## Click pulse
 
@@ -56,7 +55,7 @@ When paused, stop GPU submissions and avoid busy-spinning. On resume, reset the 
 
 - Subscribe to RandR screen/output change notifications.
 - On output removal or resize, either recreate window/swapchain safely or exit with a clear error in the first implementation.
-- Preserve upstream platform shutdown ordering. Do not introduce standalone Vulkan surface/device teardown in this module.
+- Destroy Vulkan surface/device resources before destroying the X11 window/display. Keep platform and renderer shutdown ordering explicit.
 - Handle WM_DELETE_WINDOW and X connection loss.
 
 ## References
