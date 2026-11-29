@@ -1,0 +1,96 @@
+# Visual Baseline Capture — GARGANTUA-Δ9
+
+Status: prepared; capture from the user's Linux Mint X11 machine is still required.
+Date prepared: 2026-11-29.
+
+## Purpose
+
+Before writing the new renderer, record a reproducible output from the last known working `linux-wallpaperengine` build. This is the visual acceptance baseline for the Vulkan port.
+
+The screenshot sent in chat on 2026-11-29 is a useful appearance reference (1919×1041), but it is not yet a reproducible 1920×1080 baseline with a recorded launch configuration.
+
+## Known target environment
+
+- Linux Mint, Cinnamon, X11.
+- AMD Radeon RX 5600 XT, RADV / NAVI10.
+- Output previously used: `HDMI-A-0`.
+- Display mode previously used: 1920×1080.
+- Target frame cap: 60 FPS.
+- Scene render scale configured in SceneScript: `OUTPUT_SCALE = 0.55`.
+- Expected raymarch target at 1920×1080: 1056×594.
+- No audio is part of this project or baseline.
+
+These are the last known environment values from project history. Confirm them on the capture machine rather than assuming they have not changed.
+
+## Capture procedure
+
+1. Start a Cinnamon X11 session.
+2. Close or minimize other windows and ensure the wallpaper is visible.
+3. Confirm the output and mode:
+
+   ```bash
+   echo "SESSION=$XDG_SESSION_TYPE"
+   xrandr --query
+   ```
+
+4. Start the last known working `linux-wallpaperengine` build using the exact command or launcher that produced the current scene. Do not change shader values, camera values, resolution options or performance options for this capture.
+5. Save the complete launch command and relevant launcher/config files alongside the capture.
+6. Let the scene run for at least 10 seconds after launch so transient initialization effects settle.
+7. Capture the full desktop at native display resolution. For example, if ImageMagick is installed:
+
+   ```bash
+   mkdir -p "$HOME/GARGANTUA-baseline"
+   import -window root "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
+   ```
+
+   If `import` is unavailable, use the desktop screenshot tool, ensuring it captures the full display without scaling or cropping.
+
+8. Save the renderer log from the same run. If the launcher does not already save one, rerun with stdout/stderr redirected to a file, keeping the launch arguments unchanged.
+9. Record the following metadata:
+   - actual output name and mode;
+   - screenshot pixel dimensions;
+   - exact launch command;
+   - commit hash of `linux-wallpaperengine`;
+   - whether the image was captured after a stable 10-second run;
+   - FPS cap and observed FPS if available;
+   - actual raymarch target size if the log exposes it.
+
+## Important resolution distinction
+
+Do not infer the effective offscreen target from the `--resolution` command-line option alone. The old engine has its own effect-target sizing rules, and the scene script separately sets `uRes` to output dimensions × 0.55. The old engine's actual allocated render-target dimensions must be established from its debug log or source instrumentation.
+
+At a 1920×1080 output, the intended new renderer target is 1056×594. The baseline capture should preserve the old engine's current behavior, even if its actual target differs. Record that difference instead of silently changing the old launch settings.
+
+## Deliverables to attach to the project/chat
+
+- `gargantua-baseline.png` — unscaled full-resolution screenshot.
+- `baseline-run.txt` — exact command and environment metadata.
+- `baseline.log` — complete log, or a filtered copy plus the unfiltered original.
+- Optional: `baseline-target-info.txt` — render-target dimensions and timing measurements.
+
+Do not commit a screenshot as the official baseline until its resolution, source build and launch configuration are known.
+
+## Visual comparison checklist
+
+Compare the new renderer against the baseline in this order:
+
+1. Overall framing and black-hole position/size.
+2. Accretion-disk silhouette, brightness and violet/cyan balance.
+3. Gravitational lensing and ring structure.
+4. Starfield distribution and streak appearance.
+5. Glow, chromatic aberration, grain, vignette and glitch details.
+6. Cursor parallax response.
+7. Click pulse shape and 1.6-second decay.
+
+Use the same output dimensions and a matched animation phase when possible. For moving scenes, a single screenshot is not enough to prove temporal equivalence; capture a short sequence at a known phase as a later refinement.
+
+## Current status
+
+- [x] Visual reference image received in chat (1919×1041).
+- [x] Expected new raymarch target calculated (1056×594 at 1920×1080 and scale 0.55).
+- [ ] Reproducible old-engine 1920×1080 screenshot.
+- [ ] Exact launch command and engine commit recorded.
+- [ ] Old engine's actual raymarch target dimensions verified.
+- [ ] Baseline metadata and image added to repository.
+
+Stage 0 remains open until the unchecked machine-dependent items are confirmed.
