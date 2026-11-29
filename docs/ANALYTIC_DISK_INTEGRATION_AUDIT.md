@@ -31,13 +31,31 @@ An independent CPU spot-check illustrates the radial error. For a diameter-cross
 
 A better low-order option for the smooth radial envelope is to split at existing profile boundaries before quadrature: `RIN`, `RIN+0.45`, the `diskTint` transition `RIN+0.35*(uDiskOut-RIN)`, the outer taper start `0.62*uDiskOut`, and `uDiskOut`. On the resulting radial bands, 2-point Gauss-Legendre per band gave about 0.0051% relative error in the same diameter-ray spot-check. This indicates that boundary-aware radial bands can be cheaper and more accurate than uniform midpoint subdivision for the smooth radial profile.
 
+## 3. Coupled radial/vertical CPU reference
+
+A second CPU reference now exercises the current piecewise-constant-coefficient idea with the exact vertical erf integral. For each annulus interval, split the path at the radial profile boundaries and at the Euclidean radial closest point. Within every resulting radial band, subdivide into a fixed number of equal pieces; evaluate `D(r)` and `H(r)` at each midpoint and integrate the vertical Gaussian analytically over that piece.
+
+Using the smooth legacy radial envelope `D(r)=diskHeat(r)*vedge(r)` and `H(r)=0.10+0.035r`, four synthetic ray directions were compared against direct high-resolution Simpson integration. With four midpoint pieces per radial band, relative column errors were:
+
+| Ray case | Relative error |
+|---|---:|
+| Slightly grazing, `d_y≈-0.025` | 0.1252% |
+| Moderately oblique, `d_y≈-0.080` | 0.3435% |
+| Near-vertical, fixed radius | effectively 0% |
+| Off-axis tangent chord, `d_y≈-0.040` | 0.1535% |
+
+Two pieces per band reached up to about 1.50% error on the moderate-oblique case; eight pieces per band reduced the maximum across these cases to about 0.084%. A regression test for the four-piece / 0.5%-tolerance candidate is included in `tools/tests/test_analytic_disk_math.py`.
+
+This gives a usable correctness baseline for the smooth profile, not a final GPU setting. The worst-case geometry can produce up to eight radial-band pieces on a straight ray leg; four subpieces per band would then mean up to 32 analytic column evaluations per leg, potentially 64 across both broken-ray legs. The actual count depends on which annulus/radial boundaries the path crosses. Benchmark and optimize before adopting this count in the fragment shader.
+
+Animated `pnoise`/`pfbm` variation is still omitted from these CPU profiles. It may need more samples or a separate lower-frequency representation, and must be included in the eventual convergence and image tests.
 This result does **not** validate the animated `pnoise`/`pfbm` density field or oblique rays. It is also only a radial-envelope quadrature result: two-point Gauss-Legendre is not a drop-in replacement for `gargGaussianColumnDensity()`, whose erf integral assumes piecewise-constant density and scale height. The combined algorithm must preserve the vertical Gaussian treatment while accounting for changing radial coefficients. Those requirements need separate CPU convergence cases (radial, grazing, near-vertical, and both sides of the annulus). If band boundaries are used in GLSL, find their intersections analytically and preserve front-to-back order; do not introduce a data-dependent unbounded loop.
 
 Start with a CPU reference test that compares candidate fixed schemes (uniform 2/4/8/16 subdivisions and boundary-aware two-point quadrature) against a high-resolution numerical reference over representative radial, grazing and near-vertical rays. Select the smallest bounded scheme that meets the chosen radiance/optical-depth tolerance. Do not pick a subdivision count from visual intuition alone.
 
 The number of annulus intervals is already bounded at two per straight ray leg. The subsegment/quadrature count must also have a strict small upper bound, so per-pixel cost remains predictable. This is bounded analytic/quadrature integration, not the old `uSteps` gravity/volume raymarch.
 
-## 3. Avoid double-counting the disk
+## 4. Avoid double-counting the disk
 
 The legacy main loop renders the disk in two distinct ways:
 
@@ -53,7 +71,7 @@ When the analytic 3D core is introduced, do not keep both the full analytic volu
 
 Use one representation for the core disk. Preserve the decorative overlays separately only when they are not duplicated by the volume source.
 
-## 4. Source-function caution
+## 5. Source-function caution
 
 `diskSample()` returns an RGB contribution and a separate alpha, but its RGB is not a plain unpremultiplied surface color: several emission terms are already scaled by density, while arcs and meteor contributions have their own scaling. Do not blindly pass `ds.rgb` as the source function `S` to `gargIntegratedDiskRadiance()`.
 
@@ -61,13 +79,13 @@ The old disabled volume branch also has its own relation between emission and ex
 
 `gargIntegratedDiskRadiance(sourceRadiance, opacity)` only multiplies its arguments; it does not carry transmittance between subsegments. The Scene Render caller must own and update `T` across every ordered interval and both bent-ray legs.
 
-## 5. Scale-height decision
+## 6. Scale-height decision
 
 The old volume helper used `H = (0.10 + r * 0.035) * uThick`. With the current `uThick=0.01`, this is only about 0.002–0.005 scene units across the disk and that branch is disabled anyway. Do not copy that effective value into the new analytic disk.
 
 Keep the new scale height independent of `uThick`. Use the old expression only as a shape reference (`H0 + H1*r`), then calibrate new `H0`, `H1` and opacity against controlled renders. The analytic integration should not inherit the old threshold or old ray-step behavior.
 
-## 6. Next implementation order
+## 7. Next implementation order
 
 1. Stabilize and accept the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`.
 2. Add CPU reference tests for bounded subsegment integration and its convergence against a high-resolution reference.
