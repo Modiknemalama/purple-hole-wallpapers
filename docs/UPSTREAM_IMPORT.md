@@ -25,6 +25,12 @@ The repository was checked for these expected root paths:
 
 The upstream GPL-3.0 license text has already been copied to COPYING.linux-wallpaperengine. This is a license-text preservation step only; it does not mean the upstream source tree, per-file notices or third-party licenses have been imported. See UPSTREAM_FORK.md for the current fork/Git-history decision gate. Therefore the repository must not be described as containing the complete upstream runtime or as currently buildable. Re-check paths and current Git history immediately before import.
 
+## Current operator constraint
+
+The user currently has no local clone of `purple-hole-wallpapers`. The commands below are a **future import procedure**, not commands to run in the existing `~/src/linux-wallpaperengine` checkout. That directory is the upstream AzPepoze engine clone and contains user diagnostic changes. When the source import is ready, create a separate clone of this target repository using the first two commands below; never treat the existing engine checkout as the target repository and never reset/clean it.
+
+The target repository is not a GitHub fork (`fork: false`) and its project history has not yet been joined to the upstream history. Plan for an explicit unrelated-history merge after confirming the local commit graph; do not rewrite or force-push `main`.
+
 ## Recommended safe Git procedure
 
 Perform this locally after confirming the current main HEAD and making a backup. Do not force-push or rewrite main.
