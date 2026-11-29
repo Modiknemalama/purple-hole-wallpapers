@@ -151,3 +151,23 @@ Algorithm boundary: the 1D LUT stores total deflection angle versus impact param
 The detailed collaboration policy is in [`docs/AGENT_WORKFLOW.md`](AGENT_WORKFLOW.md). In brief: use the connected GitHub repository as the primary source for code/documentation analysis; request local commands only for target-machine checks or genuinely unpushed local state; keep commands and outputs small; and report remote and local Git state separately.
 
 Remote branch check performed while preparing this documentation update (2026-11-29): GitHub exposed `main` and `work/analytic-lensing-disk-prototype`; the user's `integration/upstream-azpepoze-dbc43d6` branch was not present remotely. Do not assume the local integration merge or its later local edits are published. The policy update is isolated on `docs/github-first-agent-workflow-prototype` until reviewed/merged.
+
+## Pending review branches and current next task (2026-11-29)
+
+- Draft documentation PR: [#3 — GitHub-first agent workflow](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/3), from `docs/github-first-agent-workflow-prototype` into `work/analytic-lensing-disk-prototype`. It updates `AGENTS.md`, this handoff, the project-workflow skill and adds `docs/AGENT_WORKFLOW.md`.
+- Draft code/audit PR: [#2 — analytic lensing and disk integration math](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/2), from `work/analytic-lensing-coordinate-fix` into `work/analytic-lensing-disk-prototype`. It corrects the scene-compatible LUT mass/flat reference, adds the shared binary serializer and regression tests, fixes the signed Gaussian-column issue for downward rays, and adds coordinate/integration audit notes.
+- The earlier Gaussian-only PR #4 was closed without merging after its two-file change was consolidated into PR #2. The earlier workflow PR #1, based on the stale `main`, was also closed without merging. Do not merge either closed PR.
+- PR #2 and #3 are open draft reviews, not merged. Their remote branch heads are the ones linked by GitHub; re-check them before further edits. No GitHub Actions status checks were reported for the current code head.
+
+### What remains unverified
+
+- The checked-in Python suite has not been run on the current PR #2 head. Independent numerical reproductions validated the LUT interpolation and radial-envelope quadrature figures in its description, but these are not repository test runs.
+- `analytic_disk.glsl` has not been compiled to SPIR-V, and no Vulkan descriptor/image format integration exists yet.
+- No screenshot A/B, GPU timing or RX 5600 XT runtime validation has been performed for the analytic path.
+- The user's local `integration/upstream-azpepoze-dbc43d6` branch and its uncommitted edits are still not published to GitHub. Preserve them; do not reset, rebase or overwrite them.
+
+### Next source-level task
+
+Continue on GitHub without requesting broad local dumps: design and test a bounded CPU reference for the **coupled** radial/vertical disk integral. The current radial-band Gauss-2 regression covers only the smooth radial envelope; it is not a drop-in replacement for the erf-based vertical Gaussian integral. Test radial, grazing and near-vertical rays, both annulus sides, and front-to-back ordering. Keep the two ray legs ordered and carry one transmittance value across them. Also split the legacy `diskSample()` core material from separate meteors/arcs/holographic overlays to avoid double-counting when the analytic volume replaces the plane-crossing core.
+
+Only after that algorithm is stable should the analytic helpers be integrated into a Vulkan GLSL 450 `Scene Render` shader. Request local commands only for shader compiler availability, Vulkan driver/format validation, screenshots, runtime and performance measurements; keep those commands and outputs small.
