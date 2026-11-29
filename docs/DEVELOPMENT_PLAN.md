@@ -1,13 +1,15 @@
 # План разработки Purple Hole Wallpapers
 
 Дата решения: 2026-11-29  
-Цель: отдельное Linux-приложение, запускающее только сцену GARGANTUA-Δ9.
+Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.
 
 ## 1. Границы проекта
 
 Текущий первый шаг — Stage 0, протокол в [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md). До воспроизводимого эталонного кадра не менять математику сцены и не начинать shader port.
 
-Это не форк с сохранением универсальности linux-wallpaperengine. Мы пишем специализированный runtime для одной заранее известной сцены.
+Это именно форк кодовой базы linux-wallpaperengine, а не новый renderer с нуля и не launcher-обёртка. Мы сохраняем работающую архитектуру upstream, затем последовательно специализируем её под одну заранее известную сцену. Ветка/репозиторий проекта должны содержать весь необходимый runtime и собираться самостоятельно.
+
+Базовая точка исследования: AzPepoze/linux-wallpaperengine, commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`. PR [Gargantua-Delta9 #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1) содержит только изменения сцены, launcher и два патча к upstream — это не полный исходный код движка. Полный runtime берётся из указанного upstream commit, а PR служит источником scene-specific изменений и проверенных исправлений.
 
 ### Входит в проект
 
@@ -33,139 +35,79 @@
 
 Сцена остаётся исходным набором reference assets. Runtime-конфигурация будет фиксированной и типизированной, а не будет читать все JSON как универсальный формат.
 
-## 2. Сравнение архитектурных направлений
+## 2. Стратегия форка и сохранения upstream
 
-Оценка учитывает конкретную задачу: X11 wallpaper window, два shader pass, HDR intermediate target, одна сцена, Linux-first. Это инженерная оценка для данного проекта, а не универсальный рейтинг библиотек.
+### Принцип
 
-### Вариант A — прямой Vulkan + Xlib
+Не переписывать уже существующие подсистемы до тех пор, пока аудит не покажет, что они мешают целевой реализации. Сначала получить полный воспроизводимый fork build на закреплённом upstream commit, затем убирать лишнее небольшими проверяемыми сериями изменений.
 
-**Состав:** Xlib, XRandR, XInput2, Vulkan loader/headers, VMA, glslangValidator для build-time shader compilation.
+Порядок работы:
 
-Преимущества:
-- полный контроль над X11 window properties и EWMH;
-- полный контроль над swapchain, форматами изображений, render passes, barriers и синхронизацией;
-- никакого экспериментального backend слоя между приложением и Vulkan;
-- легко убрать все подсистемы, не относящиеся к сцене;
-- не нужен SDL/Sokol runtime.
+1. Закрепить upstream remote и базовый commit; зафиксировать лицензию, NOTICE/third-party notices и происхождение каждого переносимого изменения.
+2. Получить полный исходный код upstream в собственном репозитории, сохранив Git history либо документированную базовую точку и возможность сравнения с upstream.
+3. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
+4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
+5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
+6. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
+7. Только после минимизации и измерений решать, нужно ли заменять конкретный участок Sokol/Vulkan или X11 реализации собственным кодом.
 
-Недостатки:
-- больше стартового кода: instance/device/surface/swapchain, command buffers, fences, semaphores, descriptors;
-- необходимо аккуратно реализовать resize, out-of-date swapchain и resource lifetime;
-- ошибки синхронизации и image layout становятся нашей ответственностью.
+### Что сохраняем в первую очередь
 
-**Оценка:** лучший вариант для целевого специализированного приложения. Объём Vulkan кода ограничен двумя фиксированными проходами, поэтому цена прямого API оправдана контролем.
+- C++20 codebase, xmake build и структуру target-ов до обоснованного изменения build system;
+- Sokol app/GFX и существующий Vulkan backend;
+- X11 desktop backend, monitor/output selection и EWMH integration;
+- frame loop, frame limiter, timing, event handling и lifecycle;
+- существующую GPU resource/pipeline abstraction, shader compilation path и diagnostics;
+- 2D image layer/effect chain и named render targets, необходимые для двух проходов сцены;
+- проверенные upstream fixes, пока не доказана необходимость их переписать.
 
-### Вариант B — SDL3 + Vulkan
+### Что специализируем
 
-Преимущества:
-- готовые окно, event loop и создание Vulkan surface;
-- единый API для событий и размеров окна;
-- SDL3 предоставляет SDL_Vulkan_CreateSurface и получение instance extensions.
+- запуск только локальной сцены GARGANTUA-Δ9;
+- фиксированную структуру слоёв и shader passes;
+- загрузку только реально необходимых scene assets;
+- параметры raymarch/post и HDR target;
+- SceneScript заменять нативным C++ состоянием только после сверки uniform-ов и временной логики;
+- CLI и конфигурацию — оставить только нужные параметры, сохранив полезные диагностики.
 
-Недостатки:
-- desktop wallpaper semantics всё равно требуют X11/EWMH-интеграции;
-- для monitor-specific window placement, свойств окна и XI2 raw events придётся получать native X11 handles и обращаться к Xlib;
-- появляется ещё одна крупная библиотека, но значительная часть её абстракций нам не нужна;
-- SDL window manager behavior нужно отдельно проверять на Cinnamon.
+### Что удаляем после dependency audit
 
-**Оценка:** хороший путь, если позднее понадобится несколько платформ. Для строго X11 приложения добавляет слой, который не устраняет основную платформенную работу.
+- звук целиком: audio engine, miniaudio, audio files, controls, APIs и audio-related build dependencies;
+- Steam/workshop и произвольную загрузку/извлечение Wallpaper Engine packages, если assets сцены полностью локализованы;
+- video/FFmpeg/VA-API/DRM media paths;
+- web wallpapers и Qt WebEngine helper;
+- MPRIS/media bridge;
+- generic 3D model, text, particle и прочие layer types, если сцена их не использует;
+- Wayland backend в целевом X11-only варианте;
+- generic transitions, presets, property UI и прочие features, не нужные фиксированной сцене.
 
-### Вариант C — Sokol App + Sokol GFX (Vulkan backend)
+Удаление не означает массово вырезать каталоги по названию. Для каждого кандидата сначала найти include/call graph, build target ownership, plugin registration, runtime entry points и asset references. Shared code сохранять, если оно требуется оставшейся сценой.
 
-Преимущества:
-- компактный API и меньше boilerplate;
-- upstream linux-wallpaperengine уже использует Sokol, поэтому часть архитектуры знакома;
-- Sokol умеет отделять GFX от window/application glue.
+## 3. Базовая архитектура форка
 
-Недостатки:
-- официальный Sokol README обозначает Vulkan backend как experimental;
-- Sokol GFX не предоставляет общий shader language: всё равно нужен совместимый shader toolchain;
-- нестандартное desktop window поведение потребует собственного platform glue;
-- при проблеме с HDR formats, resource transitions или surface lifecycle придётся разбираться одновременно с Vulkan и внутренностями backend.
+### Подтверждённая upstream основа
 
-**Оценка:** не выбирать как базу первой версии. Можно вернуться к нему только при наличии конкретного измеримого преимущества и успешного прототипа на нужном Vulkan backend.
+На закреплённом commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` upstream использует:
 
-### Вариант D — OpenGL/GLX
+- C++20 и xmake;
+- Sokol app/GFX с Vulkan backend;
+- X11 desktop integration в `src/app/platform/x11_desktop/`;
+- общие frame loop / frame limiter / engine context;
+- 2D scene runtime, image layers, effects и shader passes;
+- QuickJS для SceneScript;
+- miniaudio, media/video dependencies, cJSON, LZ4 и другие библиотеки для универсальных возможностей.
 
-Преимущества:
-- значительно меньше boilerplate;
-- зрелая X11 интеграция;
-- легко запустить два fullscreen pass.
+Это означает, что текущая задача — не создавать Xlib window и Vulkan swapchain заново, а определить минимальный набор существующих upstream модулей, который обслуживает GARGANTUA-Δ9.
 
-Недостатки:
-- это отход от Vulkan-направления проекта;
-- меньше явного контроля над GPU synchronization/resource lifetime;
-- придётся заново проверить HDR path и поведение драйвера.
+### Build strategy
 
-**Оценка:** полезный диагностический fallback для сравнения шейдеров, но не основной renderer.
+Сохранять xmake на начальном этапе. Сначала получить чистую сборку базового форка и затем уменьшать `xmake.lua` вместе с исходным кодом. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением подсистем.
 
-## 3. Выбранная базовая архитектура
+Sokol не удалять заранее: это существующий graphics/app layer upstream. Возможную замену оценивать отдельно по измеримому требованию — например, недоступная функция Vulkan, ошибка backend или доказанная потеря производительности.
 
-### Решение
+### Предварительные target boundaries
 
-**C++20 + CMake + Xlib/XRandR/XInput2 + Vulkan 1.2 + VMA + glslangValidator.**
-
-Почему Vulkan 1.2: достаточен для требуемого рендеринга и позволяет не делать Vulkan 1.3 dynamic rendering обязательным условием запуска. Для первого renderer использовать обычные VkRenderPass/VkFramebuffer. Это более консервативный путь, чем вводить дополнительные optional feature requirements.
-
-VMA использовать как единственную основную Vulkan helper library. Она снимает рутинную часть device memory allocation, но не скрывает Vulkan image layouts, descriptors или synchronization. Не добавлять vk-bootstrap, Volk, Vulkan-Hpp и render graph на старте: сначала проверить, что их реальная польза оправдывает ещё один слой.
-
-### Зависимости
-
-| Компонент | Статус | Назначение |
-|---|---|---|
-| Vulkan loader + headers | Обязательно | GPU API |
-| Xlib | Обязательно | X11 display, window, events |
-| XRandR | Обязательно | Выбор монитора и его геометрия |
-| XInput2 / libXi | Обязательно для global click pulse | Raw button events без перехвата ввода |
-| VMA 3.3.x | Включить, pin конкретную версию | GPU memory allocation |
-| glslangValidator | Только build-time | GLSL → SPIR-V |
-| spirv-val | Build/test-time | Проверка SPIR-V |
-| CMake + Ninja | Build-time | Сборка |
-| Sokol / SDL3 | Не включать | Не нужны для выбранного X11 пути |
-| Slang | Не включать | Runtime compilation не требуется |
-| QuickJS / cJSON / LZ4 | Не включать | Нет script VM, generic JSON или PKG |
-| FFmpeg / VA-API / DRM | Не включать | Нет видео и direct scanout |
-| miniaudio / PulseAudio / PipeWire API | Не включать | Звука нет |
-
-Системные библиотеки X11 и Vulkan всё равно потребуются на целевой машине. Установка приложения не может заменить Vulkan loader и GPU driver. Для конечного пользователя в будущем можно собрать .deb; AppImage оценить отдельно из-за особенностей доступа к host Vulkan driver и X11.
-
-### Предлагаемая структура исходников
-
-    src/
-      app/
-        main.cpp
-        app.cpp
-        app.h
-        options.cpp
-      platform/x11/
-        x11_platform.cpp
-        x11_platform.h
-        monitor.cpp
-        ewmh.cpp
-        input.cpp
-      renderer/vulkan/
-        vulkan_instance.cpp
-        vulkan_device.cpp
-        swapchain.cpp
-        render_targets.cpp
-        pipelines.cpp
-        frame_renderer.cpp
-      scene/
-        gargantua_state.cpp
-        gargantua_state.h
-        gargantua_uniforms.h
-      core/
-        log.cpp
-        clock.cpp
-    shaders/
-      source/
-      generated/
-    tests/
-      scene_state_tests.cpp
-    third_party/
-      VulkanMemoryAllocator/
-
-Структура предварительная: не создавать пустые файлы заранее. Добавлять модуль, когда у него есть конкретная ответственность.
+Финальную структуру определять после dependency audit. Не создавать параллельный набор `src/platform/x11` и `src/renderer/vulkan`, если соответствующие модули upstream уже выполняют нужные функции. Предпочитать адаптацию существующих модулей с сохранением понятной истории изменений.
 
 ## 4. Оконная система и взаимодействие с рабочим столом
 
@@ -196,7 +138,7 @@ VMA использовать как единственную основную Vu
 
 Проверять active window через _NET_ACTIVE_WINDOW, затем читать его _NET_WM_STATE. Опрос можно делать с небольшой частотой (например, 4 раза/сек), а не каждый кадр. При паузе прекращать GPU submissions и ожидать событий/следующей проверки; при возобновлении сбрасывать dt, чтобы не было скачка phase.
 
-## 5. Vulkan renderer
+## 5. Vulkan rendering path inside the fork
 
 ### GPU и surface
 
@@ -239,9 +181,11 @@ VMA использовать как единственную основную Vu
 
 ### Synchronization и ресурсы
 
-Для первой версии:
+Сначала исследовать и сохранить существующий механизм синхронизации Sokol/Vulkan. Не создавать второй независимый Vulkan frame scheduler поверх upstream. Любые изменения render-target ownership и frames-in-flight делать в текущей архитектуре backend.
 
-- два frames-in-flight;
+Для целевой сцены проверить:
+
+- два frames-in-flight (если это соответствует существующему backend lifecycle);
 - command pool/buffer, fence и acquire/render semaphores на frame;
 - image-in-flight fence tracking для swapchain images;
 - отдельный raymarch target на frame slot;
@@ -448,14 +392,14 @@ CTest и небольшие unit test executable для чистой матем�
 
 ## 11. Что не делать
 
-- Не переносить универсальный WallpaperManager, generic frame loop или effect graph.
+- Не переписывать существующие frame loop, graphics backend, X11 integration и resource lifetime без доказанной причины; специализировать их в форке.
 - Не добавлять sound/audio subsystem.
 - Не вводить абстракции для несуществующих типов слоёв.
 - Не начинать с GUI или settings editor.
 - Не добавлять Wayland, Windows, macOS до готового X11 renderer.
 - Не оптимизировать шейдер до воспроизводимого эталона и GPU timing.
-- Не заменять Vulkan на OpenGL ради более короткого первого прототипа без согласования.
-- Не копировать код upstream без проверки GPL-3.0 и сохранения лицензий.
+- Не заменять Sokol/Vulkan backend на новый прямой Vulkan renderer без измеримого технического основания и отдельного решения.
+- Не терять upstream Git provenance, GPL-3.0 notices и лицензии third-party компонентов при переносе/удалении кода.
 - Не менять алгоритм шейдеров одновременно с переносом API: сначала port, потом отдельные visual changes.
 
 ## 12. Технические источники
