@@ -47,3 +47,8 @@ Update docs/CHAT_HANDOFF.md whenever architecture decisions, project stage, test
 - one clear next task.
 
 Do not turn the handoff into a full design document. Keep detailed architecture in DEVELOPMENT_PLAN.md.
+
+## GitHub-first collaboration and local verification
+
+Follow [docs/AGENT_WORKFLOW.md](../../docs/AGENT_WORKFLOW.md). Inspect the connected GitHub repository, current branch and relevant files before requesting local source dumps. Reserve user-run commands for build/runtime/hardware/Vulkan/desktop/visual/performance checks and genuinely local-only changes. Keep terminal requests small and bounded; do not ask for full logs or recursive dumps. Distinguish remote repository state from the user's unpushed local state, and never claim local build or runtime success from source inspection alone.
+
