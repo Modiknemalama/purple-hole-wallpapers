@@ -20,7 +20,7 @@
 В репозитории есть:
 - исходные файлы сцены (scene JSON, project JSON, effects/materials, четыре GLSL stage, preview/reference images);
 - исследование upstream linux-wallpaperengine;
-- план архитектуры, четыре локальных Agent Skills, технический reference index и расширенная база знаний в docs/KNOWLEDGE_BASE.md.
+- план архитектуры, четыре локальных Agent Skills, технический reference index, расширенная база знаний и протокол baseline capture.
 
 **Renderer ещё не реализован.** Не утверждать, что приложение собирается или запускается.
 
@@ -85,6 +85,14 @@
 - render-source.png is a possible placeholder, but keep until its role is proven unnecessary.
 - project.json contains a schemecolor property; verify whether it is used before deciding to retain/remove it.
 
+## Current work status (2026-11-29)
+
+- Stage 0 baseline procedure is documented in [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md).
+- The user-provided appearance reference is 1919×1041, but it is not yet a reproducible native 1920×1080 capture with command/log metadata.
+- Stage 0 is still blocked on a capture from the user's Linux Mint machine. Do not invent or fabricate this capture.
+- Removed obsolete `scene/README-original-linux-wallpaperengine.md`, including stale install/runtime instructions. Removed unused `supportsaudioprocessing` and unused `schemecolor` from `scene/project.json`.
+- Audio is absent from runtime assets and metadata; do not add it again.
+
 ## Recommended next work
 
 Read in order:
@@ -96,7 +104,7 @@ Read in order:
 6. .agents/skills/x11-desktop-wallpaper/SKILL.md
 7. .agents/skills/shader-porting/SKILL.md
 
-Then begin **Stage 0 — visual baseline**, not renderer implementation. Audio is permanently out of scope and must not appear in future architecture, dependency or roadmap proposals:
+Complete **Stage 0 — visual baseline** using [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md) before renderer implementation. Audio is permanently out of scope and must not appear in future architecture, dependency or roadmap proposals:
 - obtain a reproducible screenshot of the old working scene at 1920×1080;
 - record exact command/configuration, FPS and render-scale;
 - confirm visual result at scale 0.55;
