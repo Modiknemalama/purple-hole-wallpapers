@@ -2,6 +2,12 @@
 
 This repository is preparing a single-scene Linux wallpaper renderer fork for GARGANTUA-Δ9. It must become a self-contained specialized fork of linux-wallpaperengine, not an external launcher wrapper or a general-purpose Wallpaper Engine.
 
+## Upstream identity
+
+- The source project for this fork is [AzPepoze/linux-wallpaperengine](https://github.com/AzPepoze/linux-wallpaperengine), pinned at `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
+- Do not substitute [Almamu/linux-wallpaperengine](https://github.com/Almamu/linux-wallpaperengine): it is a different C++ codebase with a different build and graphics architecture.
+- Treat Gargantua-Delta9 PR #1 as scene/patch provenance, not as the engine source tree.
+
 ## Required reading
 
 - docs/CHAT_HANDOFF.md for current verified state and next task.
