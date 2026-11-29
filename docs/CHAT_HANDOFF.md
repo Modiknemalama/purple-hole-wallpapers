@@ -1,66 +1,83 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-Перед началом работы перепроверять GitHub main и локальный checkout. Этот файл фиксирует подтверждённое состояние на 2026-11-29.
+This file is the compact handoff for a new chat. Always re-check the live GitHub branch before editing.
 
-## Цель
+## Project
 
-Специализированный форк/производная linux-wallpaperengine, запускающая только GARGANTUA-Δ9. Не greenfield и не wrapper: полезный upstream код сохраняется избирательно, Sokol App/GFX заменяется native Vulkan 1.2 + Xlib, ненужные универсальные функции и зависимости удаляются после аудита. Аудио исключено навсегда.
+- Repository: https://github.com/Modiknemalama/purple-hole-wallpapers
+- Branch: main
+- Goal: a self-contained, single-scene specialized fork of linux-wallpaperengine for GARGANTUA-Δ9.
+- Not a separate launcher and not a greenfield unrelated application.
+- Target graphics/window path: native Vulkan 1.2 + Xlib/XRandR/XInput2. Sokol App/GFX is deliberately excluded from the final executable.
+- Keep xmake initially; compile fixed GLSL stages to SPIR-V at build time.
+- No audio, now or ever.
 
-## Проверенное состояние репозитория
+## Source revisions
 
-Последний проверенный HEAD: f8f431ab694946fb21626a304203bbdaee25111d.
+- Upstream engine reference: AzPepoze/linux-wallpaperengine, commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
+- Scene and scene-specific patches: Gargantua-Delta9 PR #1, branch fix/vulkan-hdr-camera-x11, commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
+- PR #1 is not the full engine source tree.
+- The full upstream source tree must be imported into this repository with provenance/license notices before implementation can claim to be a complete fork.
+- The repository is still in documentation/source-preparation stage. No native renderer has been implemented or built. Verify source tree for src/app/main.cpp, xmake.lua, LICENSE and upstream directories before claiming otherwise.
 
-Текущий checkout — подготовительный репозиторий, ещё не buildable fork:
-- присутствуют scene/, docs/ и четыре локальных Agent Skills;
-- корневого xmake.lua нет;
-- полного upstream src/, third_party/ и build files пока нет;
-- upstream ancestry в текущую Git history ещё не интегрирована/не подтверждена;
-- renderer не реализован, сборка целевого приложения не запускалась.
+## Current repository state
 
-Upstream snapshot исследован удалённо: AzPepoze/linux-wallpaperengine, commit dbc43d6447609a8845817fe0d5fb5bc473bee625. Его xmake.lua использует C++20 и объявляет Sokol, linmath, Vulkan headers, LZ4, cJSON, stb, miniaudio, QuickJS, Slang runtime, X11/Xcursor/Xi, FFmpeg/VA-API/DRM и optional web/Wayland/MPRIS. Это исходная карта, а не целевой список зависимостей.
+Documentation and local AI skills:
+- AGENTS.md
+- docs/DEVELOPMENT_PLAN.md
+- docs/REFERENCE_INDEX.md
+- docs/KNOWLEDGE_BASE.md
+- docs/CHAT_HANDOFF.md
+- docs/BASELINE_CAPTURE.md
+- docs/BUILD_ENVIRONMENT.md
+- docs/DEPENDENCY_AUDIT.md
+- docs/linux-wallpaperengine-analysis.md
+- .agents/skills/project-workflow/
+- .agents/skills/upstream-fork/
+- .agents/skills/dependency-audit/
+- .agents/skills/x11-desktop-wallpaper/
+- .agents/skills/vulkan-x11-renderer/
+- .agents/skills/shader-porting/
 
-Upstream license: GPL-3.0-or-later. Сохранять лицензию, copyright headers и third-party notices перед импортом исходников.
+Scene assets are under scene/. Do not assume every legacy artifact is already removed. Audio is prohibited; scene.pkg is not part of the target runtime regardless of whether a legacy copy remains tracked.
 
-Scene source: Gargantua-Delta9, branch fix/vulkan-hdr-camera-x11, commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7, PR #1. PR содержит scene-specific changes, launcher и несколько patches, но не полный исходный код движка.
+## Verified workstation and capture state
 
-## Решения
+- Target: Linux Mint Cinnamon X11, AMD Radeon RX 5600 XT / RADV NAVI10.
+- Previously used output: HDMI-A-0, 1920×1080.
+- xwininfo confirmed a renderer window titled "lwe-desktop HDMI-A-0 6557", geometry 1920×1080, session-specific XID 0x4a0002e at the time.
+- The command import -window <XID> was suggested, but the user has not confirmed its execution/result. Do not claim a native PNG was captured.
+- Earlier user-provided 1919×1041 image is only a visual reference.
+- Exact launch command, actual binary commit, matching log, observed FPS and old renderer target size are still unrecorded.
+- Upstream --resolution means effect-resolution, not physical monitor resolution.
 
-1. Native Vulkan 1.2 + Xlib; Sokol App/GFX не входит в целевой runtime.
-2. Сохранить xmake на начальном этапе после импорта upstream.
-3. Четыре shader stage компилировать в SPIR-V build-time; runtime Slang исключить.
-4. Два фиксированных pass: raymarch → RGBA16F intermediate при scale 0.55; post → swapchain.
-5. X11 first: Xlib, XRandR, EWMH, optional XI2 raw click.
-6. Сохранять полезные upstream utilities/logic только если их можно отделить от ненужных dependencies.
-7. Не добавлять VMA, vk-bootstrap, Volk, Vulkan-Hpp или render graph без конкретной необходимости.
-8. SceneScript переносить в typed C++ SceneState после инвентаризации uniforms/logic.
-9. Не включать audio, PKG/VFS, QuickJS, video/web/MPRIS, generic 3D/text/particle layers, transitions и multi-wallpaper manager.
-10. Пауза только если active window имеет одновременно _NET_WM_STATE_MAXIMIZED_HORZ и _NET_WM_STATE_MAXIMIZED_VERT; fullscreen не эквивалентен maximized.
+## Fixed scene behavior to preserve
 
-## Baseline
+- OUTPUT_SCALE = 0.55.
+- At output 1920×1080, intended raymarch target = 1056×594.
+- Two passes: raymarch to RGBA16F, then post to SDR swapchain.
+- Post shader performs gamma encoding; avoid double gamma.
+- Preserve all original shader mathematics and SceneScript timing/camera/pointer/click-pulse behavior during API port.
+- Click pulse duration: 1.6 seconds.
+- Pause only when active window has both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT. Fullscreen is not equivalent.
 
-1920×1080 screenshot реального X11 окна lwe-desktop HDMI-A-0 6557 получен 2026-11-29 через ImageMagick import -window 0x4a0002e. xwininfo подтвердил геометрию 1920×1080. XID session-specific. Screenshot прикреплён к разговору, но не добавлен в Git.
+## Architecture exclusions
 
-Не хватает exact launch command, точного локального engine commit/build identity, runtime log, подтверждения стабильного интервала/FPS и фактического размера старого raymarch target. Stage 0 не завершён полностью.
+No Sokol App/GFX, Slang runtime, miniaudio/audio, QuickJS, PKG/VFS, video/FFmpeg/VA-API, Qt WebEngine, MPRIS, generic scene/layer/effect framework, Wayland in the initial target, SDL/GLFW, VMA/vk-bootstrap/Volk/Vulkan-Hpp unless a demonstrated need changes the decision.
 
-## Следующая задача
+## Next task
 
-1. Следовать UPSTREAM_FORK.md: определить безопасный способ traceable upstream integration.
-2. Импортировать полный upstream source tree на pinned commit, сохранив license/provenance.
-3. Собрать pinned upstream без изменений на target environment.
-4. Сопоставить patches PR #1 с upstream файлами и адаптировать scene-specific изменения.
-5. Построить dependency map по DEPENDENCY_AUDIT.md.
-6. Только после этого начать staged Sokol → native Vulkan replacement и удаление ненужных функций.
+1. Finish checking the repository tree and verify whether the full upstream source, license and xmake project have been imported.
+2. If absent, prepare a provenance-preserving import of pinned upstream commit; do not overwrite project history or mix source import with cleanup.
+3. Review GPL-3.0 and third-party notices, then import.
+4. Reproduce the pinned upstream baseline build before replacing graphics path, if feasible.
+5. Build the actual dependency map in docs/DEPENDENCY_AUDIT.md.
+6. Only then implement native Vulkan/Xlib in the fork and port the fixed scene.
 
-Не создавать standalone Vulkan/X11 skeleton до интеграции upstream source и воспроизведения исходной сборки.
+## Workflow rules
 
-## Среда
-
-Исторически проверенная среда: Linux Mint Cinnamon X11, AMD Radeon RX 5600 XT / RADV NAVI10, HDMI-A-0, 1920×1080. Перепроверять на машине перед тестом.
-
-## Чтение
-1. AGENTS.md
-2. docs/UPSTREAM_FORK.md
-3. docs/DEVELOPMENT_PLAN.md
-4. docs/DEPENDENCY_AUDIT.md
-5. docs/BASELINE_CAPTURE.md
-6. Relevant skill under .agents/skills/.
+- Read AGENTS.md, this file, DEVELOPMENT_PLAN.md and relevant skill before editing.
+- Inspect current main HEAD and current file contents.
+- Keep source import, baseline build, renderer replacement and dependency removal as separate commits.
+- Do not claim a build, runtime, capture or test succeeded unless executed.
+- Update this handoff with exact commit SHA, changed files, commands, results and unresolved issues.
