@@ -5,7 +5,7 @@
 
 ## 1. Границы проекта
 
-Текущий этап — подготовка документации и интеграция исходной базы. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения исходной сборки не менять математику сцены.
+Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Ветка не опубликована; remote main пока не содержит этот merge. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения исходной сборки не менять математику сцены.
 
 Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Цель — получить прослеживаемую upstream историю и сохранить сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
@@ -43,8 +43,7 @@
 
 Порядок работы:
 
-1. Текущий репозиторий пока не имеет подтверждённой upstream Git ancestry и не содержит полного upstream source tree. При локальной интеграции закрепить upstream remote/base commit и сохранить GPL-3.0-or-later license, copyright notices и provenance.
-2. Интегрировать полный upstream source tree с проверяемой связью истории: предпочтительно настоящий Git fork/upstream ancestry; альтернатива — явный merge commit или документированный subtree import. Не утверждать, что история уже связана.
+1. В локальной ветке `integration/upstream-azpepoze-dbc43d6` upstream history уже присоединена настоящим merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Второй родитель — закреплённый upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`; `git merge-base` у пользователя подтвердил этот SHA. Локальная ветка не опубликована. Сохранять GPL-3.0, copyright notices и provenance.
 3. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
 4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
 5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
@@ -83,7 +82,7 @@
 
 ## 3. Базовая архитектура форка
 
-### Подтверждённая upstream основа (исследованный snapshot; ещё не импортирован)
+### Подтверждённая upstream основа (исходники импортированы локально; baseline build не проверен)
 
 На закреплённом commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` upstream использует:
 
@@ -117,7 +116,7 @@
 
 ### Build strategy
 
-В исследованном upstream snapshot присутствует xmake.lua, но в текущем репозитории его пока нет. После импорта сохранить xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
+`xmake.lua`, `src/`, `third_party/`, upstream `LICENSE` и `.gitmodules` присутствуют в локальной integration branch после импорта. Baseline build ещё не выполнялся/не подтверждён. Сохранить xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
 
 Итоговый target не должен линкуется с Sokol или Slang runtime. Шейдеры сцены (четыре GLSL stage) переводятся на Vulkan GLSL 450 и компилируются в SPIR-V при сборке с glslangValidator; spirv-val используется как build/test tool. На целевой системе остаются Vulkan loader/driver и X11 библиотеки.
 
@@ -126,7 +125,7 @@ VMA не включать автоматически: для одного RGBA16
 
 ### Предварительные target boundaries
 
-Финальную структуру определять после dependency audit. Пока upstream source tree не импортирован, не создавать отдельный параллельный skeleton и не объявлять приложение собираемым. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
+Финальную структуру определять после dependency audit. Upstream source tree уже импортирован локально, но target application ещё не реализовано и buildability не подтверждена. Не создавать параллельный skeleton; специализировать импортированную базу небольшими проверяемыми изменениями. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
 
 ## 4. X11 desktop integration
 
@@ -359,28 +358,33 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 ### Проверка импорта исходников (2026-11-29)
 
-Рекурсивное сравнение Git trees закреплённого upstream и целевого main показало:
+Рекурсивное сравнение Git trees закреплённого upstream и целевого main до импорта показало 497 upstream blob-файлов, 30 target blob-файлов, единственный path collision — `README.md`, и upstream gitlink `third_party/wlr-protocols` → `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`.
 
-- upstream: 497 blob-файлов, 57 каталогов;
-- target: 30 blob-файлов;
-- 496 upstream-only путей;
-- 28 target-only путей;
-- единственное совпадение путей — корневой `README.md`;
-- один upstream gitlink: `third_party/wlr-protocols` → `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`.
+Пользователь выполнил импорт в отдельном локальном clone `~/src/purple-hole-wallpapers`. Merge-коммит `b2cc18fec415a054c7aced032fa503cf2ba583a8` имеет родителей `f1e5faa80600da4e162cfe0508ecb5c210dad42c` и `dbc43d6447609a8845817fe0d5fb5bc473bee625`. Проверка `git merge-base` вернула точный upstream SHA. В staged delta было 497 added, 0 modified, 0 deleted; обязательные target docs/scene и upstream `src/app/main.cpp`, `xmake.lua`, `LICENSE`, `.gitmodules` присутствовали. Единственный конфликт README разрешён в пользу target. Import stage завершён локально.
 
-Подготовлена точная процедура в `docs/UPSTREAM_IMPORT.md`: отдельный clone в `~/src/purple-hole-wallpapers`, отдельная integration branch, проверка SHA upstream main, merge unrelated histories и разрешение только ожидаемого конфликта README в пользу целевого проекта. Команды не затрагивают существующий `~/src/linux-wallpaperengine`.
+Локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована. GitHub remote main не содержит import merge. Не заявлять, что upstream source tree уже присутствует на remote main, пока ветка не опубликована и не проверена.
 
-**Важно:** это preflight и документация. Git merge/import не выполнялся, upstream source tree по-прежнему отсутствует в target. Бинарная сборка и native renderer отсутствуют. Следующий реальный шаг требует выполнить процедуру в отдельном локальном clone и проверить результат; нельзя выдавать текущую документацию за выполненный импорт.
+## Фактический статус разработки
 
-## Фактический статус текущего checkout (2026-11-29)
+- Source import: выполнен и проверен пользователем локально.
+- Baseline build импортированного upstream: не запускался/не подтверждён.
+- Native Vulkan renderer: не реализован.
+- Сборка и запуск целевого приложения: не проверены.
+- Native PNG capture, GPU timings и FPS baseline: не подтверждены.
+- Последняя проверка merge сообщила о trailing whitespace в `third_party/fxaa/FXAA3_11.h`; файл не редактировали, чтобы сохранить upstream import без незапланированных изменений.
+- Последний наблюдавшийся local status показывал три случайных untracked-файла, созданных вводом команд в терминале: `-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`. Пользователю предложено удалить только их; чистота дерева после удаления ещё не подтверждена.
 
-Проверено по GitHub main 2026-11-29 (перед каждой новой работой перепроверять актуальный HEAD):
+Подробности: [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md). Точный аудит зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). Анализ shader pipeline: [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
-- В репозитории находятся документация, локальные Agent Skills, каталог scene/ и текст upstream GPL-3.0 в COPYING.linux-wallpaperengine.
-- В корне отсутствует xmake.lua; полный upstream src/, third_party/ и build configuration ещё не импортированы.
-- Upstream ancestry ещё не интегрирована/не подтверждена. Техническую связь истории следует установить при source import; не заявлять её заранее.
-- Upstream revision dbc43d6447609a8845817fe0d5fb5bc473bee625 исследована через исходники GitHub; это reference/base pin, а не утверждение о наличии её файлов в текущем checkout.
-- Scene PR #1 содержит scene-specific changes и несколько patches, но не полную кодовую базу.
-- Renderer не реализован; сборка/запуск целевого приложения не проверялись.
 
-Подробный план интеграции: [UPSTREAM_FORK.md](UPSTREAM_FORK.md). Правила проверки зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
+## 8. Shader pipeline performance and pass fusion
+
+Source review completed for the current scene shaders; no GPU measurements have been run. See [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
+
+Decision: retain two passes for the first native Vulkan renderer. The post shader performs spatial resampling (3 chromatic base samples, 8 glow samples and 16 anamorphic samples at current settings; radial rays are disabled). Fusing it into raymarch without changing appearance would require extra raymarch evaluations for displaced/neighbouring samples, likely costing much more than texture sampling. Do not remove the intermediate HDR image as an assumed optimization.
+
+Source-level optimization candidate: current raymarch material sets `uNebula=0`, but `nebula(vd)` is still called and evaluates multi-octave noise before its result is multiplied by zero. Guard the call and compare output. Profile raymarch and post separately before reducing post taps.
+
+Only consider selective fusion for pixel-local operations (shadow/vignette/scanline/tear/final color/grain) or coordinate warps after exact mapping. Keep gamma encoding at one defined linear-to-display boundary; the raymarch intermediate remains linear HDR.
+
+Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate the render target. In the reviewed upstream, both passes use the effect-chain resolution. The named target has `scale:1`; do not claim the post pass is full physical output resolution while raymarch is reduced. Track physical output extent, effect extent and shader uniform separately.
