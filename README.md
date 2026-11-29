@@ -42,7 +42,7 @@ The scene files originated from:
 - Commit: 34bac7b1662ef22ba31f9f7e76cb706983fb34d7
 - Pull request: https://github.com/Modiknemalama/Gargantua-Delta9/pull/1
 
-PR #1 includes historical audio references; the new runtime must not carry audio files, APIs, libraries or abstractions. The ambient WAV and audio metadata were removed from the scene work. Do not claim that scene.pkg is absent from Git until the repository tree has been checked; it is not part of the target runtime either way.
+PR #1 is an open draft and is not a clean, audio-free scene export. At its current head it still tracks `scene.pkg` and `sounds/gargantua-ambient.wav`; its `scene.json` also retains `lastSound`, the `sound` user property and an audio-layer lookup. None of these are permitted in the target runtime. The current `purple-hole-wallpapers` tree contains the scene source under `scene/`, but does not track `scene.pkg` or a `sounds/` directory, and its current `scene/scene.json` has no audio hooks. Do not import the PR package or audio-related SceneScript code as-is; if package contents are needed, inspect and rebuild them without audio.
 
 Engine source and scene asset licensing must be reviewed separately. The pinned upstream GPL-3.0 license text is preserved in COPYING.linux-wallpaperengine; source copyright headers and third-party notices must also be retained when importing code.
 
