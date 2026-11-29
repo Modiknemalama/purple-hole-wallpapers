@@ -30,15 +30,8 @@
         "min": 0,
         "max": 2,
         "step": 0.05
-      },
-      "schemecolor": {
-        "order": 3,
-        "text": "Цвет схемы",
-        "type": "color",
-        "value": "0.48 0.18 0.97"
       }
-    },
-    "supportsaudioprocessing": false
+    }
   },
   "preview": "preview.png",
   "tags": [
