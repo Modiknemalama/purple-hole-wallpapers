@@ -1,64 +1,40 @@
 ---
 name: vulkan-x11-renderer
-description: Implement and debug the fixed two-pass Vulkan renderer for Purple Hole Wallpapers.
+description: Maintain and specialize the upstream Sokol/Vulkan graphics path for the fixed two-pass GARGANTUA-Δ9 scene.
 ---
 
 # Vulkan X11 renderer skill
 
 ## Project-specific baseline
 
-- C++20, Vulkan 1.2 baseline, Xlib surface.
-- One X11 output per process.
-- Two fixed passes only: raymarch to RGBA16F, post to swapchain.
-- VMA for buffer/image allocations; pin an exact upstream version and retain its MIT license.
-- Traditional VkRenderPass/VkFramebuffer for the first implementation.
-- Two frames in flight, with one offscreen raymarch target per frame slot.
-- No Sokol, SDL, render graph, generic resource manager or audio.
+- C++20 upstream fork; preserve xmake and Sokol app/GFX initially.
+- Vulkan is accessed through the existing Sokol backend; do not build a parallel direct-Vulkan renderer.
+- One X11 output per process for the target configuration.
+- Two scene passes: raymarch to named RGBA16F target, then post to the existing presentation path.
+- Preserve upstream resource ownership, synchronization, frame lifecycle and diagnostics.
+- No audio, ever.
+
+This skill is for scene-specific graphics work inside the upstream fork, not for implementing Vulkan instance/device/swapchain from scratch.
 
 ## Before changing code
 
 1. Read docs/DEVELOPMENT_PLAN.md and docs/CHAT_HANDOFF.md.
-2. Inspect current device, queue and surface selection code.
-3. Identify the owner and destruction order for every Vulkan handle touched.
-4. Confirm whether the change affects swapchain-dependent resources.
+2. Trace the existing Sokol/Vulkan path and identify the upstream module that owns the resource or pass.
+3. Identify the owner and lifetime of every Sokol/Vulkan resource touched.
+4. Confirm whether the change affects swapchain-dependent resources or scene target allocation.
 
-## Required initialization order
+## Scene graphics invariants
 
-1. Xlib Display and desktop Window.
-2. Vulkan instance with VK_KHR_surface and VK_KHR_xlib_surface.
-3. VkSurfaceKHR using vkCreateXlibSurfaceKHR.
-4. Physical device supporting graphics and present for that surface.
-5. Logical device with VK_KHR_swapchain.
-6. VMA allocator.
-7. Swapchain and swapchain image views.
-8. Render passes, descriptors, pipelines, frame resources.
+- Reuse the upstream graphics backend and frame lifecycle.
+- Named HDR render target changes belong in the existing image/effect target allocation path.
+- Keep RGBA16F scoped to the raymarch target where possible; do not make all ping-pong buffers HDR by default.
+- Keep post-process output format and gamma behavior consistent with the source shader.
+- Verify actual target format, dimensions, bindings and pass order through existing diagnostics.
+- Never introduce a second command scheduler, frame-in-flight model or Vulkan resource manager.
 
-Destroy in reverse dependency order. Do not destroy VkDevice before VMA allocator or resources allocated from it.
+## Backend changes
 
-## Frame invariants
-
-- Wait for the current frame-slot fence before updating its UBO or using its command buffer.
-- Acquire a swapchain image; handle VK_ERROR_OUT_OF_DATE_KHR and VK_SUBOPTIMAL_KHR.
-- Raymarch writes only to the current frame slot's RGBA16F target.
-- Post samples that same frame slot's target.
-- Submit with acquire semaphore wait and render-finished semaphore signal.
-- Present the acquired swapchain image.
-- Track which fence owns each swapchain image.
-- Never overwrite an offscreen target that an earlier in-flight frame may still sample.
-
-## Format requirements
-
-Query vkGetPhysicalDeviceFormatProperties before pipeline creation. RGBA16F must support color attachment and sampled image usage. If unavailable, test RGBA32F. Do not silently fall back to RGBA8 because the raymarch shader produces HDR values above 1.
-
-Post shader applies gamma encoding itself. Prefer a compatible UNORM swapchain format with nonlinear color space. Verify the actual chosen surface format; avoid double gamma.
-
-## Synchronization and resize
-
-- Use render pass attachment layouts/dependencies deliberately.
-- Keep swapchain and offscreen image layouts explicit.
-- Recreate swapchain-dependent images, framebuffers and descriptors after resize/out-of-date.
-- Wait for GPU completion before destroying resources still referenced by submitted command buffers.
-- Use device idle only for coarse lifecycle operations such as swapchain recreation/shutdown, not every frame.
+Only modify Vulkan backend internals when a concrete limitation or bug is demonstrated. Before doing so, trace the full Sokol backend call path and verify the corresponding Vulkan spec requirements. Do not copy standalone VkRenderPass/VkFramebuffer boilerplate into scene code.
 
 ## Diagnostics
 
