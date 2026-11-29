@@ -16,13 +16,37 @@ from pathlib import Path
 MAGIC = b"GARG1DLT"
 VERSION = 1
 DEFAULT_COUNT = 2048
-DEFAULT_MASS = 1.0
+DEFAULT_MASS = 0.45  # 0.5 * the scene's fixed uLens=0.9
 DEFAULT_OBSERVER_RADIUS = 24.0
 DEFAULT_EPSILON = 1.0e-4
-DEFAULT_B_SPLIT = 15.0
-DEFAULT_B_MAX = 25.06
+DEFAULT_B_SPLIT = 6.75  # 15 * effective mass
+DEFAULT_B_MAX_MARGIN = 1.0e-4
 DEFAULT_LOW_FRACTION = 0.55
 DEFAULT_QUADRATURE_STEPS = 1024
+
+
+def local_tangent_impact(mass: float, observer_radius: float) -> float:
+    """Maximum impact parameter for a locally tangential ray at the observer."""
+    if mass <= 0.0 or observer_radius <= 2.0 * mass:
+        raise ValueError("require positive mass and observer outside the horizon")
+    lapse_squared = 1.0 - 2.0 * mass / observer_radius
+    return observer_radius / math.sqrt(lapse_squared)
+
+
+def default_b_max(mass: float, observer_radius: float,
+                  margin: float = DEFAULT_B_MAX_MARGIN) -> float:
+    """Stay just inside the observer's local tangent-ray impact parameter."""
+    if not (0.0 < margin < 1.0):
+        raise ValueError("b_max margin must be between zero and one")
+    return local_tangent_impact(mass, observer_radius) * (1.0 - margin)
+
+
+def flat_reference_angle(b: float, mass: float,
+                         observer_radius: float) -> float:
+    """Flat-space angular sweep for the same local ray angle at the observer."""
+    lapse = math.sqrt(1.0 - 2.0 * mass / observer_radius)
+    sin_alpha = b * lapse / observer_radius
+    return 0.5 * math.pi + math.acos(max(0.0, min(1.0, sin_alpha)))
 
 
 def turning_radius(b: float, mass: float) -> float:
@@ -75,7 +99,7 @@ def deflection_angle(b: float, mass: float, observer_radius: float,
     x_obs = r0 / observer_radius
     phi_observer_to_turn = radial_integral(b, r0, mass, x_obs, steps)
     phi_turn_to_infinity = radial_integral(b, r0, mass, 0.0, steps)
-    flat_angle = 0.5 * math.pi + math.acos(min(1.0, b / observer_radius))
+    flat_angle = flat_reference_angle(b, mass, observer_radius)
     return phi_observer_to_turn + phi_turn_to_infinity - flat_angle
 
 
@@ -123,12 +147,10 @@ def generate(count: int, mass: float, observer_radius: float, epsilon: float,
              steps: int) -> tuple[list[float], float, float]:
     b_critical = 3.0 * math.sqrt(3.0) * mass
     b_min = b_critical * (1.0 + epsilon)
-    local_tangent_impact = observer_radius / math.sqrt(
-        1.0 - 2.0 * mass / observer_radius
-    )
+    tangent_impact = local_tangent_impact(mass, observer_radius)
     if count < 16:
         raise ValueError("count must be at least 16")
-    if not (b_min < b_split < b_max < local_tangent_impact):
+    if not (b_min < b_split < b_max < tangent_impact):
         raise ValueError(
             "require b_critical*(1+epsilon) < b_split < b_max < local tangent impact"
         )
@@ -155,21 +177,25 @@ def main() -> None:
                         default=DEFAULT_OBSERVER_RADIUS)
     parser.add_argument("--epsilon", type=float, default=DEFAULT_EPSILON)
     parser.add_argument("--b-split", type=float, default=DEFAULT_B_SPLIT)
-    parser.add_argument("--b-max", type=float, default=DEFAULT_B_MAX)
+    parser.add_argument("--b-max", type=float, default=None,
+                        help="maximum impact parameter (default: just below local tangent)")
     parser.add_argument("--low-fraction", type=float, default=DEFAULT_LOW_FRACTION)
     parser.add_argument("--steps", type=int, default=DEFAULT_QUADRATURE_STEPS)
     args = parser.parse_args()
 
+    b_max = args.b_max if args.b_max is not None else default_b_max(
+        args.mass, args.observer_radius
+    )
     values, b_critical, b_min = generate(
         args.count, args.mass, args.observer_radius, args.epsilon,
-        args.b_split, args.b_max, args.low_fraction, args.steps
+        args.b_split, b_max, args.low_fraction, args.steps
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # Header: magic[8], version, count, mass, observer radius, b-critical,
     # b-max, epsilon, b-split, low-fraction. Payload is float32 values.
     header = struct.pack(
         "<8sII7d", MAGIC, VERSION, args.count, args.mass,
-        args.observer_radius, b_critical, args.b_max, args.epsilon,
+        args.observer_radius, b_critical, b_max, args.epsilon,
         args.b_split, args.low_fraction
     )
     payload = struct.pack(f"<{args.count}f", *values)
@@ -178,7 +204,7 @@ def main() -> None:
     print(
         f"samples={args.count} b_critical={b_critical:.9f} "
         f"b_min={b_min:.9f} b_split={args.b_split:.9f} "
-        f"b_max={args.b_max:.9f} low_fraction={args.low_fraction:.3f}"
+        f"b_max={b_max:.9f} low_fraction={args.low_fraction:.3f}"
     )
     print(f"deflection range: {values[0]:.6f} .. {values[-1]:.6f} rad")
     print(f"all finite: {all(math.isfinite(v) for v in values)}")
