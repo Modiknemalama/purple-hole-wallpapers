@@ -2,7 +2,7 @@
 
 A scene-specialized fork of [linux-wallpaperengine](https://github.com/AzPepoze/linux-wallpaperengine), tailored to run GARGANTUA-Δ9.
 
-The project retains the upstream engine as its implementation base. The goal is to turn that codebase into a standalone, maintainable fork: preserve and adapt working platform, graphics, resource and frame-loop code; progressively remove unrelated general-purpose features; and specialize scene loading and runtime behavior for GARGANTUA-Δ9. This is not a from-scratch renderer and not a wrapper that requires a separately installed upstream executable.
+The project retains the upstream engine's Git ancestry and selected reusable code, then narrows it to one scene. The X11 behavior, source scene logic and useful utilities are adapted from upstream; the graphics path is deliberately replaced with a small native Vulkan renderer instead of retaining the experimental Sokol App/GFX backend. This is not an unrelated greenfield project or an external launcher wrapper: the fork itself will contain and build the complete GARGANTUA-Δ9 runtime.
 
 ## Project contents
 
