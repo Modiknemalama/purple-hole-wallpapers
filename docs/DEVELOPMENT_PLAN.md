@@ -5,9 +5,9 @@
 
 ## 1. Границы проекта
 
-Текущий первый шаг — Stage 0, протокол в [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md). До завершения Stage 0 не менять математику сцены. Сам native screenshot 1920×1080 уже получен; запускная метаинформация ещё уточняется.
+Текущий этап — подготовка и интеграция исходной базы. Native screenshot окна старого renderer 1920×1080 получен, но Stage 0 частично открыт: точная команда запуска, build commit, runtime log и FPS ещё не зафиксированы. До воспроизведения исходной сборки не менять математику сцены.
 
-Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Мы сохраняем upstream историю, сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
+Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Цель — получить прослеживаемую upstream историю и сохранить сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
 Базовая точка исследования: AzPepoze/linux-wallpaperengine, commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`. PR [Gargantua-Delta9 #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1) содержит только изменения сцены, launcher и два патча к upstream — это не полный исходный код движка. Полный runtime берётся из указанного upstream commit, а PR служит источником scene-specific изменений и проверенных исправлений.
 
@@ -43,8 +43,8 @@
 
 Порядок работы:
 
-1. Закрепить upstream remote и базовый commit; зафиксировать лицензию, NOTICE/third-party notices и происхождение каждого переносимого изменения.
-2. Получить полный исходный код upstream в собственном репозитории, сохранив Git history либо документированную базовую точку и возможность сравнения с upstream.
+1. Текущий репозиторий пока не имеет подтверждённой upstream Git ancestry и не содержит полного upstream source tree. При локальной интеграции закрепить upstream remote/base commit и сохранить GPL-3.0-or-later license, copyright notices и provenance.
+2. Интегрировать полный upstream source tree с проверяемой связью истории: предпочтительно настоящий Git fork/upstream ancestry; альтернатива — явный merge commit или документированный subtree import. Не утверждать, что история уже связана.
 3. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
 4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
 5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
@@ -83,7 +83,7 @@
 
 ## 3. Базовая архитектура форка
 
-### Подтверждённая upstream основа
+### Подтверждённая upstream основа (исследованный snapshot; ещё не импортирован)
 
 На закреплённом commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` upstream использует:
 
@@ -117,7 +117,7 @@
 
 ### Build strategy
 
-Сохранять xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
+В исследованном upstream snapshot присутствует xmake.lua, но в текущем репозитории его пока нет. После импорта сохранить xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
 
 Итоговый target не должен линкуется с Sokol или Slang runtime. Шейдеры сцены (четыре GLSL stage) переводятся на Vulkan GLSL 450 и компилируются в SPIR-V при сборке с glslangValidator; spirv-val используется как build/test tool. На целевой системе остаются Vulkan loader/driver и X11 библиотеки.
 
@@ -126,7 +126,7 @@ VMA не включать автоматически: для одного RGBA16
 
 ### Предварительные target boundaries
 
-Финальную структуру определять после dependency audit. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
+Финальную структуру определять после dependency audit. Пока upstream source tree не импортирован, не создавать отдельный параллельный skeleton и не объявлять приложение собираемым. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
 
 ## 4. X11 desktop integration
 
@@ -354,3 +354,17 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 ## 12. Технические источники
 
 См. REFERENCE_INDEX.md. Важные первичные источники — Vulkan Specification/Guide, Khronos glslang и SPIR-V tools, AMD VMA, Xlib/XInput2, EWMH, XRandR, Sokol Vulkan status and issue tracker (для обоснования отказа от него), а также Vulkan/Xlib specifications.
+
+
+## Фактический статус текущего checkout (2026-11-29)
+
+Проверено по GitHub main на коммите f8f431ab694946fb21626a304203bbdaee25111d:
+
+- В репозитории находятся документация, локальные Agent Skills и каталог scene/.
+- В корне отсутствует xmake.lua; полный upstream src/, third_party/ и build configuration ещё не импортированы.
+- Текущая Git history не подтверждает upstream ancestry. Утверждать, что репозиторий уже является технически связанным GitHub fork, нельзя.
+- Upstream revision dbc43d6447609a8845817fe0d5fb5bc473bee625 исследована через исходники GitHub; это reference/base pin, а не утверждение о наличии её файлов в текущем checkout.
+- Scene PR #1 содержит scene-specific changes и несколько patches, но не полную кодовую базу.
+- Renderer не реализован; сборка/запуск целевого приложения не проверялись.
+
+Подробный план интеграции: [UPSTREAM_FORK.md](UPSTREAM_FORK.md). Правила проверки зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
