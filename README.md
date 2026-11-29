@@ -19,13 +19,16 @@ The original scene.pkg package and ambient WAV were removed. The new application
 
 ## Current architecture direction
 
-- Fork the upstream C++20 linux-wallpaperengine codebase at a pinned revision; keep upstream as a remote/reference and preserve attribution and GPL-3.0 obligations.
-- Retain the existing Sokol application/graphics integration and Vulkan backend initially. Do not replace it with a new direct-Vulkan renderer unless profiling or a concrete limitation justifies that change.
-- Retain and adapt the existing X11 desktop/window, monitor, input, event-loop, frame-pacing and graphics-resource systems rather than reimplementing them.
-- Specialize the runtime around the known GARGANTUA-Δ9 scene: fixed scene assets, its raymarch/post passes, HDR target behavior and native C++ scene state where replacing SceneScript is justified.
-- Remove unrelated capabilities incrementally, only after tracing source/build/runtime dependencies and confirming the scene no longer needs them.
-- The result must build and run from this repository alone; it must not shell out to or require a separately installed upstream linux-wallpaperengine.
-- Audio is permanently excluded. Other removal targets include generic package/workshop loading, arbitrary scene/layer types, video, web and optional integrations where they are not needed by this scene.
+- Keep the full upstream `linux-wallpaperengine` history as the fork's ancestry and reference, but do not retain its universal runtime by default.
+- Target renderer: native Vulkan 1.2 with Xlib/XRandR/XInput2. Sokol App/GFX is not part of the planned final runtime.
+- Reuse and adapt useful upstream X11/EWMH, monitor-selection, pointer, timing, logging and lifecycle code where it can be separated from Sokol.
+- Fixed scene pipeline: raymarch into an RGBA16F intermediate target at 0.55 scale, then post-process to the X11 Vulkan surface/swapchain.
+- Compile the scene's small fixed shader set to SPIR-V at build time; no runtime Slang compiler.
+- Keep the existing xmake build system initially, then prune its targets and dependencies alongside dead source code. Do not migrate build systems at the same time as the renderer.
+- Start with direct Vulkan allocation for the small fixed resource set; add VMA only if implementation complexity or profiling justifies another dependency.
+- Remove QuickJS, package/VFS loading, video, web, Wayland, MPRIS, generic scene/layer support and all audio from the final runtime where the dependency audit confirms they are unused.
+
+This is a specialized fork, not a new unrelated application: upstream history and selected useful code remain, while the scene renderer and its runtime are deliberately narrowed to GARGANTUA-Δ9.
 
 ## Source revision
 
