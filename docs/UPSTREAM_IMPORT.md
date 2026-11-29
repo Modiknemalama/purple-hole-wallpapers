@@ -21,9 +21,9 @@ Scene patch source:
 The repository was checked for these expected root paths:
 - xmake.lua — not found;
 - src/app/main.cpp — not found;
-- LICENSE — not found.
+- root LICENSE — not found.
 
-Therefore the repository must not be described as containing the complete upstream runtime or as currently buildable. Re-check these paths immediately before import because the tree may change.
+The upstream GPL-3.0 license text has already been copied to COPYING.linux-wallpaperengine. This is a license-text preservation step only; it does not mean the upstream source tree, per-file notices or third-party licenses have been imported. See UPSTREAM_FORK.md for the current fork/Git-history decision gate. Therefore the repository must not be described as containing the complete upstream runtime or as currently buildable. Re-check paths and current Git history immediately before import.
 
 ## Recommended safe Git procedure
 
