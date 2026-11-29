@@ -31,6 +31,8 @@ Documentation and local AI skills:
 - docs/BASELINE_CAPTURE.md
 - docs/BUILD_ENVIRONMENT.md
 - docs/DEPENDENCY_AUDIT.md
+- docs/UPSTREAM_FORK.md
+- COPYING.linux-wallpaperengine (upstream GPL-3.0 text)
 - docs/UPSTREAM_IMPORT.md
 - docs/linux-wallpaperengine-analysis.md
 - .agents/skills/project-workflow/
