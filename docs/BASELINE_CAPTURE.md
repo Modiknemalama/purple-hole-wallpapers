@@ -57,7 +57,9 @@ These are the last known environment values from project history. Confirm them o
 
 ## Important resolution distinction
 
-Do not infer the effective offscreen target from the `--resolution` command-line option alone. The old engine has its own effect-target sizing rules, and the scene script separately sets `uRes` to output dimensions × 0.55. The old engine's actual allocated render-target dimensions must be established from its debug log or source instrumentation.
+The upstream CLI source confirms that `--resolution` is parsed as the effect-resolution setting (the legacy alias is `--effect-resolution`); it is **not** the desktop output/window size. Do not add `--resolution 1920x1080` to mean “capture at 1920×1080”. The physical output mode is selected through XRandR / the output window.
+
+The scene script separately sets `uRes` to output dimensions × 0.55. The old engine has its own effect-target sizing rules, and `pixel_exact` can affect whether an effect target is resized. Therefore, retain the exact `--resolution` value from the last known working launch command (or leave it absent if it was absent). Do not change it during baseline capture. The actual allocated raymarch target dimensions must be established from the debug log or source instrumentation.
 
 At a 1920×1080 output, the intended new renderer target is 1056×594. The baseline capture should preserve the old engine's current behavior, even if its actual target differs. Record that difference instead of silently changing the old launch settings.
 
@@ -90,6 +92,7 @@ Use the same output dimensions and a matched animation phase when possible. For 
 - [x] Expected new raymarch target calculated (1056×594 at 1920×1080 and scale 0.55).
 - [ ] Reproducible old-engine 1920×1080 screenshot.
 - [ ] Exact launch command and engine commit recorded.
+- [x] Meaning of old-engine `--resolution` option verified: effect-resolution override, not display mode.
 - [ ] Old engine's actual raymarch target dimensions verified.
 - [ ] Baseline metadata and image added to repository.
 
