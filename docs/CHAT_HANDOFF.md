@@ -39,9 +39,10 @@
 1. **Аудио отсутствует полностью и не будет добавляться.** Не создавать audio module, sound layer, WAV support, miniaudio integration или audio abstraction.
 2. Runtime фиксирован под одну сцену. Не переносить generic wallpaper manager, VFS/PKG loader, QuickJS, video/web/3D/model/particle layers, transition system.
 3. База форка: `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`; PR #1 в Gargantua-Delta9 содержит лишь 7 изменённых файлов и не является полным исходным кодом движка.
-4. Сохранять C++20, xmake, Sokol app/GFX + Vulkan backend, upstream X11 desktop backend, frame loop, resource lifetime и shader/pass infrastructure, пока аудит не докажет необходимость замены.
-5. Не писать отдельный direct-Vulkan renderer, Xlib window system или независимый frame scheduler.
-6. Сначала получить полный self-contained fork build в `purple-hole-wallpapers`, затем выполнить dependency audit и удалять подсистемы небольшими проверяемыми этапами.
+4. Целевой graphics path — native Vulkan 1.2 + Xlib. Sokol App/GFX не входит в целевой runtime; upstream Sokol сохраняется только в Git history/reference base.
+5. Причина отказа от Sokol: официальный README по-прежнему помечает Vulkan backend как experimental; `sokol_app.h` перечисляет ограничения presentation controls. Это не доказывает конкретный frame-pacing дефект на RX5600 XT, но даёт основание предпочесть прямой Vulkan для фиксированной сцены.
+6. Сохранять xmake первоначально; GLSL компилировать в SPIR-V build-time, Slang runtime не линковать. VMA не добавлять до доказанной необходимости.
+7. Получить полный upstream source tree в Git-истории форка, затем выбрать независимые X11/utilities и удалить ненужные subsystem dependencies небольшими проверяемыми этапами.
 7. Raymarch target: output × 0.55, RGBA16F для нужного named target; post pass сохраняет исходный output/gamma path.
 8. Переносить scene-specific fixes из PR #1 в соответствующие upstream modules; использовать PR как источник изменений сцены и патчей, не как замену upstream tree.
 9. Звуковые файлы и исходный PKG не нужны для целевого runtime; audio исключён полностью. Любые удаления runtime subsystems проводить после проверки зависимостей.
