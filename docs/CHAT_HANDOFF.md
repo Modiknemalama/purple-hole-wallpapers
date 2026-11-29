@@ -11,7 +11,7 @@
 
 ## Последнее подтверждённое состояние
 
-Последний подтверждённый HEAD перед обновлением этого handoff: [6e2bfe08113f0ebb0cadac3ed054fd8fe91dd03a](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/6e2bfe08113f0ebb0cadac3ed054fd8fe91dd03a). После сохранения handoff появится новый commit; всегда перепроверяй HEAD перед продолжением.
+Состояние проверено по последним изменениям main: удаление legacy scene metadata, добавление baseline capture procedure и уточнение семантики upstream CLI. При каждом новом чате перепроверяй актуальный HEAD ветки main; не полагайся на hash из старой передачи контекста.
 
 В коммите [9ad8c803114aaefabcb9c7e7ac941adf3c52762b](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/9ad8c803114aaefabcb9c7e7ac941adf3c52762b) удалены sound layer и sound property из scene JSON, WAV и scene.pkg. Код сцены содержит один визуальный объект. Сборка не запускалась: исходники приложения ещё не созданы.
 
