@@ -89,11 +89,13 @@ No Sokol App/GFX, Slang runtime, miniaudio/audio, QuickJS, PKG/VFS, video/FFmpeg
 
 ## Next task
 
-1. Follow docs/UPSTREAM_IMPORT.md to import the pinned upstream commit while preserving existing project history; do not overwrite main or mix source import with cleanup.
-2. Review GPL-3.0 and third-party notices before and during import.
-4. Reproduce the pinned upstream baseline build before replacing graphics path, if feasible.
-5. Build the actual dependency map in docs/DEPENDENCY_AUDIT.md.
-6. Only then implement native Vulkan/Xlib in the fork and port the fixed scene.
+1. Follow the verified procedure in docs/UPSTREAM_IMPORT.md. Create a separate `~/src/purple-hole-wallpapers` clone and integration branch; do not operate inside or modify the existing `~/src/linux-wallpaperengine` checkout.
+2. Confirm upstream `main` still resolves to `dbc43d6447609a8845817fe0d5fb5bc473bee625`. If it moved, stop and review the new revision.
+3. Merge unrelated histories. The only expected path conflict is `README.md`; keep the target README and inspect every other conflict rather than applying a blanket strategy.
+4. Review GPL-3.0 and third-party notices, then verify the source tree, target scene/docs, submodule pointer and merge ancestry.
+5. Reproduce the pinned upstream baseline build before replacing graphics path, if feasible.
+6. Build the actual dependency map in docs/DEPENDENCY_AUDIT.md.
+7. Only then implement native Vulkan/Xlib in the fork and port the fixed scene.
 
 ## Workflow rules
 
