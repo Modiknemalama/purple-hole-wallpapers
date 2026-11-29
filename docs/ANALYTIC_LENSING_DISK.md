@@ -13,7 +13,13 @@ Keep the existing raymarch shader unchanged as the visual reference until the ne
 
 ## 1. One-dimensional lensing LUT
 
-Use geometrized Schwarzschild units with \(G=c=M=1\) for the table generator.
+Use geometrized Schwarzschild equations, but keep all radii and impact parameters in the original scene's coordinate units. The legacy material sets `uLens=0.9`; its acceleration term scales as `1.5*uLens`, while the SceneScript shadow calculation uses `b_c=2.598*uLens`. This is consistent with the first-order effective Schwarzschild mass
+
+\[
+M_{\mathrm{eff}} = \frac{uLens}{2} = 0.45.
+\]
+
+The camera script uses `cameraDistance = 24.0 ± 0.25`, so use a fixed-observer approximation at \(R_o=24\) **scene units**, not \(24M\). This is a compatibility normalization inferred from the legacy shader and shadow formula; the old integrator is still an approximation, not an exact Schwarzschild geodesic solver.
 
 For a static observer at radius \(R_o\), the impact parameter for local ray angle \(\alpha\) relative to the radial direction is
 
@@ -33,14 +39,30 @@ Rays with \(b \le b_c\) are captured and belong to the black-hole shadow. For \(
 b = \frac{r_0}{\sqrt{1-2M/r_0}}.
 \]
 
-The finite-observer angular integrals are evaluated after the substitutions \(x=r_0/r\), \(x=1-t^2\), which remove the integrable endpoint singularity. The deflection stored in the table is
+The finite-observer angular integrals are evaluated after the substitutions \(x=r_0/r\), \(x=1-t^2\), which remove the integrable endpoint singularity.
+
+For the flat-space reference, compare rays with the same **local angle** \(\alpha\) at the observer. Since
+
+\[
+\sin\alpha = \frac{b}{R_o}\sqrt{1-\frac{2M_{\mathrm{eff}}}{R_o}},
+\]
+
+the corresponding flat-space angular sweep is
+
+\[
+\Phi_{\mathrm{flat}} = \frac{\pi}{2}+\arccos(\sin\alpha).
+\]
+
+Therefore the tabulated deflection is
 
 \[
 \Delta\phi(b)=\Phi(R_o\rightarrow r_0)+\Phi(r_0\rightarrow\infty)
--\left(\frac{\pi}{2}+\arccos\frac{b}{R_o}\right).
+-\Phi_{\mathrm{flat}}.
 \]
 
-The final term is the corresponding flat-space angular path for the same finite observer. The implementation and numerical details are in \`tools/generate_deflection_lut.py\`.
+Using \(\arccos(b/R_o)\) is incorrect here: \(b\) is the Schwarzschild impact parameter, not the Euclidean impact parameter of a flat ray with the same local launch angle. The distinction matters most near the observer-tangent edge of the LUT. 
+
+The implementation and numerical details are in \`tools/generate_deflection_lut.py\`.
 
 ### Table layout
 
@@ -48,8 +70,9 @@ The final term is the corresponding flat-space angular path for the same finite 
 - Hybrid sampling is logarithmic in b/b_c-1 from the capture threshold to b_split=15M, then linear from 15M to b_max. This preserves resolution near the photon sphere and near the high-impact observer-tangent region.
 - Binary header: <8sII7d> (72 bytes): magic GARG1DLT, version, sample count, mass, observer radius, critical impact, maximum impact, epsilon, split impact and low-range fraction.
 - Payload: \`count\` little-endian float32 deflection angles.
-- Defaults: M=1, R_o=24M, epsilon=1e-4, b_split=15M, b_max=25.06M; 55% of LUT entries are allocated to the logarithmic range.
-- The camera currently moves only around 24M, so this table is a fixed-radius approximation. If camera distance changes materially, regenerate the LUT or add a radius dimension (which would no longer be a 1D table).
+- Defaults for the current scene: M_eff=0.45, R_o=24 scene units, b_critical=2.338268590, epsilon=1e-4, b_split=6.75 scene units (15 M_eff), and b_max=24.460618882 scene units (just inside the local tangent limit); 55% of entries are logarithmically allocated near capture.
+- The CLI computes b_max from the selected mass and observer radius unless explicitly overridden. Do not hard-code the previous 25.06 value.
+- The camera script varies its radius by only ±0.25 scene units. R_o=24 is a fixed-radius approximation; assess the small radius variation in the eventual image comparison. If it is visibly significant, add a radius dimension or regenerate the table for a chosen fixed camera radius.
 
 The shader applies the inverse hybrid coordinate mapping, samples two neighboring texels with \`texelFetch\` and performs manual interpolation. This avoids requiring linear-filter support for the LUT format. The runtime must still check sampled-image support for the chosen Vulkan format.
 
@@ -137,6 +160,6 @@ The first implementation should use one core disk layer. Add atmosphere/filament
 
 ## 6. Current verification
 
-The standalone LUT generator was exercised with the default 2048-entry configuration. The output was 8264 bytes (72-byte header + 8192-byte float32 payload); all values were finite. Eleven Python unit tests passed across LUT and analytic-disk reference tests, including a 1000-point LUT interpolation sweep with maximum error below 0.001 rad, annulus interval cases, Gaussian integration against numerical quadrature, and finite/converged deflection checks (512 vs 2048 quadrature steps differed by less than 1e-7 radians for the tested impacts).
+The earlier 2048-entry / eleven-test result belongs to the original \(M=1, R_o=24M\) table and is superseded by this coordinate audit. The corrected generator and regression tests have been updated on the coordinate-fix branch, but the repository test suite has **not** yet been executed for this revision. An independent numerical spot-check of the corrected equations at 2048 entries and 1000 interpolation points produced a maximum interpolation error of approximately 0.000138 rad; this is not a substitute for running the checked-in tests.
 
 The GLSL helper has not yet been compiled: \`glslangValidator\` and \`spirv-val\` were not available in the current editing environment. It is an include fragment without its own \`#version\` or entry point and must be compiled through the eventual Vulkan GLSL 450 scene shader.
