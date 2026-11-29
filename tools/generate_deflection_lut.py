@@ -19,7 +19,7 @@ DEFAULT_COUNT = 2048
 DEFAULT_MASS = 0.45  # 0.5 * the scene's fixed uLens=0.9
 DEFAULT_OBSERVER_RADIUS = 24.0
 DEFAULT_EPSILON = 1.0e-4
-DEFAULT_B_SPLIT = 6.75  # 15 * effective mass
+DEFAULT_B_SPLIT_M = 15.0  # split at 15 effective Schwarzschild masses
 DEFAULT_B_MAX_MARGIN = 1.0e-4
 DEFAULT_LOW_FRACTION = 0.55
 DEFAULT_QUADRATURE_STEPS = 1024
@@ -31,6 +31,13 @@ def local_tangent_impact(mass: float, observer_radius: float) -> float:
         raise ValueError("require positive mass and observer outside the horizon")
     lapse_squared = 1.0 - 2.0 * mass / observer_radius
     return observer_radius / math.sqrt(lapse_squared)
+
+
+def default_b_split(mass: float) -> float:
+    """Keep the logarithmic/linear split at 15 effective masses."""
+    if mass <= 0.0:
+        raise ValueError("mass must be positive")
+    return DEFAULT_B_SPLIT_M * mass
 
 
 def default_b_max(mass: float, observer_radius: float,
@@ -176,19 +183,21 @@ def main() -> None:
     parser.add_argument("--observer-radius", type=float,
                         default=DEFAULT_OBSERVER_RADIUS)
     parser.add_argument("--epsilon", type=float, default=DEFAULT_EPSILON)
-    parser.add_argument("--b-split", type=float, default=DEFAULT_B_SPLIT)
+    parser.add_argument("--b-split", type=float, default=None,
+                        help="hybrid split impact (default: 15 * mass)")
     parser.add_argument("--b-max", type=float, default=None,
                         help="maximum impact parameter (default: just below local tangent)")
     parser.add_argument("--low-fraction", type=float, default=DEFAULT_LOW_FRACTION)
     parser.add_argument("--steps", type=int, default=DEFAULT_QUADRATURE_STEPS)
     args = parser.parse_args()
 
+    b_split = args.b_split if args.b_split is not None else default_b_split(args.mass)
     b_max = args.b_max if args.b_max is not None else default_b_max(
         args.mass, args.observer_radius
     )
     values, b_critical, b_min = generate(
         args.count, args.mass, args.observer_radius, args.epsilon,
-        args.b_split, b_max, args.low_fraction, args.steps
+        b_split, b_max, args.low_fraction, args.steps
     )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # Header: magic[8], version, count, mass, observer radius, b-critical,
@@ -196,14 +205,14 @@ def main() -> None:
     header = struct.pack(
         "<8sII7d", MAGIC, VERSION, args.count, args.mass,
         args.observer_radius, b_critical, b_max, args.epsilon,
-        args.b_split, args.low_fraction
+        b_split, args.low_fraction
     )
     payload = struct.pack(f"<{args.count}f", *values)
     args.output.write_bytes(header + payload)
     print(f"wrote {args.output} ({len(header) + len(payload)} bytes)")
     print(
         f"samples={args.count} b_critical={b_critical:.9f} "
-        f"b_min={b_min:.9f} b_split={args.b_split:.9f} "
+        f"b_min={b_min:.9f} b_split={b_split:.9f} "
         f"b_max={b_max:.9f} low_fraction={args.low_fraction:.3f}"
     )
     print(f"deflection range: {values[0]:.6f} .. {values[-1]:.6f} rad")
