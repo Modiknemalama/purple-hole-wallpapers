@@ -181,32 +181,30 @@ Vulkan уже используется upstream через Sokol GFX backend. Н
 
 ### Build system
 
-CMake + C++20. Для разработки — Ninja. Зависимости искать через CMake imported targets/pkg-config, не хардкодить пути конкретной машины.
+На первом этапе сохранять upstream xmake project и существующие build targets. Не переводить проект на CMake одновременно с вырезанием подсистем: это усложнит диагностику и потерю воспроизводимости. Сначала добиться чистой сборки pinned upstream base, затем удалять опции и зависимости по результатам dependency audit.
 
-Shader compile — custom commands CMake, с зависимостями от исходного GLSL и версии compiler. При отсутствии glslangValidator сборка должна завершаться понятной ошибкой, а не пропускать shader build молча.
+Для каждой удаляемой функции проверять:
+- source file inclusion и conditional build options в `xmake.lua`;
+- direct/transitive includes и link libraries;
+- plugin loading/registration и dynamic symbols;
+- runtime call sites, CLI/config flags и asset paths;
+- debug/release различия и generated sources.
 
-### Тесты без тяжёлого framework
+Сохранять отдельные smoke checks для shader compilation, X11 backend и Vulkan/Sokol initialization. Build-time tools не должны оставаться runtime dependencies.
 
-CTest и небольшие unit test executable для чистой математики SceneState:
-- phase wrap;
-- dt clamp;
-- pointer normalization;
-- smoothing;
-- camera angle clamp;
-- pulse start/end;
-- output size × 0.55;
-- uniform packing/offsets.
+### Тесты и GPU проверки
 
-### GPU проверки
+Переиспользовать upstream diagnostics, render observer, pass tracing и GPU timing до тех пор, пока они полезны. Добавлять узкие unit tests для scene state и camera/pulse math после отделения этой логики от SceneScript.
 
-- Vulkan validation clean;
-- первый pass действительно пишет в RGBA16F;
-- второй pass читает именно target текущего frame slot;
-- screenshot readback для сравнения с эталоном;
-- GPU timestamp queries отдельно для raymarch и post;
-- CPU frame-time / FPS / dropped-frame counters.
+Проверки целевой сцены:
+- raymarch target использует ожидаемый RGBA16F format;
+- post pass читает именно именованный target raymarch;
+- render scale действительно 0.55 и размеры согласованы с baseline;
+- фактические uniforms и их обновление соответствуют source SceneScript;
+- screenshot readback сравнивается с эталоном;
+- GPU/CPU timings и FPS записываются до оптимизации.
 
-Не оптимизировать до измерения. Не менять raymarch step count или shader algorithm ради производительности без отдельного согласования.
+Не вводить второй renderer или самостоятельный frame scheduler для тестирования.
 
 ## 9. Этапы работ и критерии завершения
 
@@ -216,93 +214,63 @@ CTest и небольшие unit test executable для чистой матем�
 - зафиксировать параметры запуска, FPS и текущую конфигурацию;
 - проверить, как выглядит сцена при scale 0.55.
 
-Готово, когда есть воспроизводимый visual reference и параметры сравнения.
+Готово, когда есть visual reference и параметры сравнения. Сам screenshot уже получен; недостающие run metadata ещё нужно зафиксировать.
 
-### Этап 1 — skeleton и build
+### Этап 1 — получить полный fork build
 
-- CMake, C++20, logging, CLI;
-- проверка наличия X11/Vulkan dev dependencies;
-- compile shader toolchain smoke test.
+- проверить remote/branch/base commit и Git provenance;
+- получить полный upstream source tree на pinned commit в собственном репозитории;
+- перенести scene-specific изменения из PR #1;
+- добиться чистой сборки debug и release существующим xmake;
+- запустить сцену из fork binary, без внешнего upstream executable.
 
-Готово, когда чистый checkout собирается одной документированной командой; аудио и старые runtime libraries не требуются.
+Готово, когда fork самостоятельно собирается и запускает GARGANTUA-Δ9 с тем же результатом, что и reference build.
 
-### Этап 2 — X11 desktop window
+### Этап 2 — dependency audit
 
-- выбрать RandR output;
-- создать окно;
-- задать EWMH desktop properties;
-- корректно разместить его под обычными окнами и на всех virtual desktops;
-- опрос cursor;
-- XI2 raw button event;
-- pause check по двум maximize atoms.
+- построить карту source files → build targets → libraries → runtime features;
+- проверить зависимости SceneScript, image/effect chain, X11 desktop backend и shader passes;
+- разделить обязательные shared modules и кандидаты на удаление;
+- составить безопасный порядок удаления.
 
-Готово, когда окно ведёт себя как wallpaper на Cinnamon, не перехватывает ввод и корректно выбирает HDMI-A-0.
+Готово, когда каждый кандидат имеет подтверждённый список зависимостей и тест после удаления.
 
-### Этап 3 — Vulkan bring-up
+### Этап 3 — специализация runtime
 
-- instance, surface, physical/logical device;
-- swapchain;
-- clear color и present;
-- resize и shutdown;
-- validation layers.
+- оставить одну фиксированную сцену и только используемые assets;
+- удалить generic package/workshop loading, если локальная загрузка сцены не зависит от него;
+- заменить только действительно ненужные универсальные layer/effect paths;
+- перенести SceneScript в C++ после сверки uniform values и поведения;
+- оставить CLI, diagnostics и lifecycle, необходимые для desktop wallpaper.
 
-Готово, когда стабильный чистый present loop на целевой видеокарте.
+Готово, когда сцена запускается из фиксированного локального layout, а удалённые функции не оставляют dangling dependencies.
 
-### Этап 4 — shader toolchain
+### Этап 4 — последовательное удаление подсистем
 
-- перевести четыре shader stages на Vulkan GLSL;
-- UBO/descriptor layouts;
-- compile + spirv-val;
-- загрузить shader modules и создать pipeline.
+Удалять отдельными коммитами: audio; video/media; web; MPRIS; Wayland; ненужные layer types; package/VFS и прочие общие функции. После каждой группы — build, launch, screenshot и runtime smoke test.
 
-Готово, когда все четыре stage компилируются и validation не сообщает ошибок pipeline/descriptor interface.
+Готово, когда release build не линкует и не требует исключённые библиотеки, а сцена сохраняет поведение.
 
-### Этап 5 — raymarch pass
+### Этап 5 — стабилизация и производительность
 
-- fullscreen geometry;
-- RGBA16F target;
-- raymarch UBO;
-- screenshot/readback.
-
-Готово, когда картинка первого прохода визуально соответствует raymarch output исходной сцены, HDR значения выше 1 не обрезаются.
-
-### Этап 6 — post pass
-
-- sampled image descriptor;
-- post UBO;
-- swapchain output;
-- gamma/format verification.
-
-Готово, когда полный кадр сравним с исходной сценой; нет двойного gamma, перевёрнутого UV или смещённого aspect ratio.
-
-### Этап 7 — SceneState
-
-- перенести camera/phase/pointer/click math;
-- сверить все uniform values с исходным JS на одинаковых dt/input;
-- добиться идентичного поведения.
-
-Готово, когда сцена анимируется и реагирует на курсор/клики как исходная.
-
-### Этап 8 — производительность и устойчивость
-
-- реальный 0.55 target;
-- 60 FPS pacing;
-- pause/resume;
+- проверить HDR target и оба shader pass-а;
+- 0.55 render scale и 60 FPS pacing;
+- pause/resume по maximize atoms;
 - monitor resize/hotplug;
 - длительный запуск;
 - GPU timestamps и CPU timing.
 
-Готово, когда нет утечек/validation errors, корректное возобновление и стабильная производительность.
+Готово, когда нет регрессий, ошибок validation/diagnostics и подтверждена стабильная производительность.
 
-### Этап 9 — установка
+### Этап 6 — установка
 
-- install layout для binary + bundled scene shaders/resources;
+- install layout для fork binary и bundled scene resources;
 - .deb для Linux Mint/Ubuntu base;
-- desktop autostart/systemd user service — только после проверки жизненного цикла;
-- AppImage исследовать отдельно.
+- desktop autostart только после проверки lifecycle;
+- не требовать upstream executable, Steam или отдельной установки Wallpaper Engine.
 
-Готово, когда чистая установка не требует клонирования исходного Wallpaper Engine или отдельного скачивания сцены.
-
+Готово, когда чистая установка запускает fork как самостоятельное приложение.
+ 
 ## 10. Основные риски
 
 | Риск | Что проверять |
