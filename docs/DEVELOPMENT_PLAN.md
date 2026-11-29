@@ -7,7 +7,7 @@
 
 Текущий первый шаг — Stage 0, протокол в [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md). До завершения Stage 0 не менять математику сцены. Сам native screenshot 1920×1080 уже получен; запускная метаинформация ещё уточняется.
 
-Это именно форк кодовой базы linux-wallpaperengine, а не новый renderer с нуля и не launcher-обёртка. Мы сохраняем работающую архитектуру upstream, затем последовательно специализируем её под одну заранее известную сцену. Ветка/репозиторий проекта должны содержать весь необходимый runtime и собираться самостоятельно.
+Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Мы сохраняем upstream историю, сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
 Базовая точка исследования: AzPepoze/linux-wallpaperengine, commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`. PR [Gargantua-Delta9 #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1) содержит только изменения сцены, launcher и два патча к upstream — это не полный исходный код движка. Полный runtime берётся из указанного upstream commit, а PR служит источником scene-specific изменений и проверенных исправлений.
 
@@ -49,7 +49,7 @@
 4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
 5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
 6. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
-7. Graphics path уже имеет конкретное обоснование для замены: Sokol Vulkan остаётся экспериментальным и даёт недостаточно контроля над нужными нам frame pacing/present поведением. Целевой путь — собственный прямой Vulkan backend; upstream Sokol implementation сохраняется в истории/базовой точке, но не как обязательная часть итогового runtime.
+7. Graphics path имеет конкретное обоснование для замены: Vulkan backend Sokol официально экспериментальный, а project target выигрывает от прямого контроля над present/frame pacing и resource lifetimes. Целевой путь — собственный native Vulkan backend; upstream Sokol implementation остаётся в истории/базовой точке, но не в итоговом runtime.
 
 ### Что сохраняем в первую очередь
 
