@@ -1,6 +1,6 @@
 # Visual Baseline Capture — GARGANTUA-Δ9
 
-Status: prepared; capture from the user's Linux Mint X11 machine is still required.
+Status: screenshot captured; reproducibility metadata and renderer log are still required.
 Date prepared: 2026-11-29.
 
 ## Purpose
