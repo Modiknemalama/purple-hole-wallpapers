@@ -7,7 +7,7 @@ Date prepared: 2026-11-29.
 
 Before writing the new renderer, record a reproducible output from the last known working `linux-wallpaperengine` build. This is the visual acceptance baseline for the Vulkan port.
 
-The screenshot sent in chat on 2026-11-29 is a useful appearance reference (1919×1041), but it is not yet a reproducible 1920×1080 baseline with a recorded launch configuration.
+A native 1920×1080 screenshot was captured from the linux-wallpaperengine X11 window on 2026-11-29. The image is currently attached to the development conversation; it has not yet been committed to this repository. Exact launch arguments, engine commit, stable-run duration, FPS evidence and renderer log are still missing, so this is a captured visual baseline but not yet a fully reproducible run record.
 
 ## Known target environment
 
@@ -36,7 +36,18 @@ These are the last known environment values from project history. Confirm them o
 4. Start the last known working `linux-wallpaperengine` build using the exact command or launcher that produced the current scene. Do not change shader values, camera values, resolution options or performance options for this capture.
 5. Save the complete launch command and relevant launcher/config files alongside the capture.
 6. Let the scene run for at least 10 seconds after launch so transient initialization effects settle.
-7. Capture the full desktop at native display resolution. For example, if ImageMagick is installed:
+7. Capture the renderer's own X11 window at native display resolution (not the root window / whole desktop). The successful capture in this session used ImageMagick `import` with the renderer window ID discovered by `xwininfo`: 
+
+   ```bash
+   xwininfo
+   # Select the image area; confirmed window: "lwe-desktop HDMI-A-0 6557", ID 0x4a0002e, 1920×1080
+   import -window 0x4a0002e "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
+   identify "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
+   ```
+
+   The resulting uploaded image was independently inspected as 1920×1080 RGBA. The X11 window ID is session-specific; rediscover it with `xwininfo` on future runs. Do not use `import -window root` for this project baseline because that includes the desktop composition rather than the renderer window.
+
+   If ImageMagick is unavailable:
 
    ```bash
    mkdir -p "$HOME/GARGANTUA-baseline"
@@ -90,10 +101,11 @@ Use the same output dimensions and a matched animation phase when possible. For 
 
 - [x] Visual reference image received in chat (1919×1041).
 - [x] Expected new raymarch target calculated (1056×594 at 1920×1080 and scale 0.55).
-- [ ] Reproducible old-engine 1920×1080 screenshot.
+- [x] Old-engine window screenshot captured at 1920×1080 (ImageMagick `import -window`, not root-window capture).
 - [ ] Exact launch command and engine commit recorded.
 - [x] Meaning of old-engine `--resolution` option verified: effect-resolution override, not display mode.
 - [ ] Old engine's actual raymarch target dimensions verified.
-- [ ] Baseline metadata and image added to repository.
+- [ ] Exact launch command, engine commit, stable-run duration, FPS and renderer log recorded.
+- [ ] Baseline image added to repository (currently available as a conversation attachment only).
 
-Stage 0 remains open until the unchecked machine-dependent items are confirmed.
+Stage 0 remains open until the launch/run metadata and log are recorded and the image is added to the repository. The screenshot itself is captured and dimension-verified.
