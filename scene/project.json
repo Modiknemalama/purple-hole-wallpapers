@@ -1,6 +1,6 @@
 {
   "contentrating": "Everyone",
-  "description": "Автономная нативная Vulkan-сцена. Не требует Steam или установленной Wallpaper Engine: все ресурсы сцены встроены в PKG. Курсор управляет камерой, клик запускает гравитационный импульс. Исходные GLSL и параметры сохранены; цель 60 FPS.",
+  "description": "Сцена GARGANTUA-Δ9 для специализированного Linux renderer. Камера реагирует на положение курсора, клик запускает гравитационный импульс.",
   "file": "scene.json",
   "general": {
     "properties": {
@@ -8,16 +8,16 @@
         "order": 0,
         "text": "Сила параллакса курсора",
         "type": "slider",
-        "value": 1.0,
-        "min": 0.0,
-        "max": 2.0,
+        "value": 1,
+        "min": 0,
+        "max": 2,
         "step": 0.05
       },
       "speed": {
         "order": 1,
         "text": "Скорость цикла",
         "type": "slider",
-        "value": 1.0,
+        "value": 1,
         "min": 0.2,
         "max": 2.5,
         "step": 0.05
@@ -26,19 +26,13 @@
         "order": 2,
         "text": "Свечение",
         "type": "slider",
-        "value": 1.0,
-        "min": 0.0,
-        "max": 2.0,
+        "value": 1,
+        "min": 0,
+        "max": 2,
         "step": 0.05
       },
-      "sound": {
-        "order": 3,
-        "text": "Эмбиент-звук",
-        "type": "bool",
-        "value": true
-      },
       "schemecolor": {
-        "order": 4,
+        "order": 3,
         "text": "Цвет схемы",
         "type": "color",
         "value": "0.48 0.18 0.97"

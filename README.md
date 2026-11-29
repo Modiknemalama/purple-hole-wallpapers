@@ -1,29 +1,46 @@
 # Purple Hole Wallpapers
 
-A dedicated Linux wallpaper renderer for the GARGANTUA-Δ9 scene.
+A dedicated, scene-specific Linux wallpaper renderer for GARGANTUA-Δ9.
 
-This repository separates the scene from the general-purpose `linux-wallpaperengine` runtime. The first step is to preserve and study the exact scene assets before designing a scene-specific renderer.
+This is not a general-purpose Wallpaper Engine replacement. It will implement only the runtime required by this one scene.
 
-## Repository layout
+## Project contents
 
-- `scene/` — imported GARGANTUA-Δ9 scene definition and original source assets.
-- `scene/scene.pkg` — original PKGV0008 package, retained as a reference and compatibility artifact.
-- `scene/README-original-linux-wallpaperengine.md` — documentation from the source scene repository; it describes the previous runtime, not installation instructions for this project.
-- `docs/linux-wallpaperengine-analysis.md` — architecture research and dependency assessment for the dedicated renderer.
+- scene/ — source scene definition, shaders, materials, effects and preview assets.
+- docs/linux-wallpaperengine-analysis.md — historical study of the upstream runtime.
+- docs/DEVELOPMENT_PLAN.md — current architecture decisions, alternatives and roadmap.
+- docs/REFERENCE_INDEX.md — curated official technical documentation.
+- docs/CHAT_HANDOFF.md — compact handoff document for a new AI chat.
+- .agents/skills/ — project-specific instructions for AI coding agents.
+
+The original scene.pkg package and ambient WAV were removed. The new application will not load PKG files and will never implement audio. The original source history remains available in Git.
+
+## Current architecture direction
+
+- C++20 and CMake.
+- Xlib + XRandR + XInput2 for the X11 desktop window, monitor selection and pointer/click input.
+- Direct Vulkan 1.2, without Sokol or SDL in the first implementation.
+- Vulkan Memory Allocator (VMA) for GPU resource allocation.
+- GLSL-to-SPIR-V compilation at build time with glslangValidator and SPIR-V validation.
+- Two fixed render passes: raymarch into an RGBA16F target at 0.55 scale, then post-process to the swapchain.
+- No audio, QuickJS, PKG/VFS, generic scene loader, video or web layers.
+
+This is a focused implementation plan, not an existing renderer. No application source code has been written yet.
 
 ## Source revision
 
-Scene files were imported from:
+Scene files originated from:
 
 - Repository: https://github.com/Modiknemalama/Gargantua-Delta9
-- Branch: `fix/vulkan-hdr-camera-x11`
-- Commit: `34bac7b1662ef22ba31f9f7e76cb706983fb34d7`
+- Branch: fix/vulkan-hdr-camera-x11
+- Commit: 34bac7b1662ef22ba31f9f7e76cb706983fb34d7
 - Pull request: https://github.com/Modiknemalama/Gargantua-Delta9/pull/1
 
-At the time of import, this branch was 24 commits ahead of `main` and 0 commits behind it.
+Runtime-only removals in this repository do not modify the source repository.
 
-## Current status
+## Start here
 
-Scene files and architecture research only. No renderer implementation has been started in this repository yet.
-
-The next phase is to choose the smallest viable rendering backend and verify the two-pass pipeline, actual 0.55 render-target scaling, HDR intermediate format, X11 desktop-window behavior, and looped audio before implementation.
+1. Read AGENTS.md.
+2. Read docs/CHAT_HANDOFF.md.
+3. Read docs/DEVELOPMENT_PLAN.md.
+4. Load the relevant skill from .agents/skills/ before implementing a subsystem.

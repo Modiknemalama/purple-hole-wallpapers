@@ -1,0 +1,107 @@
+# CHAT HANDOFF — Purple Hole Wallpapers
+
+Этот файл предназначен для передачи разработки в новый чат/контекст. Он фиксирует актуальное состояние и следующие действия; при расхождении с кодом всегда перепроверять GitHub.
+
+## Проект
+
+- Repository: https://github.com/Modiknemalama/purple-hole-wallpapers
+- Branch: main
+- Цель: специализированное Linux X11 wallpaper-приложение только для сцены GARGANTUA-Δ9.
+- Это не универсальный Wallpaper Engine и не должен им становиться.
+
+## Последнее подтверждённое состояние
+
+В репозитории есть:
+- исходные файлы сцены (scene JSON, project JSON, effects/materials, четыре GLSL stage, preview/reference images);
+- исследование upstream linux-wallpaperengine;
+- план архитектуры, skills и reference docs.
+
+**Renderer ещё не реализован.** Не утверждать, что приложение собирается или запускается.
+
+Источник сцены:
+- repo: https://github.com/Modiknemalama/Gargantua-Delta9
+- branch: fix/vulkan-hdr-camera-x11
+- commit: 34bac7b1662ef22ba31f9f7e76cb706983fb34d7
+- PR: https://github.com/Modiknemalama/Gargantua-Delta9/pull/1
+
+Исследованный upstream engine:
+- repo: https://github.com/AzPepoze/linux-wallpaperengine
+- commit: dbc43d6447609a8845817fe0d5fb5bc473bee625
+
+## Принятые решения
+
+1. **Аудио отсутствует полностью и не будет добавляться.** Не создавать audio module, sound layer, WAV support, miniaudio integration или audio abstraction.
+2. Runtime фиксирован под одну сцену. Не переносить generic wallpaper manager, VFS/PKG loader, QuickJS, video/web/3D/model/particle layers, transition system.
+3. Рекомендованный стек: C++20 + CMake + Xlib + XRandR + XInput2 + direct Vulkan 1.2 + VMA + build-time glslangValidator/SPIR-V tools.
+4. Не использовать Sokol Vulkan как базу первой версии: upstream Sokol README отмечает этот backend experimental.
+5. Не использовать SDL3 в первой версии: SDL умеет создавать Vulkan surface, но X11/EWMH wallpaper integration всё равно останется отдельной задачей.
+6. Первый Vulkan renderer — два фиксированных render pass, обычные VkRenderPass/VkFramebuffer (Vulkan 1.2 baseline), без render graph.
+7. Raymarch target: output × 0.55, формат RGBA16F при поддержке. Post pass пишет в swapchain.
+8. Два frames-in-flight; отдельный raymarch target на frame slot, чтобы избежать перезаписи текстуры пока предыдущий кадр её читает.
+9. Shader source portировать явно в Vulkan GLSL 450: explicit locations, descriptor bindings, UBO. Не делать широкую regex-конвертацию.
+10. Звуковые файлы и исходный PKG больше не нужны для runtime; удалить архивные файлы из рабочего tree, Git history сохраняет импорт.
+
+## Целевая среда для первого запуска
+
+- Linux Mint, Cinnamon, X11.
+- AMD Radeon RX 5600 XT / RADV NAVI10.
+- Основной монитор в прежних тестах: HDMI-A-0, 1920×1080.
+- Scale 0.55 даёт 1056×594 raymarch target.
+- Цель: 60 FPS.
+
+Это тестовая целевая среда, а не ограничение архитектуры на одну видеокарту.
+
+## X11 behavior
+
+- Создать Xlib window и задавать EWMH до map:
+  - _NET_WM_WINDOW_TYPE_DESKTOP
+  - _NET_WM_STATE_BELOW
+  - _NET_WM_STATE_STICKY
+  - _NET_WM_STATE_SKIP_TASKBAR
+  - _NET_WM_STATE_SKIP_PAGER
+- Один процесс — один output; --output HDMI-A-0, по умолчанию primary output.
+- Cursor position — XQueryPointer.
+- Click pulse — XInput2 XI_RawButtonPress на root, без grab. Если XI2 отсутствует, приложение продолжает работать без click pulse.
+- Пауза — только если active window имеет одновременно _NET_WM_STATE_MAXIMIZED_HORZ и _NET_WM_STATE_MAXIMIZED_VERT. Не подменять проверкой fullscreen. Это ранее отдельно уточнялось пользователем.
+
+## Scene semantics to preserve
+
+- OUTPUT_SCALE = 0.55.
+- dt clamp 0.0001..0.05.
+- phase += dt * speed / 16, wrap [0,1).
+- Cursor mapping to [-1,1] and smoothing 1-exp(-dt*5).
+- Camera azimuth/elevation smoothing.
+- Click pulse duration 1.6 seconds with quadratic decay.
+- Preserve raymarch/post shader mathematics during API port.
+- uRes in original script is output size × 0.55 and is used by both shaders for aspect/screen-space detail. Do not silently change per-pass uRes; verify with screenshots.
+- Post shader gamma-encodes output using exponent 1/2.2; avoid accidental double gamma from an sRGB attachment.
+- Current raymarch shader has no dFdx/dFdy/fwidth/gl_FragCoord, so don't assume it is pixel-exact due to derivatives.
+- render-source.png is a possible placeholder, but keep until its role is proven unnecessary.
+- project.json contains a schemecolor property; verify whether it is used before deciding to retain/remove it.
+
+## Recommended next work
+
+Read in order:
+1. AGENTS.md
+2. docs/CHAT_HANDOFF.md
+3. docs/DEVELOPMENT_PLAN.md
+4. .agents/skills/vulkan-x11-renderer/SKILL.md
+5. .agents/skills/x11-desktop-wallpaper/SKILL.md
+6. .agents/skills/shader-porting/SKILL.md
+
+Then begin **Stage 0 — visual baseline**, not renderer implementation:
+- obtain a reproducible screenshot of the old working scene at 1920×1080;
+- record exact command/configuration, FPS and render-scale;
+- confirm visual result at scale 0.55;
+- store the baseline and compare later renderer captures.
+
+After baseline, implement only the X11 window skeleton and verify EWMH behavior before Vulkan device/pipeline work. Use one stage at a time with explicit acceptance criteria.
+
+## Repository workflow rules
+
+- Inspect the current branch head and relevant source files before modifying.
+- Make focused commits; never claim an edit or test succeeded without tool/build confirmation.
+- Do not copy upstream linux-wallpaperengine source without GPL-3.0 review and attribution.
+- Keep scene assets and renderer code conceptually separate.
+- Avoid implementing future abstractions for unsupported scene types.
+- If context is lost, use this handoff plus DEVELOPMENT_PLAN and re-check repository state.
