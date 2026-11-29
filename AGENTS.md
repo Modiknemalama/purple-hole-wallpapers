@@ -1,42 +1,42 @@
 # Instructions for AI coding agents
 
-This repository is a single-scene Linux wallpaper renderer for GARGANTUA-Δ9, not a general-purpose Wallpaper Engine.
+This repository is currently in the pre-integration preparation stage for a specialized linux-wallpaperengine fork. It is not yet a buildable application: the complete upstream source tree and root build script have not been imported. Inspect the live repository before assuming otherwise.
 
 ## Required reading
-
-- docs/CHAT_HANDOFF.md for current state and next task.
-- docs/DEVELOPMENT_PLAN.md for architecture decisions and acceptance criteria.
-- docs/REFERENCE_INDEX.md for primary API references.
-- Load only the relevant .agents/skills/*/SKILL.md for the subsystem being changed.
+- docs/CHAT_HANDOFF.md
+- docs/UPSTREAM_FORK.md
+- docs/DEVELOPMENT_PLAN.md
+- docs/DEPENDENCY_AUDIT.md before dependency/source deletion
+- docs/REFERENCE_INDEX.md
+- Relevant .agents/skills/*/SKILL.md
 
 ## Hard constraints
+- No audio now or in the future: no WAV, miniaudio, PulseAudio/PipeWire APIs, audio settings or audio abstractions.
+- No generic wallpaper loading, PKG/VFS, QuickJS, video, web, model, particle or transition systems in the target runtime.
+- Target X11 first; do not introduce Wayland unless explicitly requested.
+- Keep implementation scene-specific and small.
+- Target native Vulkan 1.2 + Xlib. Sokol App/GFX and runtime Slang are excluded from the target executable.
+- Reuse useful upstream code selectively; unused upstream abstractions/dependencies are not mandatory.
+- Prefer build-time GLSL to SPIR-V; no runtime shader compiler dependency.
+- Do not add VMA, vk-bootstrap, Volk, Vulkan-Hpp or render graph without demonstrated need.
+- Do not change raymarch/post mathematics during API port unless explicitly requested.
+- Fullscreen is not maximized. Pause requires both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT.
+- Never silently replace RGBA16F with RGBA8.
+- Do not claim upstream ancestry, source import, buildability, test or runtime success unless verified.
+- Preserve GPL-3.0-or-later license/copyright notices before copying upstream code. Scene asset licensing is separate.
 
-- No audio now or in the future. Do not add WAV playback, miniaudio, PulseAudio/PipeWire APIs, audio settings or audio abstractions.
-- Do not add generic wallpaper loading, PKG/VFS, QuickJS, video, web, model, particle or transition systems.
-- Target X11 first. Do not introduce Wayland until explicitly requested.
-- Keep the implementation scene-specific and small.
-- Target native Vulkan 1.2 + Xlib. Do not add Sokol App/GFX or runtime Slang to the final executable without an explicit new decision.
-- Preserve useful upstream code selectively; upstream architecture is not a requirement to retain unused abstractions or dependencies.
-- Prefer build-time GLSL → SPIR-V and avoid runtime shader compiler dependencies.
-- Do not add VMA, vk-bootstrap, Volk, Vulkan-Hpp or render graph unless a concrete requirement is demonstrated.
-- Do not change raymarch/post visual mathematics during the Vulkan API port unless the task explicitly asks for a visual change.
-- Never assume fullscreen equals maximized. Pause policy requires both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT.
-- Do not silently replace RGBA16F with RGBA8.
-- Do not claim build/runtime success without running the corresponding check.
-
-## Engineering workflow
-
-1. Inspect current source, branch head and relevant docs before editing.
-2. State the smallest change that satisfies the current stage.
-3. Preserve source semantics and separate API-port changes from visual changes.
-4. Add/update tests for pure SceneState math and uniform layout.
-5. Build and validate shaders after shader edits.
-6. Run Vulkan validation for native Vulkan renderer changes when available.
-7. Record commands, results, unresolved risks and commit SHA in the handoff when the project state materially changes.
+## Workflow
+1. Inspect current branch head, actual repository tree and relevant docs.
+2. Identify current roadmap stage and acceptance criteria.
+3. Trace include/call/build/registration/asset dependencies before deleting anything.
+4. Preserve source semantics; separate API port from visual changes.
+5. Add tests for SceneState math and uniform layout.
+6. Validate shaders with glslangValidator and spirv-val after edits.
+7. Use Vulkan validation for renderer changes where available.
+8. Record actual commands, results, unresolved issues and commit SHA in CHAT_HANDOFF.
 
 ## Skill routing
-
-- Vulkan device, swapchain, render targets, descriptors, synchronization: .agents/skills/vulkan-x11-renderer/SKILL.md
-- GLSL 450 conversion, SPIR-V, uniform blocks: .agents/skills/shader-porting/SKILL.md
-- Xlib, EWMH, XRandR, XInput2, desktop pause behavior: .agents/skills/x11-desktop-wallpaper/SKILL.md
-- Planning, repository changes, verification and handoff: .agents/skills/project-workflow/SKILL.md
+- Fork/import, dependency audit and handoff: .agents/skills/project-workflow/SKILL.md
+- Vulkan renderer: .agents/skills/vulkan-x11-renderer/SKILL.md
+- Shader/SPIR-V: .agents/skills/shader-porting/SKILL.md
+- Xlib/EWMH/XRandR/XInput2: .agents/skills/x11-desktop-wallpaper/SKILL.md
