@@ -1,3 +1,5 @@
+> **Архивное исследование — не текущая спецификация.** Документ создан до окончательного выбора архитектуры и содержит устаревшие предложения, в частности по аудио и сохранению Sokol. С 2026-11-29 целевой runtime полностью без аудио; Sokol App/GFX и runtime Slang исключены; целевой backend — native Vulkan 1.2 + Xlib. Разделы об upstream возможностях полезны только как историческая карта. Не использовать рекомендации по аудио, Sokol, зависимостям или целевой архитектуре как действующие. Актуальные решения: [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md), [UPSTREAM_FORK.md](UPSTREAM_FORK.md), [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
+
 # Анализ upstream linux-wallpaperengine для Purple Hole Wallpapers
 
 > Исторический технический анализ закреплённой версии upstream. Целевые решения описаны в DEVELOPMENT_PLAN.md и KNOWLEDGE_BASE.md. Этот документ объясняет, какие части изучать и почему не следует сохранять универсальный runtime целиком.
