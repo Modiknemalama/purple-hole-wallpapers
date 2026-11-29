@@ -1,0 +1,511 @@
+#define SOKOL_VULKAN
+#include <malloc.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/prctl.h>
+#include <unistd.h>
+
+#include "app/cli_args.h"
+#include "app/cli_options.h"
+#include "app/control/control_client.h"
+#include "app/control/control_endpoint.h"
+#include "app/control/control_server.h"
+#include "app/frame_limiter.h"
+#include "app/frame_loop.h"
+#include "app/frame_rate.h"
+#include "app/identity.h"
+#include "app/package_extractor.h"
+#include "app/platform/layer_backend.h"
+#include "app/platform/pointer/pointer_source.h"
+#include "app/platform/x11_desktop/x11_desktop.h"
+#include "app/signals.h"
+#include "shared/assets/media/media_source.h"
+#include "shared/assets/shared_assets.h"
+#include "shared/audio/audio_engine.h"
+#include "shared/core/build_config.h"
+#include "shared/core/engine_context.h"
+#include "shared/core/logger.h"
+#include "shared/core/phase_timer.h"
+#include "shared/core/plugin.h"
+#include "shared/core/utils.h"
+#include "shared/graphics/backend/gpu_device_manager.h"
+#include "shared/graphics/backend/performance_profile.h"
+#include "shared/graphics/backend/sokol/sokol_sync.h"
+#include "shared/graphics/backend/surface.h"
+#include "sokol_app.h"
+#include "sokol_gfx.h"
+#include "sokol_glue.h"
+#include "sokol_log.h"
+#include "sokol_time.h"
+#include "wallpaper/2d/camera/parallax.h"
+#include "wallpaper/2d/scene_2d_wallpaper.h"
+#include "wallpaper/2d/script/script_engine.h"
+#include "wallpaper/project_info.h"
+#include "wallpaper/property_listing.h"
+#include "wallpaper/transition/transition_catalog.h"
+#include "wallpaper/wallpaper_loader.h"
+#include "wallpaper/wallpaper_manager.h"
+
+#if DEBUG_BUILD
+#include "shared/graphics/diagnostics/render_diagnostics.h"
+#include "ui/debugger.h"
+#include "util/sokol_imgui.h"
+#endif
+
+namespace {
+WallpaperManager wallpaper_mgr;
+CliOptions cli;
+WallpaperSource wallpaper_source;
+ControlServer control_server;
+}  // namespace
+
+static EngineContext ctx;
+static bool layer_active = false;
+// Set when an X11 desktop window stands in for the layer surface; init() places that window.
+static std::string x11_desktop_output;
+static std::string x11_desktop_title;
+
+static AssetManager asset_manager;
+static SharedAssets shared_assets;
+
+#if DEBUG_BUILD
+static bool loadSandboxPreviewScene(const char* scene_path) {
+    if (!scene_path) return false;
+
+    char scene_directory[1024] = {};
+    strncpy(scene_directory, scene_path, sizeof(scene_directory) - 1);
+    char* separator = strrchr(scene_directory, '/');
+    if (!separator) return false;
+    *separator = '\0';
+    return wallpaper_mgr.load(scene_directory, ctx);
+}
+#endif
+
+static void logActiveGpu() {
+    const auto& active_gpu = GpuDeviceManager::instance().getSelectedGpu();
+    LOG_I("[GPU] Active GPU [%u]: %s (%s, PCI: %s, DRM: %s, VA-API: %s)", active_gpu.index, active_gpu.name.c_str(),
+          active_gpu.device_type.c_str(), active_gpu.pci_bus_id.empty() ? "N/A" : active_gpu.pci_bus_id.c_str(),
+          active_gpu.drm_render_node.empty() ? "N/A" : active_gpu.drm_render_node.c_str(),
+          active_gpu.vaapi_supported ? "Supported" : "N/A");
+}
+
+static void initAudio() {
+    if (cli.no_audio) {
+        LOG_TAG_I("AUDIO", "audio disabled");
+        AudioEngine::instance().setAudioDisabled(true);
+        return;
+    }
+    AudioEngine::Options options;
+    options.device = cli.audio_device;
+    options.capture = !cli.no_audio_processing;
+    AudioEngine::instance().init(options);
+    if (cli.silent) {
+        AudioEngine::instance().setMasterVolume(0.0f);
+    } else if (cli.has_volume) {
+        AudioEngine::instance().setMasterVolume(cli.volume / 100.0f);
+    }
+}
+
+static void initGraphics() {
+    sg_desc s_desc = {};
+    s_desc.environment = surface::environment();
+    s_desc.logger.func = slog_func;
+    s_desc.buffer_pool_size = 2048;
+    s_desc.image_pool_size = 2048;
+    s_desc.view_pool_size = 4096;
+    s_desc.shader_pool_size = 1024;
+    s_desc.pipeline_pool_size = 1024;
+    s_desc.uniform_buffer_size = 64 * 1024 * 1024;
+    s_desc.vulkan.descriptor_buffer_size = 64 * 1024 * 1024;
+    s_desc.vulkan.stream_staging_buffer_size = 64 * 1024 * 1024;
+    sg_setup(&s_desc);
+}
+
+static void applyCliToContext() {
+    ctx.pass_action.colors[0].load_action = SG_LOADACTION_CLEAR;
+    ctx.pass_action.colors[0].clear_value = {0.0f, 0.0f, 0.0f, 1.0f};
+
+    ctx.debug.show_ui = DEBUG_BUILD && !cli.no_ui;
+    ctx.debug.selected_object = -1;
+    ctx.scene.scaling_mode =
+        (cli.cover || cli.scaling == "default" || cli.scaling == "fill") ? SCALING_COVER : SCALING_FIT;
+    if (!cli.cover && cli.scaling == "stretch") ctx.scene.scaling_mode = SCALING_STRETCH;
+    if (layer_active) ctx.debug.show_ui = false;
+    ctx.debug.particle_debug_bounds = cli.particle_debug_bounds;
+    ctx.debug.particle_debug_velocity = cli.particle_debug_velocity;
+    if (cli.particle_debug_velocity_scale > 0.0f)
+        ctx.debug.particle_debug_velocity_scale = cli.particle_debug_velocity_scale;
+    if (cli.particle_debug_max_particles > 0) ctx.debug.particle_debug_max_particles = cli.particle_debug_max_particles;
+
+    ctx.performance_profile = cli.performance_profile;
+    ctx.intro_zoom = cli.intro_zoom;
+    ctx.intro_duration = cli.intro_duration;
+    ctx.resolution = cli.resolution;
+    ctx.antialias = cli.antialias;
+    ctx.downscale = cli.downscale;
+    ctx.parallax_smoothing = cli.parallax.smoothing;
+    ctx.parallax_scale = cli.parallax.scale;
+    ctx.disable_parallax = cli.disable_parallax;
+    ctx.disable_mouse = cli.disable_mouse;
+    ctx.fps_limit = cli.fps_limit;
+
+    int transition = 0;
+    int transition_duration = cli.transition.duration_ms;
+    std::string transition_error;
+    if (!lwe::transition::resolveTransitionSetting(cli.transition.effect, transition, transition_duration,
+                                                   transition_error))
+        LOG_W("[CONTROL] %s; using fade", transition_error.c_str());
+    TransitionConfig transition_config;
+    transition_config.selection = transition;
+    transition_config.duration_ms = transition_duration;
+    bool continue_previous = false;
+    std::string transition_mode_error;
+    if (!lwe::transition::resolveTransitionModeSetting(cli.transition.mode, continue_previous, transition_mode_error))
+        LOG_W("[CONTROL] %s; using freeze", transition_mode_error.c_str());
+    transition_config.continue_previous = continue_previous;
+    wallpaper_mgr.setTransitionConfig(transition_config);
+
+    const frame_rate::Policy web_policy = frame_rate::policyFor(cli.fps_limit);
+    ctx.web = cli.web;
+    ctx.web.render_fps = web_policy.software_limit > 0 ? web_policy.software_limit : 60;
+}
+
+static void loadInitialWallpaper() {
+    if (isVideoFile(ctx.wallpaper_path)) {
+        wallpaper_mgr.load(ctx.wallpaper_path, ctx);
+        return;
+    }
+    strcpy(ctx.asset_root, "extracted");
+    std::string asset_root;
+    {
+        PhaseTimer timer("package mount / extract");
+        asset_root = prepareAssetRoot(wallpaper_source);
+    }
+    strncpy(ctx.asset_root, asset_root.c_str(), sizeof(ctx.asset_root) - 1);
+    wallpaper_mgr.load(ctx.asset_root, ctx);
+}
+
+static void init(void) {
+#if DEBUG_BUILD
+    // Names this debug build's process so its GPU faults are identifiable in kernel logs.
+    prctl(PR_SET_NAME, "lwe-debug-repo", 0, 0, 0);
+#endif
+    installSignalHandlers();
+    stm_setup();
+    {
+        PhaseTimer timer("GPU device selection");
+        GpuDeviceManager::instance().init();
+    }
+    logActiveGpu();
+
+    const bool engine_from_cli =
+        !cli.assets_dir.empty() &&
+        engine_path_from_assets_dir(cli.assets_dir.c_str(), ctx.engine_path, sizeof(ctx.engine_path));
+    if (engine_from_cli) {
+        LOG_I("Using Wallpaper Engine assets from --assets-dir: %s", ctx.engine_path);
+    } else if (!detect_engine_path(ctx.engine_path, sizeof(ctx.engine_path))) {
+        LOG_E("A Wallpaper Engine installation with its original assets is required");
+        exit(EXIT_FAILURE);
+    }
+    ctx.asset_mgr = &asset_manager;
+    asset_manager.setDownscaleMethod(ctx.downscale);
+    shared_assets.engine_path = ctx.engine_path;
+    shared_assets.engine_provider = std::make_unique<EngineAssetProvider>(ctx.engine_path);
+    shared_assets.internal_provider = std::make_unique<InternalAssetProvider>();
+    shared_assets.decode_cache = std::make_unique<TextureDecodeCache>();
+    ctx.asset_mgr->attachShared(&shared_assets);
+    wallpaper_mgr.setSharedAssets(&shared_assets);
+
+    wallpaper_engine::setVideoLoadInRam(cli.video_ram);
+    ScriptEngine::instance().setProfiling(cli.script_profile);
+    {
+        PhaseTimer timer("audio init");
+        initAudio();
+    }
+#if DEBUG_BUILD
+    RenderDiagnostics::instance().init(cli.diagnostics);
+#endif
+    {
+        PhaseTimer timer("graphics init");
+        initGraphics();
+    }
+#if DEBUG_BUILD
+    Debugger::init();
+#endif
+    applyCliToContext();
+    performance_profile::initialize(ctx.performance_profile);
+
+#if DEBUG_BUILD
+    if (ctx.runtime_mode == RuntimeMode::Sandbox) {
+        Debugger::startSandbox(ctx, loadSandboxPreviewScene);
+        LOG_I("Wallpaper Engine sandbox initialized");
+        return;
+    }
+#endif
+
+    if (ctx.wallpaper_path[0] != '\0') {
+        PhaseTimer timer("wallpaper load (total)");
+        loadInitialWallpaper();
+    }
+    if (!x11_desktop_output.empty() && !x11PlaceDesktopWindow(x11_desktop_title, x11_desktop_output))
+        LOG_TAG_W("X11", "could not make the window a desktop window on %s", x11_desktop_output.c_str());
+    LOG_I("Linux Wallpaper Engine Initialized");
+}
+
+static void frame(void) {
+    runFrame(ctx, wallpaper_mgr);
+    const frame_rate::Policy policy = frame_rate::policyFor(ctx.fps_limit);
+    if (policy.software_limit > 0) limitFrameRate(policy.software_limit);
+}
+
+static void event(const sapp_event* e) {
+    handleAppEvent(e, ctx, wallpaper_mgr);
+}
+
+static void cleanup(void) {
+    LOG_I("[APP] Shutting down");
+    control_server.close();
+    lwe_vk_wait_idle();
+    performance_profile::shutdown();
+
+#if DEBUG_BUILD
+    RenderDiagnostics::instance().shutdown(terminationRequested());
+#endif
+
+    wallpaper_mgr.clear(ctx);
+    wallpaper_mgr.shutdownTransition();
+    AudioEngine::instance().shutdown();
+    renderer_cleanup(&ctx.renderer);
+
+#if DEBUG_BUILD
+    simgui_shutdown();
+#endif
+
+    lwe_vk_wait_idle();
+    sg_shutdown();
+
+    LOG_I("[APP] Shutdown complete");
+}
+
+static void selectRequestedGpu() {
+    GpuDeviceManager::instance().init();
+    if (!cli.gpu.empty() && !GpuDeviceManager::instance().selectGpu(cli.gpu.c_str())) exit(1);
+    if (cli.list_gpus) {
+        GpuDeviceManager::instance().printGpuList();
+        exit(0);
+    }
+}
+
+static bool wantsDesktopLayer() {
+    return !cli.screen_root.empty() || !cli.layer.empty();
+}
+
+// Without Wayland there is no layer shell, so a desktop-type X11 window on the output stands in for it.
+static bool wantsX11Desktop() {
+    return !cli.screen_root.empty() && !cli.sandbox && std::getenv("WAYLAND_DISPLAY") == nullptr &&
+           std::getenv("DISPLAY") != nullptr;
+}
+
+// The Wayland layer backend is a plugin; without it (or outside Wayland) the wallpaper runs in a window.
+static void runDesktopLayerIfPossible() {
+    if (!wantsDesktopLayer() || cli.sandbox) return;
+    const auto create =
+        reinterpret_cast<CreateLayerBackendFunction>(pluginSymbol("wayland", "lwe_create_layer_backend"));
+    std::unique_ptr<LayerBackend> backend = create ? std::unique_ptr<LayerBackend>(create(cli)) : nullptr;
+    if (!backend) {
+        LOG_W("[LAYER] desktop layer unavailable; running in a window");
+        return;
+    }
+    layer_active = true;
+    const int code = backend->run({init, frame, event, cleanup});
+    backend.reset();
+    exit(code);
+}
+
+// --window sets the windowed size; an output (-r or --layer) always covers its full area.
+static void applyWindowGeometry(sapp_desc& desc) {
+    if (!cli.window.set) return;
+    if (wantsDesktopLayer()) {
+        LOG_TAG_W("OPTIONS", "--window is ignored when drawing on an output (-r or --layer)");
+        return;
+    }
+    desc.width = cli.window.width;
+    desc.height = cli.window.height;
+    LOG_TAG_I("OPTIONS", "window size %dx%d; position %d,%d is not applied", cli.window.width, cli.window.height,
+              cli.window.x, cli.window.y);
+}
+
+// Output names come from the session's plugin: Wayland when there is a Wayland display, else X11.
+static int listOutputs() {
+    using ListOutputsFunction = bool (*)();
+    if (std::getenv("WAYLAND_DISPLAY")) {
+        const auto list = reinterpret_cast<ListOutputsFunction>(pluginSymbol("wayland", "lwe_list_outputs"));
+        if (list && list()) return EXIT_SUCCESS;
+    }
+    if (std::getenv("DISPLAY")) {
+        const auto list = reinterpret_cast<ListOutputsFunction>(pluginSymbol("x11", "lwe_x11_list_outputs"));
+        if (list && list()) return EXIT_SUCCESS;
+    }
+    fprintf(stderr, "Cannot list outputs: no Wayland or X11 session is reachable\n");
+    return EXIT_FAILURE;
+}
+
+static void listTransitions() {
+    for (int i = 0; i < lwe::transition::effectCount(); ++i) printf("%s\n", lwe::transition::effectByIndex(i)->name);
+    printf("none\nrandom\n");
+}
+
+static int listProperties() {
+    if (wallpaper_source.path.empty() || wallpaper_source.is_pkg) {
+        fprintf(stderr, "--list-properties needs a wallpaper folder\n");
+        return EXIT_FAILURE;
+    }
+    // Packed scenes (scene.pkg) have no scene.json, so only project.json decides here.
+    const ProjectInfo info = ProjectInfo::detect(wallpaper_source.path);
+    if (access((info.root + "/project.json").c_str(), F_OK) != 0) {
+        fprintf(stderr, "No project.json in %s\n", info.root.c_str());
+        return EXIT_FAILURE;
+    }
+    printProperties(stdout, WallpaperLoader::prepareProperties(info, cli.set_properties));
+    return EXIT_SUCCESS;
+}
+
+// These flags print their result on stdout, so logs are limited to errors while they run.
+static bool printsInfoOnly() {
+    return cli.whoareyou || cli.version || cli.list_transitions || cli.list_outputs || cli.list_properties;
+}
+
+extern "C" sapp_desc lwe_app_descriptor(int argc, char* argv[]) {
+    // One malloc arena: parallel loading otherwise leaves a separate heap per worker thread resident.
+    mallopt(M_ARENA_MAX, 1);
+    cli = CliOptions::parse(argc, argv);
+    logger_init(printsInfoOnly() ? LOG_LEVEL_ERROR : cli.log_level);
+    // Identity probe must come before GPU work and logging so stdout stays one JSON line.
+    if (cli.whoareyou) {
+        lwe::identity::printEngineIdentity(stdout);
+        exit(EXIT_SUCCESS);
+    }
+    if (cli.version) {
+        printf("linux-wallpaperengine %s\n", lwe::identity::kVersion);
+        exit(EXIT_SUCCESS);
+    }
+    if (cli.list_transitions) {
+        listTransitions();
+        exit(EXIT_SUCCESS);
+    }
+    if (cli.list_outputs) exit(listOutputs());
+    if (cli.help) {
+        cli_args::printHelp(stdout);
+        exit(EXIT_SUCCESS);
+    }
+    if (cli.list_audio_devices) {
+        for (const std::string& name : AudioEngine::playbackDeviceNames()) printf("%s\n", name.c_str());
+        exit(EXIT_SUCCESS);
+    }
+    cli.logResolvedOptions();
+    {
+        const std::vector<std::string> args(argv, argv + argc);
+        for (const std::string& option : cli_args::unknownOptions(args))
+            LOG_TAG_W("OPTIONS", "ignoring unsupported option '%s'", option.c_str());
+    }
+    selectRequestedGpu();
+
+    if (cli.sandbox) ctx.runtime_mode = RuntimeMode::Sandbox;
+    ctx.cli_properties = cli.set_properties;
+    ctx.pointer_output = cli.screen_root;
+    if (!parsePointerSource(cli.pointer, ctx.pointer_source))
+        LOG_TAG_W("OPTIONS", "unknown --pointer '%s'; using auto", cli.pointer.c_str());
+    wallpaper_source = resolveWallpaperSource(cli);
+    if (cli.list_properties) exit(listProperties());
+    strncpy(ctx.wallpaper_path, wallpaper_source.path.c_str(), sizeof(ctx.wallpaper_path) - 1);
+    ctx.is_pkg = wallpaper_source.is_pkg;
+    LOG_TAG_I("OPTIONS", "Wallpaper: %s (source: %s)", wallpaper_source.path.c_str(),
+              cli.wallpaper_arg.empty() ? "config/auto-detection" : "CLI");
+
+    if (cli.extract_only && !wallpaper_source.path.empty()) exit(runExtractOnly(wallpaper_source, cli));
+
+    // Hands a switch to a live instance on this display; runs before any GPU work.
+    if (!cli.no_control && !cli.sandbox) {
+        const std::string key = controlKey(cli.screen_root, cli.layer);
+        if (!wallpaper_source.path.empty()) {
+            int transition = 0;
+            int duration = cli.transition.duration_ms;
+            std::string resolve_error;
+            lwe::transition::resolveTransitionSetting(cli.transition.effect, transition, duration, resolve_error);
+
+            SwitchRequest request;
+            request.path = wallpaper_source.path;
+            request.is_pkg = wallpaper_source.is_pkg;
+            request.properties = cli.set_properties;
+            request.transition = transition;
+            request.transition_time_ms = duration;
+            request.scaling = cli.cover ? "fill" : cli.scaling;
+            request.volume = cli.volume;
+            request.has_volume = cli.has_volume;
+            request.muted = cli.silent;
+            request.has_muted = true;
+            request.audio_device = cli.audio_device;
+            request.audio_processing = !cli.no_audio_processing;
+            request.has_audio_processing = true;
+            request.fps = cli.fps_limit;
+            request.has_fps = cli.fps_limit > 0;
+            request.toggle_debug_ui = cli.toggle_debug_ui;
+
+            bool continue_previous = false;
+            std::string mode_error;
+            if (!lwe::transition::resolveTransitionModeSetting(cli.transition.mode, continue_previous, mode_error))
+                LOG_W("[CONTROL] %s; using freeze", mode_error.c_str());
+            request.continue_previous = continue_previous;
+
+            std::string handoff_error;
+            if (ControlClient::tryHandoff(key, request, &handoff_error)) {
+                LOG_I("[CONTROL] handed off wallpaper switch for %s: %s", key.c_str(), request.path.c_str());
+                exit(0);
+            }
+            LOG_D("[CONTROL] no live instance on %s (%s)", key.c_str(), handoff_error.c_str());
+            if (cli.toggle_debug_ui) {
+                LOG_W("[CONTROL] no running wallpaper on %s to toggle the debug panel", key.c_str());
+                exit(EXIT_FAILURE);
+            }
+        }
+
+        if (control_server.bind(key)) {
+            wallpaper_mgr.setControlServer(&control_server);
+        } else {
+            LOG_W("[CONTROL] another instance owns %s; running without runtime control", key.c_str());
+        }
+    }
+
+    if (wantsX11Desktop()) {
+        x11_desktop_output = cli.screen_root;
+        x11_desktop_title = x11DesktopTitle(x11_desktop_output);
+    } else {
+        runDesktopLayerIfPossible();
+    }
+
+    sapp_desc desc = {};
+    desc.init_cb = init;
+    desc.frame_cb = frame;
+    desc.event_cb = event;
+    desc.cleanup_cb = cleanup;
+    desc.width = 1280;
+    desc.height = 720;
+    applyWindowGeometry(desc);
+    if (!x11_desktop_title.empty()) {
+        desc.window_title = x11_desktop_title.c_str();
+    } else {
+        desc.window_title =
+            ctx.runtime_mode == RuntimeMode::Sandbox ? "Linux Wallpaper Engine Sandbox" : "Linux Wallpaper Engine";
+    }
+    desc.icon.sokol_default = true;
+    desc.logger.func = slog_func;
+    desc.enable_clipboard = true;
+    return desc;
+}
+
+#if DEBUG_BUILD
+extern "C" sapp_desc sokol_main(int argc, char* argv[]) {
+    return lwe_app_descriptor(argc, argv);
+}
+#endif
