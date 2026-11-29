@@ -43,9 +43,9 @@
 5. Причина отказа от Sokol: официальный README по-прежнему помечает Vulkan backend как experimental; `sokol_app.h` перечисляет ограничения presentation controls. Это не доказывает конкретный frame-pacing дефект на RX5600 XT, но даёт основание предпочесть прямой Vulkan для фиксированной сцены.
 6. Сохранять xmake первоначально; GLSL компилировать в SPIR-V build-time, Slang runtime не линковать. VMA не добавлять до доказанной необходимости.
 7. Получить полный upstream source tree в Git-истории форка, затем выбрать независимые X11/utilities и удалить ненужные subsystem dependencies небольшими проверяемыми этапами.
-7. Raymarch target: output × 0.55, RGBA16F для нужного named target; post pass сохраняет исходный output/gamma path.
-8. Переносить scene-specific fixes из PR #1 в соответствующие upstream modules; использовать PR как источник изменений сцены и патчей, не как замену upstream tree.
-9. Звуковые файлы и исходный PKG не нужны для целевого runtime; audio исключён полностью. Любые удаления runtime subsystems проводить после проверки зависимостей.
+8. Raymarch target: output × 0.55, RGBA16F для intermediate image; post pass сохраняет исходный gamma/output behavior.
+9. Использовать PR #1 как источник scene-specific изменений и исправлений, но адаптировать их под native Xlib/Vulkan, а не сохранять Sokol-патчи как обязательную часть runtime.
+10. Звуковые файлы и исходный PKG не нужны для целевого runtime; audio исключён полностью. Любые удаления runtime subsystems проводить после проверки зависимостей.
 
 ## Целевая среда для первого запуска
 
