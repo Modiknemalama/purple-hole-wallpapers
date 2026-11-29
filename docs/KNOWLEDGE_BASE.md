@@ -8,14 +8,14 @@ This file is the curated technical knowledge map for AI-assisted development. It
 
 Purple Hole Wallpapers is a dedicated X11 wallpaper renderer for one fixed scene: GARGANTUA-Δ9.
 
-The current reference image supplied during development (1919×1041) shows:
+The native renderer-window baseline captured on 2026-11-29 (1920×1080 RGBA) shows:
 - a dark starfield with sparse bright stars and subtle colored streaks;
 - a black central singularity;
 - a bright asymmetric accretion disk, primarily violet, magenta, cyan and white;
 - lensing and atmospheric glow around the black hole;
 - chromatic aberration, glitch slices, grain and post-process shading.
 
-The image is a visual acceptance reference, not a license to redesign the shader. Preserve the existing composition and shader mathematics during the Vulkan API port. A later visual redesign must be a separate, explicit task.
+The image is a visual acceptance reference, not a license to redesign the shader. The screenshot was captured from the `linux-wallpaperengine` X11 window (`lwe-desktop HDMI-A-0 6557`) rather than the root desktop; launch arguments and matching runtime log are still pending. Preserve the existing composition and shader mathematics during the Vulkan API port. A later visual redesign must be a separate, explicit task.
 
 The scene has two fixed fullscreen passes:
 1. Raymarch fragment shader generates the scene into a floating-point intermediate image.
