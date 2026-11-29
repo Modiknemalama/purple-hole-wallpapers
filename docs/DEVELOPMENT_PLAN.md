@@ -54,10 +54,8 @@
 ### Что сохраняем в первую очередь
 
 - C++20 codebase, xmake build и структуру target-ов до обоснованного изменения build system;
-- полезные части upstream X11, monitor/output selection, EWMH, pointer/input и timing; graphics abstraction Sokol не является обязательной для сохранения;
-- X11 desktop backend, monitor/output selection и EWMH integration;
-- frame loop, frame limiter, timing, event handling и lifecycle;
-- source provenance, logger, signal/lifecycle helpers, timing/frame limiter и другие небольшие независимые utilities после проверки зависимостей;
+- полезные и независимые части upstream X11, monitor/output selection, EWMH, pointer/input и timing;
+- logger, signal handlers, frame limiter, clock and small lifecycle utilities only where they can be detached from Sokol and generic engine context;
 - алгоритмы/данные upstream для named render targets и shader passes как reference, но не Sokol GFX abstraction и не универсальный 2D layer/effect runtime;
 - проверенные upstream fixes, пока не доказана необходимость их переписать.
 
@@ -127,7 +125,7 @@ VMA не включать автоматически: для одного RGBA16
 
 ### Предварительные target boundaries
 
-Финальную структуру определять после dependency audit. Не создавать параллельный набор `src/platform/x11` и `src/renderer/vulkan`, если соответствующие модули upstream уже выполняют нужные функции. Предпочитать адаптацию существующих модулей с сохранением понятной истории изменений.
+Финальную структуру определять после dependency audit. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
 
 ## 4. X11 desktop integration
 
@@ -298,13 +296,13 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 Готово, когда сцена визуально и по интерактивности совпадает с исходной в согласованных условиях.
 
-### Этап 4 — последовательное удаление подсистем
+### Этап 5 — последовательное удаление подсистем
 
 Удалять отдельными коммитами: Sokol App/GFX; runtime Slang compiler; audio; video/media; web; MPRIS; Wayland; QuickJS; unused layer types; package/VFS; generic effect graph и прочие общие функции. После каждой группы — build, launch, screenshot и runtime smoke test.
 
 Готово, когда release build не линкует и не требует исключённые библиотеки, а сцена сохраняет поведение.
 
-### Этап 5 — стабилизация и производительность
+### Этап 6 — стабилизация и производительность
 
 - проверить HDR target и оба shader pass-а;
 - 0.55 render scale и 60 FPS pacing;
@@ -315,7 +313,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 Готово, когда нет регрессий, ошибок validation/diagnostics и подтверждена стабильная производительность.
 
-### Этап 6 — установка
+### Этап 7 — установка
 
 - install layout для fork binary и bundled scene resources;
 - .deb для Linux Mint/Ubuntu base;
