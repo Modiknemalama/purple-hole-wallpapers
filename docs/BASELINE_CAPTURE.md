@@ -1,121 +1,94 @@
-# Visual Baseline Capture — GARGANTUA-Δ9
+# Baseline capture — GARGANTUA-Δ9
 
-Status: screenshot captured; reproducibility metadata and renderer log are still required.
-Date prepared: 2026-11-29.
+Дата протокола: 2026-11-29.
 
-## Purpose
+## Назначение
 
-Before writing the new renderer, record a reproducible output from the last known working `linux-wallpaperengine` build. This is the visual acceptance baseline for the Vulkan port.
+Зафиксировать воспроизводимый визуальный и runtime baseline старого linux-wallpaperengine для сравнения с новой специализированной fork-реализацией. Baseline не разрешает менять математику исходных шейдеров.
 
-A native 1920×1080 screenshot was captured from the linux-wallpaperengine X11 window on 2026-11-29. The image is currently attached to the development conversation; it has not yet been committed to this repository. Exact launch arguments, engine commit, stable-run duration, FPS evidence and renderer log are still missing, so this is a captured visual baseline but not yet a fully reproducible run record.
+## Подтверждённые факты
 
-## Known target environment
+- Целевая среда: Linux Mint, Cinnamon, X11.
+- GPU: AMD Radeon RX 5600 XT (RADV / NAVI10).
+- Ранее использованный output: HDMI-A-0, 1920×1080.
+- Scene source: Gargantua-Delta9 PR #1, branch fix/vulkan-hdr-camera-x11, commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
+- Upstream engine revision, на которой подготовлены изменения PR: dbc43d6447609a8845817fe0d5fb5bc473bee625.
+- xwininfo подтвердил отдельное X11-окно linux-wallpaperengine с заголовком "lwe-desktop HDMI-A-0 6557", ID 0x4a0002e на момент проверки и геометрией 1920×1080.
+- XID действует только в рамках соответствующей X11-сессии.
+- Ранее предоставленное изображение 1919×1041 является визуальным reference, а не подтверждённым native capture 1920×1080.
+- Выполнение ImageMagick import -window и получение PNG ещё не подтверждено пользователем. Не считать захват завершённым.
 
-- Linux Mint, Cinnamon, X11.
-- AMD Radeon RX 5600 XT, RADV / NAVI10.
-- Output previously used: `HDMI-A-0`.
-- Display mode previously used: 1920×1080.
-- Target frame cap: 60 FPS.
-- Scene render scale configured in SceneScript: `OUTPUT_SCALE = 0.55`.
-- Expected raymarch target at 1920×1080: 1056×594.
-- No audio is part of this project or baseline.
+## Захват именно окна renderer
 
-These are the last known environment values from project history. Confirm them on the capture machine rather than assuming they have not changed.
+Не использовать import -window root, maim с геометрией монитора или обычный full-screen screenshot: это захватывает desktop composition/монитор, а не только drawable renderer window.
 
-## Capture procedure
+1. Запустить старый renderer с прежней рабочей конфигурацией.
+2. Найти актуальный XID командой xwininfo и нажать на область изображения. Проверить, что заголовок начинается с "lwe-desktop" и геометрия соответствует output.
+3. Подставить текущий XID (не копировать ID из этого документа):
 
-1. Start a Cinnamon X11 session.
-2. Close or minimize other windows and ensure the wallpaper is visible.
-3. Confirm the output and mode:
-
-   ```bash
-   echo "SESSION=$XDG_SESSION_TYPE"
-   xrandr --query
-   ```
-
-4. Start the last known working `linux-wallpaperengine` build using the exact command or launcher that produced the current scene. Do not change shader values, camera values, resolution options or performance options for this capture.
-5. Save the complete launch command and relevant launcher/config files alongside the capture.
-6. Let the scene run for at least 10 seconds after launch so transient initialization effects settle.
-7. Capture the renderer's own X11 window at native display resolution (not the root window / whole desktop). The successful capture in this session used ImageMagick `import` with the renderer window ID discovered by `xwininfo`: 
-
-   ```bash
-   xwininfo
-   # Select the image area; confirmed window: "lwe-desktop HDMI-A-0 6557", ID 0x4a0002e, 1920×1080
-   import -window 0x4a0002e "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
-   identify "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
-   ```
-
-   The resulting uploaded image was independently inspected as 1920×1080 RGBA. The X11 window ID is session-specific; rediscover it with `xwininfo` on future runs. Do not use `import -window root` for this project baseline because that includes the desktop composition rather than the renderer window.
-
-   If ImageMagick is unavailable:
-
-   ```bash
    mkdir -p "$HOME/GARGANTUA-baseline"
-   import -window root "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
-   ```
+   import -window 0xWINDOW_ID "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
+   identify "$HOME/GARGANTUA-baseline/gargantua-baseline.png"
 
-   If `import` is unavailable, use the desktop screenshot tool, ensuring it captures the full display without scaling or cropping.
+4. Если import завершится ошибкой, сохранить полный текст ошибки. Не переключаться на root-window capture как будто это эквивалентный baseline. Сначала исследовать XGetImage/XComposite, backing store и альтернативный способ получить drawable contents.
+5. Открыть PNG и проверить, что в нём сцена без панели Cinnamon и посторонних окон.
 
-8. Save the renderer log from the same run. If the launcher does not already save one, rerun with stdout/stderr redirected to a file, keeping the launch arguments unchanged.
-9. Record the following metadata:
-   - actual output name and mode;
-   - screenshot pixel dimensions;
-   - exact launch command;
-   - commit hash of `linux-wallpaperengine`;
-   - whether the image was captured after a stable 10-second run;
-   - FPS cap and observed FPS if available;
-   - actual raymarch target size if the log exposes it.
+Окно может иметь размер всего output (например, 1920×1080), но выбор окна по XID отличается от захвата root window. Не обещать, что перекрытые области будут восстановлены compositor-ом: это нужно проверить по фактическому PNG.
 
-## Important resolution distinction
+## Команда запуска и runtime metadata
 
-The upstream CLI source confirms that `--resolution` is parsed as the effect-resolution setting (the legacy alias is `--effect-resolution`); it is **not** the desktop output/window size. Do not add `--resolution 1920x1080` to mean “capture at 1920×1080”. The physical output mode is selected through XRandR / the output window.
+Сохранить в baseline-run.txt:
+- точную команду запуска и фактически использованные config/launcher files;
+- git -C ~/src/linux-wallpaperengine rev-parse HEAD, если именно этот локальный checkout собрал запущенный бинарник;
+- путь/версию бинарника и build type;
+- XDG_SESSION_TYPE и вывод xrandr --query;
+- output name и physical mode;
+- FPS cap и наблюдаемый FPS, если доступен;
+- время стабилизации перед захватом;
+- размеры PNG из identify;
+- фактический raymarch target из runtime log, если доступен.
 
-The scene script separately sets `uRes` to output dimensions × 0.55. The old engine has its own effect-target sizing rules, and `pixel_exact` can affect whether an effect target is resized. Therefore, retain the exact `--resolution` value from the last known working launch command (or leave it absent if it was absent). Do not change it during baseline capture. The actual allocated raymarch target dimensions must be established from the debug log or source instrumentation.
+PR launcher описывает intended configuration: X11, primary connected output (fallback на первый connected), 55% even-sized effect target, 60 FPS, X11 pointer, fill scaling, --screen-root <output>, --layer bottom, --transition none, local assets и --no-web-devtools. Это не доказательство, что именно эта команда создала текущий screenshot.
 
-At a 1920×1080 output, the intended new renderer target is 1056×594. The baseline capture should preserve the old engine's current behavior, even if its actual target differs. Record that difference instead of silently changing the old launch settings.
+### Значение --resolution
 
-## Deliverables to attach to the project/chat
+В upstream CLI на commit dbc43d6447609a8845817fe0d5fb5bc473bee625 флаг --resolution (alias --effect-resolution) управляет resolution эффектов, а не physical monitor/window mode. Не задавать --resolution 1920x1080 ради выбора разрешения экрана. Сохранять прежнее значение или отсутствие флага.
 
-- `gargantua-baseline.png` — unscaled full-resolution screenshot.
-- `baseline-run.txt` — exact command and environment metadata.
-- `baseline.log` — complete log, or a filtered copy plus the unfiltered original.
-- Optional: `baseline-target-info.txt` — render-target dimensions and timing measurements.
+При output 1920×1080 ожидаемый target нового renderer при scale 0.55 — 1056×594. Это целевое значение нового renderer, не доказательство фактического размера target старого движка.
 
-Do not commit a screenshot as the official baseline until its resolution, source build and launch configuration are known.
+## Deliverables
 
-## Visual comparison checklist
+- gargantua-baseline.png — снимок renderer window без масштабирования;
+- baseline-run.txt — точная команда и среда;
+- baseline.log — лог того же запуска;
+- baseline-target-info.txt — если удалось установить target size и GPU timings.
 
-Compare the new renderer against the baseline in this order:
+Не добавлять официальный baseline PNG в Git, пока не проверены размер, содержимое и связь с конкретным запуском.
 
-1. Overall framing and black-hole position/size.
-2. Accretion-disk silhouette, brightness and violet/cyan balance.
-3. Gravitational lensing and ring structure.
-4. Starfield distribution and streak appearance.
-5. Glow, chromatic aberration, grain, vignette and glitch details.
-6. Cursor parallax response.
-7. Click pulse shape and 1.6-second decay.
+## Visual acceptance checklist
 
-Use the same output dimensions and a matched animation phase when possible. For moving scenes, a single screenshot is not enough to prove temporal equivalence; capture a short sequence at a known phase as a later refinement.
+1. Общая композиция и позиция/размер сингулярности.
+2. Силуэт, яркость и violet/cyan balance аккреционного диска.
+3. Гравитационное линзирование и кольцевая структура.
+4. Распределение звёзд и streaks.
+5. Glow, chromatic aberration, grain, vignette и glitch.
+6. Cursor parallax.
+7. Click pulse и его 1.6-second decay.
+
+Для динамической сцены одного кадра недостаточно для проверки временной эквивалентности. После базового сравнения записать короткую последовательность с известной фазой.
 
 ## Current status
 
-- [x] Visual reference image received in chat (1919×1041).
-- [x] Expected new raymarch target calculated (1056×594 at 1920×1080 and scale 0.55).
-- [x] Old-engine window screenshot captured at 1920×1080 (ImageMagick `import -window`, not root-window capture).
-- [ ] Exact launch command and engine commit recorded.
-- [x] Meaning of old-engine `--resolution` option verified: effect-resolution override, not display mode.
-- [ ] Old engine's actual raymarch target dimensions verified.
-- [ ] Exact launch command, engine commit, stable-run duration, FPS and renderer log recorded.
-- [ ] Baseline image added to repository (currently available as a conversation attachment only).
+- [x] X11 renderer window найден; имя и геометрия 1920×1080 подтверждены.
+- [ ] PNG, полученный именно через import -window <renderer-window-id>, подтверждён и проверен.
+- [ ] Точная launch command и конфигурация записаны.
+- [ ] Фактический commit старого бинарника установлен.
+- [ ] Runtime log и FPS записаны.
+- [ ] Фактический raymarch target старого renderer установлен либо помечен как недоступный.
+- [ ] Baseline artifacts добавлены в репозиторий.
 
-Stage 0 remains open until the launch/run metadata and log are recorded and the image is added to the repository. The screenshot itself is captured and dimension-verified.
+Stage 0 не завершён. Документацию и dependency audit можно готовить параллельно, но нельзя заявлять pixel-comparison baseline готовым до выполнения обязательных пунктов.
 
-## Source package and engine revision
+## Audio policy
 
-The prior working scene implementation is maintained in [Modiknemalama/Gargantua-Delta9 PR #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1), head branch `fix/vulkan-hdr-camera-x11`, head commit `34bac7b1662ef22ba31f9f7e76cb706983fb34d7`. The PR states that its engine patches were prepared against upstream `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`. This is the source revision to use when reproducing the old renderer, rather than blindly building the current upstream tip.
-
-The PR launch script's configured behavior is: X11; primary connected output (or first connected output fallback); output-derived effect resolution at 55% with even dimensions; `--fps 60`; `--pointer x11`; `--scaling fill`; `--screen-root <output>`; `--layer bottom`; `--transition none`; local `assets`; `--no-web-devtools`. This documents the PR's intended launch configuration, not proof that this exact script/argument set produced the captured screenshot. The exact command used for the captured run still needs confirmation.
-
-The PR's scene-side source is useful for reconstructing the old scene behavior: a 1920×1080 orthogonal canvas; a 0.55 effect resolution scale; two passes (raymarch then post); smoothed X11 pointer-driven camera; phase drift; a 1.6-second click pulse; composition offset and -14° roll. The PR also includes a camera pitch clamp and patches for RGBA16F named offscreen render targets and recursive X11 window-name lookup.
-
-**Audio exclusion for the new project:** PR #1 still contains an ambient WAV layer and audio-related build dependencies. These are historical source material only and must not be carried into `purple-hole-wallpapers`; the new renderer remains permanently audio-free.
+Audio полностью исключён из нового проекта. Исторические PR/engine assets могут содержать audio references; не переносить WAV, miniaudio, audio APIs, settings или audio abstractions.
