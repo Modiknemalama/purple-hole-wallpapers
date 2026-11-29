@@ -9,7 +9,8 @@ This is not a general-purpose Wallpaper Engine replacement. It will implement on
 - scene/ — source scene definition, shaders, materials, effects and preview assets.
 - docs/linux-wallpaperengine-analysis.md — historical study of the upstream runtime.
 - docs/DEVELOPMENT_PLAN.md — current architecture decisions, alternatives and roadmap.
-- docs/REFERENCE_INDEX.md — curated official technical documentation.
+- docs/REFERENCE_INDEX.md — concise index of technical references.
+- docs/KNOWLEDGE_BASE.md — expanded developer knowledge base, source hierarchy and Agent Skills catalog review.
 - docs/CHAT_HANDOFF.md — compact handoff document for a new AI chat.
 - .agents/skills/ — project-specific instructions for AI coding agents.
 
@@ -43,4 +44,5 @@ Runtime-only removals in this repository do not modify the source repository.
 1. Read AGENTS.md.
 2. Read docs/CHAT_HANDOFF.md.
 3. Read docs/DEVELOPMENT_PLAN.md.
-4. Load the relevant skill from .agents/skills/ before implementing a subsystem.
+4. Read docs/KNOWLEDGE_BASE.md when choosing or changing a technology.
+5. Load the relevant skill from .agents/skills/ before implementing a subsystem.
