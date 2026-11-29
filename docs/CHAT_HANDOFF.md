@@ -18,7 +18,7 @@ This file is the compact handoff for a new chat. Always re-check the live GitHub
 - Scene and scene-specific patches: Gargantua-Delta9 PR #1, branch fix/vulkan-hdr-camera-x11, commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
 - PR #1 is not the full engine source tree.
 - The full upstream source tree must be imported into this repository with provenance/license notices before implementation can claim to be a complete fork.
-- The repository is still in documentation/source-preparation stage. Exact path checks returned 404 for xmake.lua, src/app/main.cpp and root LICENSE. The upstream GPL-3.0 text is present as COPYING.linux-wallpaperengine, but the full source tree and third-party notices have not been imported. No native renderer has been implemented or built.
+- The repository is still in documentation/source-preparation stage. Exact path checks returned 404 for xmake.lua, src/app/main.cpp and root LICENSE. The upstream GPL-3.0 text is present as COPYING.linux-wallpaperengine, but the full source tree and third-party notices have not been imported. No native renderer has been implemented or built. Latest reviewed target main HEAD after the import-procedure update: `564de200287895b9115b5e7ad58dcf2ae10aea98`.
 
 ## Local workspace constraints
 
