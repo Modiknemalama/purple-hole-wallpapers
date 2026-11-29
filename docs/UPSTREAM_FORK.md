@@ -82,7 +82,21 @@ Do not combine import, graphics backend replacement and broad dependency pruning
 
 Review each PR patch against the pinned upstream source; do not copy blindly if coupled to Sokol or an abstraction being removed.
 
-## 8. Acceptance criteria
+## 8. PR #1 file-by-file disposition
+
+| PR file | Current role | Target-project decision |
+|---|---|---|
+| `README-RU.md` | Installation/use instructions for the Sokol-based upstream renderer | Historical reference only. Its pause explanation is wrong (fullscreen wording); do not use it as the target README. |
+| `apply-linux-wallpaperengine-fixes.sh` | Applies two patches to a separate local engine checkout | Temporary migration helper only; not part of the final application. It must not be run against the user's modified checkout without reviewing its Git status and patch applicability first. |
+| `build-vulkan-engine-mint.sh` | Installs/builds the universal xmake + Slang engine | Not the target dependency manifest. It includes FFmpeg, VA-API, DRM and PulseAudio development packages and requires `slangc`; audit the actual specialized target independently. |
+| `launch-mint-x11.sh` | Starts an external `linux-wallpaperengine` process and supervises it | Do not retain as the final architecture: the target executable owns its Xlib window and event loop. Reimplement only the required pause behavior, using `_NET_ACTIVE_WINDOW` and both maximize atoms. |
+| `patches/linux-wallpaperengine-hdr-x11.patch` | Changes Sokol render-target creation and diagnostics | Do not apply to the native Vulkan target. Port the requirement: raymarch target is RGBA16F, query/check format features, log the actual format, and do not silently downgrade to RGBA8. |
+| `patches/linux-wallpaperengine-x11-recursive.patch` | Recursively searches for an X11 window by title and adds legacy `WM_NAME` fallback | Reference only. A native application already owns its XID; reuse only if a separate external-window lookup remains demonstrably necessary. |
+| `scene.json` | Scene configuration and embedded SceneScript | The target's `scene/scene.json` script was compared with the PR version: the target copy matches after removing the 11 audio-related lines (sound state/property/layer handling). Preserve the target's audio-free copy; do not merge the PR script wholesale. |
+
+The PR package and sound file are present in its branch tree, but neither is tracked in the target repository. The target's current scene script is already audio-free. The PR's Sokol-based Vulkan implementation is not the final direct Vulkan implementation, even where the PR README calls it “native Vulkan”.
+
+## 9. Acceptance criteria
 
 - [ ] Complete pinned upstream source tree present.
 - [ ] Upstream ancestry/merge-base or documented subtree provenance verified.
