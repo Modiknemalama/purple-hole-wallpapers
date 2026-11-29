@@ -44,11 +44,11 @@
 Порядок работы:
 
 1. В локальной ветке `integration/upstream-azpepoze-dbc43d6` upstream history уже присоединена настоящим merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Второй родитель — закреплённый upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`; `git merge-base` у пользователя подтвердил этот SHA. Локальная ветка не опубликована. Сохранять GPL-3.0, copyright notices и provenance.
-3. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
-4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
-5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
-6. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
-7. Graphics path имеет конкретное обоснование для замены: Vulkan backend Sokol официально экспериментальный, а project target выигрывает от прямого контроля над present/frame pacing и resource lifetimes. Целевой путь — собственный native Vulkan backend; upstream Sokol implementation остаётся в истории/базовой точке, но не в итоговом runtime.
+2. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
+3. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
+4. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
+5. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
+6. Graphics path имеет конкретное обоснование для замены: Vulkan backend Sokol официально экспериментальный, а project target выигрывает от прямого контроля над present/frame pacing и resource lifetimes. Целевой путь — собственный native Vulkan backend; upstream Sokol implementation остаётся в истории/базовой точке, но не в итоговом runtime.
 
 ### Что сохраняем в первую очередь
 
@@ -153,10 +153,10 @@ Window lifecycle и event loop будут небольшими и принадл
 
 Ограничить renderer только двумя fullscreen passes:
 
-1. Raymarch fragment shader пишет в intermediate image размером output × 0.55, формат `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage.
-2. Post-process pass читает эту image и пишет в swapchain image.
+1. Raymarch fragment shader пишет в intermediate image формата `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage. Размер задаётся effect/render extent, а не uniform `uRes`.
+2. Post-process pass читает эту image и пишет в output image соответствующего effect extent; затем готовый слой масштабируется/композится в физический swapchain extent.
 
-На 1920×1080 целевой intermediate target — 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
+При физическом output 1920×1080 и effect extent 1056×594 оба shader pass-а работают в 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
 
 ### Vulkan object lifecycle
 
@@ -191,7 +191,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 - Проверять модули через `spirv-val --target-env vulkan1.2`.
 - Не линковать Slang runtime и не компилировать shader source во время работы приложения.
 - UBO layout считать бинарным интерфейсом: std140, явные alignas/offsetof/static_assert; не полагаться на случайный layout glm::vec3.
-- Сохранить source semantics `uRes = output_resolution × 0.55` для обоих shader uniforms на первом этапе; проверить aspect/UV orientation на диагностическом градиенте.
+- Сохранить source semantics `uRes = output_resolution × 0.55` для uniforms сцены на первом этапе; отдельно задать Vulkan effect extent. Не выводить размер image из `uRes`; проверить aspect/UV orientation на диагностическом градиенте.
 - Не допустить double gamma: post shader уже содержит gamma encoding.
 
 Сравнивать сначала raymarch intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
@@ -240,7 +240,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 Проверки целевой сцены:
 - native Vulkan raymarch target использует ожидаемый RGBA16F format;
 - post pass читает именно именованный target raymarch;
-- render scale действительно 0.55 и размеры согласованы с baseline;
+- effect extent действительно соответствует согласованному scale 0.55 и оба pass-а имеют ожидаемые размеры;
 - фактические uniforms и их обновление соответствуют source SceneScript;
 - screenshot readback сравнивается с эталоном;
 - GPU/CPU timings и FPS записываются до оптимизации.
@@ -255,16 +255,17 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 - зафиксировать параметры запуска, FPS и текущую конфигурацию;
 - проверить, как выглядит сцена при scale 0.55.
 
-Готово, когда есть visual reference и параметры сравнения. Сам screenshot уже получен; недостающие run metadata ещё нужно зафиксировать.
+Готово, когда есть подтверждённый native screenshot и параметры сравнения. На данный момент screenshot старого renderer не подтверждён; ранее предоставленное изображение 1919×1041 — только визуальный reference.
 
-### Этап 1 — подготовить fork source base
+### Этап 1 — подготовить fork source base (source import выполнен локально)
 
-- закрепить upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
-- внести полный upstream source tree в историю собственного репозитория, сохранив происхождение и GPL-3.0 notices;
-- перенести scene-specific изменения PR #1 в отдельные commits;
+- закреплён upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
+- полный upstream source tree добавлен в локальную историю merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`;
+- локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована;
+- scene-specific изменения PR #1 ещё нужно сверить/перенести отдельными commits;
 - не делать Sokol обязательным build target итогового приложения.
 
-Готово, когда полная исходная база доступна в Git и можно сравнивать форк с upstream, даже если финальный executable ещё не собран.
+Source import acceptance criteria выполнены локально. Baseline build и перенос scene-specific patches — отдельные незавершённые задачи.
 
 ### Этап 2 — dependency audit и выбор минимальных модулей
 
@@ -305,7 +306,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 ### Этап 6 — стабилизация и производительность
 
 - проверить HDR target и оба shader pass-а;
-- 0.55 render scale и 60 FPS pacing;
+- effect extent 0.55 от physical output (если подтверждено baseline) и 60 FPS pacing;
 - pause/resume по maximize atoms;
 - monitor resize/hotplug;
 - длительный запуск;
@@ -377,7 +378,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 Подробности: [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md). Точный аудит зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). Анализ shader pipeline: [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
 
-## 8. Shader pipeline performance and pass fusion
+## 10. Shader pipeline performance and pass fusion
 
 Source review completed for the current scene shaders; no GPU measurements have been run. See [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
