@@ -20,6 +20,10 @@ This file is the compact handoff for a new chat. Always re-check the live GitHub
 - The full upstream source tree must be imported into this repository with provenance/license notices before implementation can claim to be a complete fork.
 - The repository is still in documentation/source-preparation stage. Exact path checks returned 404 for xmake.lua, src/app/main.cpp and root LICENSE. The upstream GPL-3.0 text is present as COPYING.linux-wallpaperengine, but the full source tree and third-party notices have not been imported. No native renderer has been implemented or built.
 
+## Documentation preparation checkpoint
+
+The documentation/AI-skill reconciliation was checked through commit e4f82cf933fe30a79aa8e0075eccca19542f85e3 (the handoff refresh itself is a subsequent commit). This pass added/updated the upstream import procedure, Linux Mint build-environment checklist, dependency audit and two specialized AI skills; stale Sokol/audio guidance and the unverified screenshot claim were corrected.
+
 ## Current repository state
 
 Documentation and local AI skills:
