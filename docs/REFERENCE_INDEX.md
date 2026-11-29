@@ -1,61 +1,74 @@
-# Техническая документация и ссылки
+# Technical references and project documentation
 
-Статус репозитория и upstream integration: [UPSTREAM_FORK.md](UPSTREAM_FORK.md). Dependency policy/audit checklist: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
+Expanded technical rationale and source hierarchy: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md).
 
-Расширенная база знаний, сравнение источников и правила их применения: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md).
+Last curated: 2026-11-29. Prefer primary specifications and official API documentation. External agent-skill catalogs are supplemental and never authoritative for Vulkan/X11 API behavior.
 
-Проверено: 2026-11-29. Ссылки ниже выбраны для конкретных подсистем Purple Hole Wallpapers. Предпочитать первичные спецификации и официальные API docs; поисковые статьи и agent-skill каталоги использовать только как дополнительный материал.
+## Project preparation documents
+
+- [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) — selected architecture, rejected alternatives, roadmap and acceptance criteria.
+- [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) — method for tracing source/build/runtime dependencies before removing subsystems.
+- [BUILD_ENVIRONMENT.md](BUILD_ENVIRONMENT.md) — Linux Mint/X11 developer packages and workstation verification.
+- [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md) — old renderer window capture procedure and visual acceptance checklist.
+- [linux-wallpaperengine-analysis.md](linux-wallpaperengine-analysis.md) — pinned upstream source analysis.
+- [CHAT_HANDOFF.md](CHAT_HANDOFF.md) — current verified project state and next task.
 
 ## Vulkan
 
-- [Vulkan Guide — What is SPIR-V](https://docs.vulkan.org/guide/latest/what_is_spirv.html) — почему Vulkan принимает SPIR-V и какие инструменты компилируют GLSL.
-- [Vulkan Guide — Rendering Pipeline](https://docs.vulkan.org/tutorial/latest/Building_a_Simple_Engine/Engine_Architecture/05_rendering_pipeline.html) — организация render passes, post-processing, synchronization; для нашего проекта использовать как учебный материал, не переносить готовую render graph архитектуру.
-- [Vulkan Specification / Registry](https://registry.khronos.org/vulkan/) — нормативный источник по API и расширениям.
-- [vkCreateXlibSurfaceKHR](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateXlibSurfaceKHR.html) — создание Vulkan surface из Xlib Window.
-- [VK_KHR_xlib_surface](https://docs.vulkan.org/refpages/latest/refpages/source/VK_KHR_xlib_surface.html) — Xlib surface extension.
+- [Vulkan specification / registry](https://registry.khronos.org/vulkan/) — normative API and extension reference.
+- [Vulkan Guide](https://docs.vulkan.org/guide/latest/) — practical explanations and recommended patterns.
+- [Xlib surface reference](https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateXlibSurfaceKHR.html) — create VkSurfaceKHR from Xlib.
+- [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html) — barriers and dependencies; check whether examples use synchronization2 or legacy synchronization.
+- [Vulkan SPIR-V guide](https://docs.vulkan.org/guide/latest/what_is_spirv.html) — shader modules and SPIR-V.
+- [Khronos Vulkan samples](https://github.com/KhronosGroup/Vulkan-Samples) — focused implementation examples; do not import a framework without need.
 
-## Shader compiler и SPIR-V
+## Shader compiler and SPIR-V
 
-- [Khronos glslang](https://github.com/KhronosGroup/glslang) — официальный GLSL front-end и SPIR-V generator; glslangValidator используется при сборке.
-- [Vulkan tools](https://www.vulkan.org/tools) — каталог Khronos tools, включая glslang и SPIR-V tools.
-- [SPIR-V guide](https://github.com/KhronosGroup/SPIRV-Guide) — формат, capabilities и validation.
-- [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) — spirv-val, spirv-dis, optimizer.
-
-Правило проекта: compile GLSL at build time; не встраивать Slang или другой shader compiler в runtime.
+- [glslang](https://github.com/KhronosGroup/glslang) — GLSL front-end and SPIR-V generator; build-time tool.
+- [Vulkan tools](https://www.vulkan.org/tools) — Khronos tools including glslang and SPIR-V tools.
+- [SPIR-V Guide](https://github.com/KhronosGroup/SPIRV-Guide) — format, capabilities and validation.
+- [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) — spirv-val, spirv-dis and optimizer.
+- Project rule: compile fixed GLSL stages at build time; do not embed Slang or another shader compiler in runtime.
 
 ## GPU memory
 
-- [AMD Vulkan Memory Allocator](https://gpuopen.com/vulkan-memory-allocator/) — обзор VMA, версия 3.3.0 указана в официальной странице на дату проверки.
-- [VMA Quick Start](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/quick_start.html) — порядок создания allocator после VkInstance/PhysicalDevice/Device.
-- [VMA FAQ](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/faq.html) — когда VMA нужен и когда можно обойтись ручным allocation.
+- [AMD Vulkan Memory Allocator](https://gpuopen.com/vulkan-memory-allocator/) — optional allocator helper.
+- [VMA Quick Start](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/quick_start.html)
+- [VMA FAQ](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/faq.html)
+- VMA is not selected for initial implementation. Begin with explicit allocation and reconsider only if code evidence demonstrates a need.
 
-## X11, desktop window, monitor, input
+## X11, desktop window, monitor and input
 
-- [Xlib manual (X.Org PDF)](https://www.x.org/docs/X11/xlib.pdf) — окна, события, properties, event loop.
-- [Extended Window Manager Hints (EWMH)](https://specifications.freedesktop.org/wm/latest-single/) — _NET_WM_WINDOW_TYPE_DESKTOP, _NET_WM_STATE_BELOW, _NET_WM_STATE_STICKY, _NET_WM_STATE_SKIP_TASKBAR, _NET_WM_STATE_SKIP_PAGER, maximize/fullscreen states.
-- [XInput2 protocol specification (X.Org PDF)](https://www.x.org/docs/Xi/proto.pdf) — raw input events.
-- [XISelectEvents man page](https://man.archlinux.org/man/extra/libxi/XISelectEvents.3.en) — event masks and selection API.
-- [XInput2 raw events implementation notes](https://fossies.org/dox/xscreensaver-6.17/xinput_8c_source.html) — practical example of selecting XI_RawButtonPress on root; secondary implementation reference.
-- [XRandR project](https://gitlab.freedesktop.org/xorg/lib/libxrandr) — monitor/output API and headers.
+- [Xlib manual](https://www.x.org/docs/X11/xlib.pdf)
+- [EWMH specification](https://specifications.freedesktop.org/wm/latest-single/)
+- [XInput2 protocol](https://www.x.org/docs/Xi/proto.pdf)
+- [XISelectEvents man page](https://man.archlinux.org/man/extra/libxi/XISelectEvents.3.en)
+- [XRandR library](https://gitlab.freedesktop.org/xorg/lib/libxrandr)
 
-## Alternatives evaluated
+## Diagnostics and build
 
-- [Sokol](https://github.com/floooh/sokol) — compact C headers; its own README labels Vulkan backend experimental. Keep as an alternative, not the selected baseline.
-- [SDL3 Vulkan API](https://wiki.libsdl.org/SDL3/CategoryVulkan) — SDL window/surface integration; useful if cross-platform windowing becomes a requirement.
-- [SDL3 CreateWindow](https://wiki.libsdl.org/SDL3/SDL_CreateWindow) — Vulkan-capable window flags and pixel-size behavior.
-- [CMake tutorial](https://cmake.org/cmake/help/latest/guide/tutorial/index.html) — project targets, dependencies, custom shader build steps, tests and install rules.
+- [RenderDoc](https://renderdoc.org/) — frame capture and inspection.
+- [Radeon GPU Analyzer](https://gpuopen.com/rga/) — shader analysis.
+- [xmake documentation](https://xmake.io/) — selected initial build system.
+- [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines)
+
+CMake, SDL and other alternatives are not selected project dependencies. They should be revisited only if requirements change.
 
 ## Agent skills researched
 
-Agent Skills are modular SKILL.md instruction files, not executable dependencies. The project keeps small local skills under .agents/skills/ so a new AI chat can load only the guidance needed for its current task.
+Agent Skills are modular SKILL.md instructions, not executable dependencies. The repository's local skills are project-specific:
+- project-workflow;
+- upstream-fork;
+- dependency-audit;
+- x11-desktop-wallpaper;
+- vulkan-x11-renderer;
+- shader-porting.
 
-Reviewed candidates:
+External catalogs reviewed as discovery sources:
+- [Agent Skills specification](https://agentskills.io/)
+- [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills)
+- [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills)
+- [NVIDIA Agent Skills](https://docs.nvidia.com/skills)
+- [VTSTech/skills](https://github.com/VTSTech/skills)
 
-- [awesome-gamedev-agent-skills — shader-programming](https://github.com/gamedev-skills/awesome-gamedev-agent-skills/tree/main/skills/disciplines/shader-programming) — useful general GLSL math and shader-debugging guidance. It is engine-neutral and its examples target GLSL 330/ES, not Vulkan GLSL 450, so it must not be treated as the authority for descriptor layouts or SPIR-V.
-- [j4flmao/agent-skills — Vulkan](https://www.skills.sh/j4flmao/agent-skills/vulkan) — a Vulkan-specific skill exists, but the inspected public listing exposes only a short overview; it was not copied into the project as an unverified technical reference.
-- [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills) — large cross-domain collection; use as a discovery catalog and inspect the complete skill before adoption.
-- [NVIDIA Agent Skills](https://docs.nvidia.com/skills) — official catalog, but CUDA/Omniverse/robotics workflows are mostly outside this project's scope.
-- [Agent Skills specification](https://agentskills.io/) — portable SKILL.md structure and conventions.
-- [VTSTech/skills](https://github.com/VTSTech/skills) — broad reusable agent skill collection; most topics are not specific enough to this small renderer.
-
-The local project skills are deliberately authored for this codebase and point back to official references. They are not copied from the external repositories.
+Use official specifications for API correctness. Do not copy generic skills wholesale when a small project-specific checklist is clearer.
