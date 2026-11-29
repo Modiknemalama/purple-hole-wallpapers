@@ -109,3 +109,13 @@ Use the same output dimensions and a matched animation phase when possible. For 
 - [ ] Baseline image added to repository (currently available as a conversation attachment only).
 
 Stage 0 remains open until the launch/run metadata and log are recorded and the image is added to the repository. The screenshot itself is captured and dimension-verified.
+
+## Source package and engine revision
+
+The prior working scene implementation is maintained in [Modiknemalama/Gargantua-Delta9 PR #1](https://github.com/Modiknemalama/Gargantua-Delta9/pull/1), head branch `fix/vulkan-hdr-camera-x11`, head commit `34bac7b1662ef22ba31f9f7e76cb706983fb34d7`. The PR states that its engine patches were prepared against upstream `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`. This is the source revision to use when reproducing the old renderer, rather than blindly building the current upstream tip.
+
+The PR launch script's configured behavior is: X11; primary connected output (or first connected output fallback); output-derived effect resolution at 55% with even dimensions; `--fps 60`; `--pointer x11`; `--scaling fill`; `--screen-root <output>`; `--layer bottom`; `--transition none`; local `assets`; `--no-web-devtools`. This documents the PR's intended launch configuration, not proof that this exact script/argument set produced the captured screenshot. The exact command used for the captured run still needs confirmation.
+
+The PR's scene-side source is useful for reconstructing the old scene behavior: a 1920×1080 orthogonal canvas; a 0.55 effect resolution scale; two passes (raymarch then post); smoothed X11 pointer-driven camera; phase drift; a 1.6-second click pulse; composition offset and -14° roll. The PR also includes a camera pitch clamp and patches for RGBA16F named offscreen render targets and recursive X11 window-name lookup.
+
+**Audio exclusion for the new project:** PR #1 still contains an ambient WAV layer and audio-related build dependencies. These are historical source material only and must not be carried into `purple-hole-wallpapers`; the new renderer remains permanently audio-free.
