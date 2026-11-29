@@ -2,189 +2,149 @@
 
 Updated: 2026-11-29
 
-This file is the curated technical knowledge map for AI-assisted development. It is intentionally not a mirror of entire upstream documentation sites. Prefer the linked primary sources and the project-specific rules in `AGENTS.md` and `.agents/skills/`.
+Curated technical knowledge map for AI-assisted work on the single-scene fork. This is not a substitute for API specifications. Read AGENTS.md, the current handoff and the relevant local skill before editing.
 
-## 1. Project identity and visual target
+## 1. Project identity and verified state
 
-Purple Hole Wallpapers is a dedicated X11 wallpaper renderer for one fixed scene: GARGANTUA-Δ9.
+Purple Hole Wallpapers is a specialized fork of linux-wallpaperengine for one fixed scene: GARGANTUA-Δ9. It is not an unrelated launcher and not a general Wallpaper Engine runtime.
 
-The native renderer-window baseline captured on 2026-11-29 (1920×1080 RGBA) shows:
-- a dark starfield with sparse bright stars and subtle colored streaks;
-- a black central singularity;
-- a bright asymmetric accretion disk, primarily violet, magenta, cyan and white;
-- lensing and atmospheric glow around the black hole;
-- chromatic aberration, glitch slices, grain and post-process shading.
+- Scene source: Gargantua-Delta9 PR #1, head commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
+- Upstream engine reference: AzPepoze/linux-wallpaperengine, pinned analysis commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
+- PR #1 contains scene-specific changes, launcher and a small set of patches; it is not the complete engine source tree.
+- The current documentation and scene assets do not prove that the full upstream source tree has been imported. Check for src/app/main.cpp, xmake.lua, upstream LICENSE and source directories before claiming the fork is buildable.
+- No native renderer has been implemented or built yet.
+- An X11 renderer-window XID was observed with xwininfo (1920×1080), but the ImageMagick window capture has not yet been confirmed. The user-provided 1919×1041 image is a visual reference, not a verified native baseline.
 
-The image is a visual acceptance reference, not a license to redesign the shader. The screenshot was captured from the `linux-wallpaperengine` X11 window (`lwe-desktop HDMI-A-0 6557`) rather than the root desktop; launch arguments and matching runtime log are still pending. Preserve the existing composition and shader mathematics during the Vulkan API port. A later visual redesign must be a separate, explicit task.
+## 2. Non-negotiable constraints
 
-The scene has two fixed fullscreen passes:
-1. Raymarch fragment shader generates the scene into a floating-point intermediate image.
-2. Post fragment shader samples that image and produces the final display image.
+- One scene only: GARGANTUA-Δ9.
+- No audio now or in the future: no WAV, miniaudio, audio APIs, controls, settings, abstractions or roadmap items.
+- X11/Cinnamon is the initial platform. Do not add Wayland or cross-platform windowing frameworks without an explicit decision.
+- Native Vulkan 1.2 + Xlib is the target graphics/window architecture.
+- Sokol App/GFX is not part of the final runtime.
+- No runtime Slang compiler. Compile the fixed shader set to SPIR-V at build time.
+- Keep xmake initially; do not combine build-system migration with renderer replacement.
+- Do not add VMA, vk-bootstrap, Volk, Vulkan-Hpp, SDL, GLFW, ImGui or render graph unless a demonstrated need justifies it.
+- No PKG/VFS, QuickJS, arbitrary scene loader, video, web, MPRIS, generic layer types or transition framework.
+- Preserve shader mathematics and scene behavior during the API port. Visual redesign is a separate task.
+- Pause only when active window has both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT; fullscreen alone is not equivalent.
 
-There is no audio now or in the future. Do not add sound files, audio libraries, APIs, settings, abstractions or roadmap items.
+## 3. Selected target architecture
 
-## 2. Source-of-truth hierarchy
+### Platform
+- Xlib owns the native desktop window and event loop.
+- XRandR selects the output and provides geometry.
+- EWMH desktop semantics: _NET_WM_WINDOW_TYPE_DESKTOP, _NET_WM_STATE_BELOW, STICKY, SKIP_TASKBAR and SKIP_PAGER.
+- XInput2 raw button press is used only if needed for global click pulse; no pointer/keyboard grabs.
+- Query pointer position and convert to selected-output local normalized coordinates.
 
-When sources disagree, use this order:
+### Renderer
+- Vulkan 1.2 directly through Vulkan loader/headers.
+- Xlib surface and one swapchain for the selected output.
+- Two fixed full-screen passes only: raymarch to RGBA16F intermediate color image at 0.55 output scale; post-process to acquired swapchain image.
+- Traditional render passes/framebuffers, explicit layouts and synchronization.
+- Keep two frames in flight only if independent per-frame raymarch targets are fenced correctly. Start simpler if required for bring-up.
+- Post shader performs gamma encoding; avoid double encoding through an sRGB attachment.
+- Confirm VK_FORMAT_R16G16B16A16_SFLOAT supports color-attachment and sampled-image usage on the selected GPU. Do not silently substitute RGBA8.
 
-1. Current repository source code and tests.
-2. `AGENTS.md` and the relevant project-local skill under `.agents/skills/`.
-3. `docs/DEVELOPMENT_PLAN.md` and `docs/CHAT_HANDOFF.md`.
-4. Official API documentation and specifications linked below.
-5. External Agent Skills and community examples.
-6. General model knowledge.
+### Scene state
+Port source SceneScript behavior to typed C++ state after extracting every uniform and timing rule. Preserve output scale 0.55, phase update/wrap, dt clamp, pointer normalization/smoothing, camera smoothing/limits, click pulse duration/decay, fixed composition offset/roll and every shader uniform default.
 
-Never let a generic skill override a project-specific invariant. Verify all API details against the official version/specification used by the build.
+The original scene has four GLSL stages: raymarch vertex/fragment and post vertex/fragment. Convert each explicitly to Vulkan GLSL 450 (or deliberately selected compatible version), explicit locations, descriptor bindings, UBOs and fragment outputs. Do not bulk-regex convert.
 
-## 3. Vulkan and GPU programming
+## 4. Why native Vulkan, not Sokol
 
-### Essential references
+This is a project-specific decision, not a claim that Sokol cannot run Vulkan on Linux.
 
-- [Vulkan Specification and Registry](https://registry.khronos.org/vulkan/) — normative API behavior, valid usage, extensions and formats.
-- [Khronos Vulkan Guide](https://docs.vulkan.org/guide/latest/) — practical explanations and examples.
-- [Khronos Vulkan Tutorial](https://docs.vulkan.org/tutorial/latest/00_Introduction.html) — useful learning sequence; note that its current edition targets newer Vulkan concepts (Vulkan 1.4, dynamic rendering, timeline semaphores, Slang and Vulkan-Hpp). Do not copy its code blindly into this project's Vulkan 1.2 baseline.
-- [Vulkan SPIR-V guide](https://docs.vulkan.org/guide/latest/what_is_spirv.html) — shader modules and compiler toolchain.
-- [Vulkan synchronization examples](https://docs.vulkan.org/guide/latest/synchronization_examples.html) — barrier and dependency examples. Check whether each example uses synchronization2 or legacy synchronization before adopting it.
-- [Vulkan render pass specification](https://docs.vulkan.org/spec/latest/chapters/renderpass.html) — attachment and subpass semantics.
-- [Vulkan resource specification](https://docs.vulkan.org/spec/latest/chapters/resources.html) — image usage, memory and image layouts.
-- [Khronos validation layers](https://github.com/KhronosGroup/Vulkan-ValidationLayers) — diagnostics for invalid API usage.
-- [Vulkan tools](https://www.vulkan.org/tools) — validation, shader and diagnostic utilities.
+- Sokol's official README labels the Vulkan backend in sokol_gfx.h experimental.
+- The sokol_app.h platform notes list Linux+Vulkan but qualify Vulkan support as highly experimental and describe presentation limitations. A specific frame-pacing issue mentioned there concerns Windows+NVIDIA; do not attribute it to RADV/NAVI10 without a local reproduction.
+- The pinned upstream runtime uses Sokol and a Slang runtime compilation path. Our target has four fixed shader stages, so runtime shader compilation and a universal graphics abstraction add little value.
+- Direct Vulkan gives this fixed renderer explicit control over surface formats, image usage, synchronization, present mode and frame pacing.
+- The scene needs an RGBA16F offscreen intermediate image, not necessarily an HDR swapchain. The post shader outputs SDR.
+- Sokol issue #1542 discusses HDR Linux/Vulkan swapchain limitations; it does not prove that Sokol cannot create/sample an RGBA16F offscreen image.
+- Sokol issue #1391 is an open Vulkan TODO list, not proof of a defect on this GPU.
 
-### Project-specific Vulkan invariants
+Primary evidence:
+- https://github.com/floooh/sokol#core-libraries
+- https://github.com/floooh/sokol/blob/master/sokol_app.h
+- https://github.com/floooh/sokol/issues/1391
+- https://github.com/floooh/sokol/issues/1542
 
-- Vulkan 1.2 baseline through native Xlib surface; do not make Vulkan 1.3/1.4 features mandatory without a deliberate architecture decision.
-- Sokol App/GFX is not part of the target runtime.
-- First implementation uses traditional `VkRenderPass` / `VkFramebuffer`.
-- One graphics/present queue path must be verified against the actual Xlib surface.
-- Raymarch target: `VK_FORMAT_R16G16B16A16_SFLOAT` if both color-attachment and sampled-image format features are supported.
-- Do not silently downgrade HDR to RGBA8. Check RGBA32F as a fallback and report unsupported formats clearly.
-- Two frames in flight; each frame slot owns its own intermediate raymarch target.
-- Keep image layouts, barriers, fences, semaphores and destruction order explicit.
-- Enable Khronos validation layers in debug runs when available.
-- Measure raymarch and post passes independently with GPU timestamps before optimizing.
+Decision: native Vulkan 1.2 + Xlib for the target runtime. The reason is the fixed, small renderer scope and need for explicit control, not a claim that Sokol is universally unusable.
 
-### GPU memory allocation
+## 5. Build-time shaders and runtime boundary
 
-VMA is not currently selected for the target runtime. The scene uses a small, fixed resource set; begin with explicit allocation and add an allocator dependency only if needed.
+Build-time developer tools:
+- glslangValidator — GLSL to SPIR-V;
+- spirv-val — validate SPIR-V for Vulkan 1.2.
 
-- [AMD GPUOpen — Vulkan Memory Allocator](https://gpuopen.com/vulkan-memory-allocator/) — official project page and releases.
-- [VMA Quick Start](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/quick_start.html) — allocator lifetime and initialization order.
-- [VMA FAQ](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/faq.html) — allocation strategy and common questions.
+Runtime:
+- Vulkan loader/driver;
+- X11 libraries actually used by the final target;
+- no Slang compiler/runtime and no GLSL compiler.
 
-VMA is a memory-allocation helper, not a renderer abstraction. It does not remove responsibility for image layouts, synchronization, descriptors or resource lifetime. It is not selected for the initial target renderer; re-evaluate only if explicit allocation becomes a demonstrated maintenance burden.
+Removing only slang-rt from linker settings is insufficient while retaining the old ShaderCompiler: upstream preprocessing, uniform reflection and Sokol binding construction are coupled. Replace the fixed-scene shader path with explicit Vulkan descriptor/pipeline layouts.
 
-## 3A. Sokol Vulkan assessment (reviewed 2026-11-29)
+UBO contract:
+- explicit std140-compatible layouts;
+- alignas(16), packed vec4 groups and static_assert(offsetof(...));
+- no C++ bool in GPU UBOs;
+- set/binding 0 for pass-specific UBO; post pass binding 1 for combined image sampler, unless code review justifies another fixed layout.
 
-The upstream engine at `dbc43d6447609a8845817fe0d5fb5bc473bee625` pins Sokol dependency `662761bc242382216f8d508cde3d5ee317cc34f3` (2026-08-17).
+## 6. Dependency discipline
 
-Evidence from Sokol's own project:
+Classify every dependency as build tool, direct runtime library, transitive runtime library, optional debug/test tool, or dependency to remove with its owning subsystem.
 
-- The current [Sokol README](https://github.com/floooh/sokol#core-libraries) still labels Vulkan in `sokol_gfx.h` as experimental.
-- The [`sokol_app.h` platform matrix](https://github.com/floooh/sokol/blob/master/sokol_app.h) lists Linux+Vulkan as supported, but its footnote calls Vulkan highly experimental, identifies serious frame-pacing issues specifically on Windows+NVIDIA with FIFO presentation, and says swap interval is not supported on Vulkan.
-- The pinned Sokol revision also contains these caveats. They do **not** prove that RADV/NAVI10 has the cited Windows+NVIDIA frame-pacing bug; do not attribute that particular defect to the user's AMD GPU without a local reproduction.
-- The pinned upstream `linux-wallpaperengine` also links `slang-compiler` and `slang-rt`. Its `shader_backend.cpp` calls `compile_spirv_impl`, and `shader_slang_compile.cpp` creates Slang sessions, loads shader source strings and emits SPIR-V at runtime. The target scene has only four fixed shader stages, so build-time glslang compilation avoids carrying this runtime compiler and shader-cache path into the application. Sources: [upstream xmake.lua](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/xmake.lua), [shader_backend.cpp](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/src/shared/graphics/shader/shader_backend.cpp), [shader_slang_compile.cpp](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/src/shared/graphics/shader/shader_slang_compile.cpp).
-- [Issue #1542](https://github.com/floooh/sokol/issues/1542) lists missing HDR swapchain/framebuffer support for Linux+Vulkan. This concerns HDR display/swapchain output. It is distinct from an offscreen RGBA16F image sampled by the post pass. The GARGANTUA-Δ9 target is SDR output with an HDR intermediate image, so this issue is a limitation to know about, not proof that the required offscreen target cannot work.
-- [Issue #1391](https://github.com/floooh/sokol/issues/1391) records further Vulkan backend work, including barrier handling, allocator integration, multiple swapchain passes and native resource injection. It is an open TODO list, not a bug report for this particular scene.
+Do not infer removability from a package name alone. Trace xmake target declarations, source inclusion, includes, symbols, plugin registration, dynamic loading and runtime asset paths. Remove one subsystem in a focused change, then rebuild and smoke-test.
 
-**Project decision:** use native Vulkan 1.2 + Xlib for the target runtime. The reason is the fixed, very small renderer scope and the need for explicit control over presentation, frame pacing, image formats and synchronization, not a claim that Sokol cannot run Vulkan on Linux. Keep Sokol in the upstream ancestry/reference history only; do not link Sokol App/GFX into the target executable. Reconsider only if a measured native-Vulkan implementation cost/defect outweighs the known Sokol limitations on the actual RX 5600 XT / RADV system.
+Start with direct Vulkan allocation. Add VMA only if allocation code becomes demonstrably complex or error-prone. Avoid helper libraries that duplicate a few lines of stable Xlib/Vulkan code.
 
-## 4. Shader language and SPIR-V toolchain
+## 7. Upstream provenance and licensing
 
-### Essential references
+- Keep a pinned upstream remote/ref and record the exact base commit.
+- PR #1 is not a replacement for full upstream source.
+- Before copying GPL-3.0 source, preserve applicable LICENSE/copyright notices and review distribution obligations.
+- Preserve third-party licenses for every dependency or source file retained.
+- Keep scene asset provenance distinct from engine source licensing; do not automatically label all scene assets GPL-3.0.
+- Prefer Git ancestry or a documented source import that makes future upstream comparison reproducible.
 
-- [Khronos glslang](https://github.com/KhronosGroup/glslang) — reference GLSL front end and SPIR-V generator.
-- [glslangValidator documentation](https://github.com/KhronosGroup/glslang/blob/main/README.md) — command-line compiler usage.
-- [SPIRV-Tools](https://github.com/KhronosGroup/SPIRV-Tools) — validation, disassembly and optimization tools.
-- [SPIR-V Guide](https://github.com/KhronosGroup/SPIRV-Guide) — SPIR-V concepts and capabilities.
-- [GLSL specification](https://github.com/KhronosGroup/GLSL) — language specification.
-- [Vulkan shader interface guide](https://docs.vulkan.org/guide/latest/shader_memory_layout.html) — memory layout and interface considerations.
+## 8. Official technical references
 
-### Project shader rules
+### Vulkan
+- https://registry.khronos.org/vulkan/
+- https://docs.vulkan.org/guide/latest/
+- https://docs.vulkan.org/refpages/latest/refpages/source/vkCreateXlibSurfaceKHR.html
+- https://docs.vulkan.org/guide/latest/synchronization_examples.html
+- https://docs.vulkan.org/guide/latest/what_is_spirv.html
+- https://github.com/KhronosGroup/Vulkan-Samples
 
-- Compile shaders at build time with glslangValidator; runtime Slang or other shader compilation is out of scope.
-- Validate generated modules with `spirv-val --target-env vulkan1.2`.
-- Port the four original stages explicitly to Vulkan GLSL 450.
-- Preserve shader mathematics and visual output; keep API conversion separate from artistic changes.
-- Use explicit input/output locations, descriptor set/binding declarations and typed UBOs.
-- Treat `std140` as a binary interface: verify C++ offsets/alignment with `alignas`, `offsetof` and `static_assert`.
-- Do not assume `glm::vec3` has the layout required by std140.
-- Preserve the original `uRes = output_resolution × 0.55` behavior initially for both passes. Change only after screenshot comparison demonstrates the intended correction.
-- The post shader applies gamma encoding. Avoid double gamma through an sRGB attachment.
-- Check UV orientation and Vulkan viewport conventions with a diagnostic gradient before judging the full scene.
+### Shader and SPIR-V
+- https://github.com/KhronosGroup/glslang
+- https://github.com/KhronosGroup/SPIRV-Tools
+- https://github.com/KhronosGroup/SPIRV-Guide
+- https://github.com/KhronosGroup/GLSL
 
-## 5. X11 desktop integration
+### X11
+- https://www.x.org/docs/X11/xlib.pdf
+- https://specifications.freedesktop.org/wm/latest-single/
+- https://www.x.org/docs/Xi/proto.pdf
+- https://gitlab.freedesktop.org/xorg/lib/libxrandr
 
-### Essential references
+### Diagnostics and development
+- https://renderdoc.org/
+- https://gpuopen.com/rga/
+- https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines
+- https://xmake.io/
+- https://agentskills.io/
 
-- [X.Org documentation portal](https://www.x.org/Documentation/) — primary X11 documentation index.
-- [Xlib manual](https://www.x.org/docs/X11/xlib.pdf) — windows, properties, events and event loop.
-- [EWMH specification](https://specifications.freedesktop.org/wm/latest-single/) — desktop window type, stacking, sticky state, maximization and active-window properties.
-- [XRandR library](https://gitlab.freedesktop.org/xorg/lib/libxrandr) — output enumeration and monitor geometry.
-- [XInput2 protocol specification](https://www.x.org/docs/Xi/proto.pdf) — raw input events.
-- [XISelectEvents manual](https://man.archlinux.org/man/extra/libxi/XISelectEvents.3.en) — event selection.
-- [Xlib reference pages](https://www.x.org/releases/current/doc/libX11/libX11/libX11.html) — API reference.
+## 9. Local AI skills
 
-### Project-specific X11 invariants
+Load only the skill relevant to the task:
+- .agents/skills/project-workflow/SKILL.md — repository workflow and handoff;
+- .agents/skills/x11-desktop-wallpaper/SKILL.md — Xlib, EWMH, XRandR, XI2;
+- .agents/skills/vulkan-x11-renderer/SKILL.md — native Vulkan resources, frames and synchronization;
+- .agents/skills/shader-porting/SKILL.md — fixed GLSL stages, SPIR-V and UBO ABI;
+- .agents/skills/upstream-fork/SKILL.md — provenance, upstream import and dependency removal;
+- .agents/skills/dependency-audit/SKILL.md — dependency tracing and removal checklist.
 
-- X11 only for the first version; no Wayland compatibility layer.
-- Use Xlib, XRandR and XInput2 directly; do not add SDL or Sokol solely for window creation.
-- One process owns one selected RandR output.
-- Create an EWMH desktop-type window and set the intended BELOW/STICKY/SKIP_TASKBAR/SKIP_PAGER states before mapping.
-- Test actual behavior on Cinnamon; EWMH is a protocol contract with the window manager, not a guarantee of identical desktop behavior.
-- Obtain pointer position without grabbing it.
-- Global click pulse uses XI2 raw button events if supported; never grab pointer/keyboard.
-- Pause only when the active window has both `_NET_WM_STATE_MAXIMIZED_HORZ` and `_NET_WM_STATE_MAXIMIZED_VERT`. Do not substitute fullscreen detection.
-- Resume with a reset frame clock to prevent a large `dt`.
-
-## 6. Build system, C++ and testing
-
-- [CMake tutorial](https://cmake.org/cmake/help/latest/guide/tutorial/index.html) — target-based build structure, dependencies and tests.
-- [CMake buildsystem manual](https://cmake.org/cmake/help/latest/manual/cmake-buildsystem.7.html) — target properties and usage requirements.
-- [C++ Core Guidelines](https://isocpp.github.io/CppCoreGuidelines/CppCoreGuidelines) — ownership, RAII and resource safety. Apply selectively; do not create framework layers for a small fixed application.
-- [CTest documentation](https://cmake.org/cmake/help/latest/manual/ctest.1.html) — general test registration reference only; CTest is not a selected build-system dependency.
-- [GoogleTest primer](https://google.github.io/googletest/primer.html) — reference only; the project may use tiny standalone tests instead of adding a framework.
-- [RenderDoc documentation](https://renderdoc.org/docs/) — optional frame capture and inspection.
-- [AMD Radeon GPU Analyzer](https://gpuopen.com/rga/) — optional shader ISA/performance inspection for AMD GPUs.
-
-Build-time dependencies and runtime dependencies must be documented separately. A developer tool such as `glslangValidator` or `spirv-val` should not become a runtime dependency.
-
-## 7. Agent Skills and discovery catalogs
-
-Agent Skills are instructions for an AI agent, not runtime libraries and not authoritative API specifications. A skill should be loaded only when its scope matches the task.
-
-### Catalogs reviewed
-
-- [skills.sh](https://skills.sh/) — searchable index of Agent Skills from public repositories. Use it to discover candidates; inspect the original repository, license, maintenance and full skill contents before adoption.
-- [Agent Skills specification](https://agentskills.io/) — portable `SKILL.md` structure and conventions.
-- [awesome-gamedev-agent-skills](https://github.com/gamedev-skills/awesome-gamedev-agent-skills) — includes the engine-neutral `shader-programming` skill. Useful for general shader concepts, but not a Vulkan API or GLSL 450 authority.
-- [j4flmao/agent-skills](https://github.com/j4flmao/agent-skills) — broad collection of 641 skills at the time checked; includes a Vulkan skill. Its public catalog overview is useful for discovery, but the project should inspect the complete skill and its references before copying or relying on it.
-- [NVIDIA Agent Skills](https://docs.nvidia.com/skills) — official catalog, but most listed workflows (CUDA, Omniverse, robotics, AI) are outside this renderer's scope.
-
-### Skills kept in this repository
-
-- `.agents/skills/project-workflow/SKILL.md` — planning, GitHub changes, verification and handoff.
-- `.agents/skills/x11-desktop-wallpaper/SKILL.md` — Xlib, EWMH, XRandR, XI2 and pause behavior.
-- `.agents/skills/vulkan-x11-renderer/SKILL.md` — Vulkan lifecycle, frame resources, HDR and synchronization.
-- `.agents/skills/shader-porting/SKILL.md` — GLSL conversion, SPIR-V, UBO layouts and visual checks.
-
-These local skills are deliberately authored around this repository. Do not replace them with a generic skill unless the replacement has been inspected and provides concrete additional value.
-
-### Adoption checklist for any new skill
-
-1. Read the entire `SKILL.md` and every referenced local file.
-2. Confirm that its APIs and versions match this project's Vulkan 1.2 / X11 / C++20 baseline.
-3. Identify the license and whether copying is permitted.
-4. Remove irrelevant engine-specific or audio guidance.
-5. Keep only instructions that add verified value beyond `AGENTS.md` and the existing local skills.
-6. Record provenance and review date in this file.
-
-## 8. Suggested reading order for a new AI chat
-
-1. `AGENTS.md`
-2. `docs/CHAT_HANDOFF.md`
-3. Relevant section of `docs/DEVELOPMENT_PLAN.md`
-4. Relevant local skill under `.agents/skills/`
-5. The official references for the exact API currently being changed
-6. Source code and tests
-
-Do not load every external skill or the entire Vulkan specification into context at once. Load only the subsystem-specific material needed for the current stage.
+These are project instructions, not runtime dependencies and not replacements for official specifications.
