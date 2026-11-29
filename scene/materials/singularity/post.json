@@ -1,0 +1,27 @@
+{
+  "passes": [
+    {
+      "shader": "singularity/post",
+      "depthtest": "disabled",
+      "depthwrite": "disabled",
+      "cullmode": "nocull",
+      "textures": [
+        null
+      ],
+      "constantshadervalues": {
+        "uRes": "1920 1080",
+        "uPhase": 0.0,
+        "uGlitch": 0.99,
+        "uGrainAmt": 0.05,
+        "uShadowR": 0.36,
+        "uOffset": "-0.6 0.12",
+        "uRoll": -0.2443460953,
+        "uRipple": 0.0,
+        "uAnam": 0.16,
+        "uPulseAge": 1.0,
+        "uRays": 0.0,
+        "uGlow": 1.0
+      }
+    }
+  ]
+}

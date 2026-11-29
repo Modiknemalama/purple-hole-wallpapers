@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "dependencies": [
+    "materials/singularity/raymarch.json",
+    "materials/singularity/post.json",
+    "shaders/singularity/raymarch.vert",
+    "shaders/singularity/raymarch.frag",
+    "shaders/singularity/post.vert",
+    "shaders/singularity/post.frag"
+  ],
+  "passes": [
+    {
+      "material": "materials/singularity/raymarch.json",
+      "target": "_rt_SingularityBH"
+    },
+    {
+      "material": "materials/singularity/post.json",
+      "bind": [
+        {
+          "name": "_rt_SingularityBH",
+          "index": 0
+        }
+      ]
+    }
+  ],
+  "fbos": [
+    {
+      "name": "_rt_SingularityBH",
+      "scale": 1,
+      "format": "rgba_backbuffer"
+    }
+  ]
+}

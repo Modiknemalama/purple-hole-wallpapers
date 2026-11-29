@@ -1,0 +1,56 @@
+{
+  "contentrating": "Everyone",
+  "description": "Автономная нативная Vulkan-сцена. Не требует Steam или установленной Wallpaper Engine: все ресурсы сцены встроены в PKG. Курсор управляет камерой, клик запускает гравитационный импульс. Исходные GLSL и параметры сохранены; цель 60 FPS.",
+  "file": "scene.json",
+  "general": {
+    "properties": {
+      "parallax": {
+        "order": 0,
+        "text": "Сила параллакса курсора",
+        "type": "slider",
+        "value": 1.0,
+        "min": 0.0,
+        "max": 2.0,
+        "step": 0.05
+      },
+      "speed": {
+        "order": 1,
+        "text": "Скорость цикла",
+        "type": "slider",
+        "value": 1.0,
+        "min": 0.2,
+        "max": 2.5,
+        "step": 0.05
+      },
+      "glow": {
+        "order": 2,
+        "text": "Свечение",
+        "type": "slider",
+        "value": 1.0,
+        "min": 0.0,
+        "max": 2.0,
+        "step": 0.05
+      },
+      "sound": {
+        "order": 3,
+        "text": "Эмбиент-звук",
+        "type": "bool",
+        "value": true
+      },
+      "schemecolor": {
+        "order": 4,
+        "text": "Цвет схемы",
+        "type": "color",
+        "value": "0.48 0.18 0.97"
+      }
+    },
+    "supportsaudioprocessing": false
+  },
+  "preview": "preview.png",
+  "tags": [
+    "Sci-Fi"
+  ],
+  "title": "Сингулярность · GARGANTUA-Δ9 (Autonomous Vulkan)",
+  "type": "scene",
+  "visibility": "public"
+}

@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "general": {
+    "orthogonalprojection": {
+      "width": 1920,
+      "height": 1080
+    },
+    "clearcolor": "0.0196 0.0078 0.0314",
+    "clearenabled": true,
+    "bloom": false,
+    "cameraparallax": false
+  },
+  "objects": [
+    {
+      "id": 1,
+      "name": "GARGANTUA-Δ9 · Native Vulkan",
+      "image": "render-source.png",
+      "origin": "960 540 0",
+      "size": "1920 1080",
+      "scale": "1 1 1",
+      "angles": "0 0 0",
+      "color": "1 1 1",
+      "alpha": 1,
+      "alignment": "center",
+      "parallaxDepth": "1 1",
+      "copybackground": false,
+      "visible": {
+        "script": "'use strict';\n\nconst PI = 3.141592653589793;\nconst TAU = PI * 2.0;\nconst OUTPUT_SCALE = 0.55; // Render scale relative to the actual desktop output.\n\nlet phase = 0.0;\nlet mx = 0.0, my = 0.0;\nlet az = -0.6;\nlet el = 9.2 * PI / 180.0;\nlet pulseAgeSeconds = 100000.0;\nlet lastSound = true;\nlet parallaxStrength = 1.0;\nlet cycleSpeed = 1.0;\nlet glowStrength = 1.0;\nlet appliedSound = null;\n\nfunction clamp(x, lo, hi) { return Math.min(hi, Math.max(lo, x)); }\nfunction readProperty(source, key, fallback) {\n    if (!source || !(key in source)) return fallback;\n    const v = source[key];\n    if (v && typeof v === 'object' && 'value' in v) return v.value;\n    return v;\n}\nfunction applyProperties(source) {\n    parallaxStrength = Number(readProperty(source, 'parallax', parallaxStrength));\n    cycleSpeed = Number(readProperty(source, 'speed', cycleSpeed));\n    glowStrength = Number(readProperty(source, 'glow', glowStrength));\n    lastSound = Boolean(readProperty(source, 'sound', lastSound));\n}\n\nexport function init(value) {\n    applyProperties(engine.userProperties || {});\n    appliedSound = null;\n    return value;\n}\n\nexport function applyUserProperties(changed) {\n    applyProperties(engine.userProperties || changed || {});\n}\n\nexport function update(value) {\n    const dt = clamp(Number(engine.frametime) || (1.0/60.0), 0.0001, 0.05);\n    const W = Math.max(1.0, Number(engine.screenResolution.x) || 1920.0);\n    const H = Math.max(1.0, Number(engine.screenResolution.y) || 1080.0);\n    const renderW = W * OUTPUT_SCALE;\n    const renderH = H * OUTPUT_SCALE;\n\n    // The original page starts with a centred pointer target, then follows the live pointer.\n    const pointer = input.cursorScreenPosition;\n    if (pointer && W > 0 && H > 0) {\n        const targetX = (pointer.x / W) * 2.0 - 1.0;\n        const targetY = (pointer.y / H) * 2.0 - 1.0;\n        const k = 1.0 - Math.exp(-dt * 5.0);\n        mx += (targetX - mx) * k;\n        my += (targetY - my) * k;\n    }\n\n    phase = (phase + dt * cycleSpeed / 16.0) % 1.0;\n    const drift = 0.08 * Math.sin(TAU * phase);\n    const targetAz = -0.6 + mx * 0.5 * parallaxStrength + drift;\n    // el is the camera's position elevation; view pitch has the opposite sign.\n    // Keep the actual look direction between 15° below and 30° above the horizon.\n    // Top of the screen maps to the downward limit; bottom maps to the upward limit.\n    const cameraDrift = 1.0 * Math.sin(TAU * phase * 2.0 + 1.3);\n    const targetEl = clamp(\n        (-7.5 - my * 22.5 * parallaxStrength - cameraDrift) * PI / 180.0,\n        -30.0 * PI / 180.0, 15.0 * PI / 180.0\n    );\n    const smooth = 1.0 - Math.exp(-dt * 5.0);\n    az += (targetAz - az) * smooth;\n    el += (targetEl - el) * smooth;\n\n    const cameraDistance = 24.0 + 0.25 * Math.sin(TAU * phase + 0.7);\n    const cx = cameraDistance * Math.cos(el) * Math.cos(az);\n    const cy = cameraDistance * Math.sin(el);\n    const cz = cameraDistance * Math.cos(el) * Math.sin(az);\n\n    pulseAgeSeconds += dt;\n    const pulseAge = clamp(pulseAgeSeconds / 1.6, 0.0, 1.0);\n    const pulseAmp = (1.0 - pulseAge) * (1.0 - pulseAge);\n    const aspect = W / H;\n    // Preserve the source composition='right', roll=-14 degrees.\n    const offsetX = (0.5 - 0.667) * 2.0 * aspect;\n    const offsetY = (0.5 - 0.44) * 2.0;\n    const roll = -14.0 * PI / 180.0;\n    const glitch = Math.min(1.2, 0.99 + pulseAmp * 0.55);\n\n    // Match the original post-process shadow-radius calculation exactly.\n    const L = 0.9;\n    const impact = L > 0.6667 ? 2.598 * L : 1.0 / Math.sqrt(Math.max(0.05, 1.0 - L));\n    const sA = Math.min(0.985, impact * Math.sqrt(Math.max(0.05, 1.0 - L / cameraDistance)) / cameraDistance);\n    const shadowRadius = 1.6 * Math.tan(Math.asin(sA)) * 0.94;\n\n    const effect = thisLayer.getEffect(0);\n    if (effect) {\n        effect.setMaterialProperty('uRes', { x: renderW, y: renderH });\n        effect.setMaterialProperty('uPhase', phase);\n        effect.setMaterialProperty('uCamPos', { x: cx, y: cy, z: cz });\n        effect.setMaterialProperty('uOffset', { x: offsetX, y: offsetY });\n        effect.setMaterialProperty('uRoll', roll);\n        effect.setMaterialProperty('uGlitch', glitch);\n        effect.setMaterialProperty('uPulseAmp', pulseAmp);\n        effect.setMaterialProperty('uPulseAge', pulseAge);\n        effect.setMaterialProperty('uShadowR', shadowRadius);\n        effect.setMaterialProperty('uGlow', glowStrength);\n    }\n\n    // Keep the original ambient on/off option (the WAV is a baked loop approximation\n    // of the two low oscillators plus filtered noise made by the source WebAudio graph).\n    const audioLayer = thisScene.getLayer('GARGANTUA Ambient');\n    const desiredVolume = lastSound ? 0.5 : 0.0;\n    if (audioLayer && desiredVolume !== appliedSound) {\n        audioLayer.volume = desiredVolume;\n        appliedSound = desiredVolume;\n    }\n    return value;\n}\n\nexport function cursorClick(event) {\n    // The click pulse lasts 1.6 s, as in the original WebGL page.\n    pulseAgeSeconds = 0.0;\n}\n",
+        "value": true
+      },
+      "effects": [
+        {
+          "file": "effects/singularity/effect.json",
+          "id": 1001,
+          "name": "Gargantua Vulkan · raymarch + post",
+          "visible": true,
+          "passes": [
+            {
+              "constantshadervalues": {
+                "uDiskOut": 10.8,
+                "uDust": 0.03,
+                "uMeteors": 48,
+                "uLens": 0.9,
+                "uColorMix": 0.08,
+                "uNebula": 0,
+                "uSeed": 7.3,
+                "uSteps": 80,
+                "uDir": 1,
+                "uThick": 0.01,
+                "uGlitch": 0.99,
+                "uJets": 0,
+                "uHolo": 0,
+                "uArcs": 2,
+                "uPulseAmp": 0,
+                "uFg": 0,
+                "uAtmo": 0,
+                "uEmbers": 0.06,
+                "uRes": "1920 1080",
+                "uPhase": 0,
+                "uCamPos": "19.8 3.84 -13.57",
+                "uOffset": "-0.6 0.12",
+                "uRoll": -0.2443460953
+              },
+              "textures": []
+            },
+            {
+              "constantshadervalues": {
+                "uRes": "1920 1080",
+                "uPhase": 0,
+                "uGlitch": 0.99,
+                "uGrainAmt": 0.05,
+                "uShadowR": 0.36,
+                "uOffset": "-0.6 0.12",
+                "uRoll": -0.2443460953,
+                "uRipple": 0,
+                "uAnam": 0.16,
+                "uPulseAge": 1,
+                "uRays": 0,
+                "uGlow": 1
+              },
+              "textures": [
+                null
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "GARGANTUA Ambient",
+      "sound": [
+        "sounds/gargantua-ambient.wav"
+      ],
+      "playbackmode": "loop",
+      "startsilent": false,
+      "muteineditor": true,
+      "volume": 0.5,
+      "origin": "0 0 0",
+      "angles": "0 0 0",
+      "scale": "1 1 1"
+    }
+  ]
+}

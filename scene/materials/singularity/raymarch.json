@@ -1,0 +1,36 @@
+{
+  "passes": [
+    {
+      "shader": "singularity/raymarch",
+      "depthtest": "disabled",
+      "depthwrite": "disabled",
+      "cullmode": "nocull",
+      "textures": [],
+      "constantshadervalues": {
+        "uDiskOut": 10.8,
+        "uDust": 0.03,
+        "uMeteors": 48.0,
+        "uLens": 0.9,
+        "uColorMix": 0.08,
+        "uNebula": 0.0,
+        "uSeed": 7.3,
+        "uSteps": 80.0,
+        "uDir": 1.0,
+        "uThick": 0.01,
+        "uGlitch": 0.99,
+        "uJets": 0.0,
+        "uHolo": 0.0,
+        "uArcs": 2.0,
+        "uPulseAmp": 0.0,
+        "uFg": 0.0,
+        "uAtmo": 0.0,
+        "uEmbers": 0.06,
+        "uRes": "1920 1080",
+        "uPhase": 0.0,
+        "uCamPos": "19.8 3.84 -13.57",
+        "uOffset": "-0.6 0.12",
+        "uRoll": -0.2443460953
+      }
+    }
+  ]
+}
