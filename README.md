@@ -1,8 +1,8 @@
 # Purple Hole Wallpapers
 
-A dedicated, scene-specific Linux wallpaper renderer for GARGANTUA-Δ9.
+A scene-specialized fork of [linux-wallpaperengine](https://github.com/AzPepoze/linux-wallpaperengine), tailored to run GARGANTUA-Δ9.
 
-This is not a general-purpose Wallpaper Engine replacement. It will implement only the runtime required by this one scene.
+The project retains the upstream engine as its implementation base. The goal is to turn that codebase into a standalone, maintainable fork: preserve and adapt working platform, graphics, resource and frame-loop code; progressively remove unrelated general-purpose features; and specialize scene loading and runtime behavior for GARGANTUA-Δ9. This is not a from-scratch renderer and not a wrapper that requires a separately installed upstream executable.
 
 ## Project contents
 
@@ -19,15 +19,13 @@ The original scene.pkg package and ambient WAV were removed. The new application
 
 ## Current architecture direction
 
-- C++20 and CMake.
-- Xlib + XRandR + XInput2 for the X11 desktop window, monitor selection and pointer/click input.
-- Direct Vulkan 1.2, without Sokol or SDL in the first implementation.
-- Vulkan Memory Allocator (VMA) for GPU resource allocation.
-- GLSL-to-SPIR-V compilation at build time with glslangValidator and SPIR-V validation.
-- Two fixed render passes: raymarch into an RGBA16F target at 0.55 scale, then post-process to the swapchain.
-- No audio, QuickJS, PKG/VFS, generic scene loader, video or web layers.
-
-This is a focused implementation plan, not an existing renderer. No application source code has been written yet.
+- Fork the upstream C++20 linux-wallpaperengine codebase at a pinned revision; keep upstream as a remote/reference and preserve attribution and GPL-3.0 obligations.
+- Retain the existing Sokol application/graphics integration and Vulkan backend initially. Do not replace it with a new direct-Vulkan renderer unless profiling or a concrete limitation justifies that change.
+- Retain and adapt the existing X11 desktop/window, monitor, input, event-loop, frame-pacing and graphics-resource systems rather than reimplementing them.
+- Specialize the runtime around the known GARGANTUA-Δ9 scene: fixed scene assets, its raymarch/post passes, HDR target behavior and native C++ scene state where replacing SceneScript is justified.
+- Remove unrelated capabilities incrementally, only after tracing source/build/runtime dependencies and confirming the scene no longer needs them.
+- The result must build and run from this repository alone; it must not shell out to or require a separately installed upstream linux-wallpaperengine.
+- Audio is permanently excluded. Other removal targets include generic package/workshop loading, arbitrary scene/layer types, video, web and optional integrations where they are not needed by this scene.
 
 ## Source revision
 
