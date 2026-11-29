@@ -77,16 +77,24 @@ class DeflectionLutTests(unittest.TestCase):
         self.assertGreater(minimum, critical)
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "table.g1d"
-            header = struct.pack(
-                "<8sII7d", LUT.MAGIC, LUT.VERSION, len(values),
-                MASS, OBSERVER_RADIUS, critical, B_MAX,
+            raw = LUT.encode_table(
+                values, MASS, OBSERVER_RADIUS, critical, B_MAX,
                 EPSILON, B_SPLIT, LOW_FRACTION
             )
-            out.write_bytes(header + struct.pack(f"<{len(values)}f", *values))
-            raw = out.read_bytes()
-            magic, version, count, *_ = struct.unpack_from("<8sII7d", raw)
+            out.write_bytes(raw)
+            saved = out.read_bytes()
+            (magic, version, count, mass, radius, b_critical, b_max,
+             epsilon, b_split, low_fraction) = struct.unpack_from("<8sII7d", saved)
             self.assertEqual((magic, version, count), (LUT.MAGIC, 1, 64))
-            self.assertEqual(len(raw), 72 + 64 * 4)
+            self.assertAlmostEqual(mass, MASS)
+            self.assertAlmostEqual(radius, OBSERVER_RADIUS)
+            self.assertAlmostEqual(b_critical, critical)
+            self.assertAlmostEqual(b_max, B_MAX)
+            self.assertAlmostEqual(b_split, B_SPLIT)
+            self.assertAlmostEqual(low_fraction, LOW_FRACTION)
+            self.assertEqual(len(saved), 72 + count * 4)
+            decoded = struct.unpack_from(f"<{count}f", saved, 72)
+            self.assertTrue(all(math.isfinite(value) for value in decoded))
 
     def test_rejects_beyond_local_tangent_domain(self):
         tangent = LUT.local_tangent_impact(MASS, OBSERVER_RADIUS)
