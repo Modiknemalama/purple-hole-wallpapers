@@ -46,8 +46,8 @@ def gaussian_column(y0, direction_y, ds, height, density):
         return density * math.exp(-1.4 * y_mid * y_mid / (h * h)) * ds
     sigma = h / math.sqrt(2.8)
     integral = (sigma * math.sqrt(math.pi / 2.0)
-                * (math.erf(y1 / (math.sqrt(2.0) * sigma))
-                   - math.erf(y0 / (math.sqrt(2.0) * sigma)))
+                * abs(math.erf(y1 / (math.sqrt(2.0) * sigma))
+                      - math.erf(y0 / (math.sqrt(2.0) * sigma)))
                 / abs(direction_y))
     return density * max(integral, 0.0)
 
@@ -95,6 +95,14 @@ class AnalyticDiskMathTests(unittest.TestCase):
             opacity = 1.0 - math.exp(-tau)
             transmittance = math.exp(-tau)
             self.assertAlmostEqual(opacity + transmittance, 1.0)
+
+    def test_gaussian_integral_is_positive_for_negative_vertical_direction(self):
+        y0, dy, ds, height, density = 0.8, -0.37, 3.4, 0.6, 0.73
+        result = gaussian_column(y0, dy, ds, height, density)
+        self.assertGreater(result, 0.0)
+        self.assertAlmostEqual(
+            result, gaussian_column(-y0, -dy, ds, height, density)
+        )
 
 
 if __name__ == "__main__":
