@@ -6,14 +6,14 @@ Curated technical knowledge map for AI-assisted work on the single-scene fork. T
 
 ## 1. Project identity and verified state
 
-Current integration plan and dependency policy: [UPSTREAM_FORK.md](UPSTREAM_FORK.md) and [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). The full upstream tree is not yet imported; do not infer buildability from remote source inspection.
+Current integration plan and dependency policy: [UPSTREAM_FORK.md](UPSTREAM_FORK.md) and [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). The pinned upstream tree was last documented as imported into the user's local branch integration/upstream-azpepoze-dbc43d6 (merge b2cc18fec415a054c7aced032fa503cf2ba583a8); that branch was not published. The public GitHub main and the analytic prototype branch still do not contain the imported engine src/, xmake.lua or full third_party/ tree. Re-check the user's local branch before runtime integration.
 
 Purple Hole Wallpapers is a specialized fork of linux-wallpaperengine for one fixed scene: GARGANTUA-Δ9. It is not an unrelated launcher and not a general Wallpaper Engine runtime.
 
 - Scene source: Gargantua-Delta9 PR #1, head commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
 - Upstream engine reference: AzPepoze/linux-wallpaperengine, pinned analysis commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
 - PR #1 contains scene-specific changes, launcher and a small set of patches; it is not the complete engine source tree.
-- The current documentation and scene assets do not prove that the full upstream source tree has been imported. Check for src/app/main.cpp, xmake.lua, full upstream source directories and preserved license/notices before claiming the fork is buildable. The upstream GPL-3.0 text is already present as COPYING.linux-wallpaperengine; this does not mean source files or third-party notices have been imported.
+- The public remote tree does not prove that the local upstream import is present. Check the actual working branch for src/app/main.cpp, xmake.lua, third_party/, .gitmodules and preserved license/notices before claiming the fork is buildable. COPYING.linux-wallpaperengine alone is not proof of source import.
 - No native renderer has been implemented or built yet.
 - An X11 renderer-window XID was observed with xwininfo (1920×1080), but the ImageMagick window capture has not yet been confirmed. The user-provided 1919×1041 image is a visual reference, not a verified native baseline.
 
@@ -43,16 +43,16 @@ Purple Hole Wallpapers is a specialized fork of linux-wallpaperengine for one fi
 ### Renderer
 - Vulkan 1.2 directly through Vulkan loader/headers.
 - Xlib surface and one swapchain for the selected output.
-- Two fixed full-screen passes only: raymarch to RGBA16F intermediate color image at 0.55 output scale; post-process to acquired swapchain image.
+- Two fixed full-screen passes only: Scene Render to RGBA16F intermediate color image at 0.55 output scale; post-process to acquired swapchain image. The old raymarch shader is a reference implementation; the approved target Scene Render uses 1D deflection LUT + analytic disk integration without runtime raymarching.
 - Traditional render passes/framebuffers, explicit layouts and synchronization.
-- Keep two frames in flight only if independent per-frame raymarch targets are fenced correctly. Start simpler if required for bring-up.
+- Keep two frames in flight only if independent per-frame Scene Render targets are fenced correctly. Start simpler if required for bring-up.
 - Post shader performs gamma encoding; avoid double encoding through an sRGB attachment.
 - Confirm VK_FORMAT_R16G16B16A16_SFLOAT supports color-attachment and sampled-image usage on the selected GPU. Do not silently substitute RGBA8.
 
 ### Scene state
 Port source SceneScript behavior to typed C++ state after extracting every uniform and timing rule. Preserve output scale 0.55, phase update/wrap, dt clamp, pointer normalization/smoothing, camera smoothing/limits, click pulse duration/decay, fixed composition offset/roll and every shader uniform default.
 
-The original scene has four GLSL stages: raymarch vertex/fragment and post vertex/fragment. Convert each explicitly to Vulkan GLSL 450 (or deliberately selected compatible version), explicit locations, descriptor bindings, UBOs and fragment outputs. Do not bulk-regex convert.
+The original scene has four GLSL reference stages: raymarch vertex/fragment and post vertex/fragment. Convert the required fullscreen stages explicitly to Vulkan GLSL 450. The new analytic Scene Render fragment stage is a separate visual refactor; do not revive the old volume-march branch or bulk-regex convert.
 
 ## 4. Why native Vulkan, not Sokol
 
@@ -150,3 +150,9 @@ Load only the skill relevant to the task:
 - .agents/skills/dependency-audit/SKILL.md — dependency tracing and removal checklist.
 
 These are project instructions, not runtime dependencies and not replacements for official specifications.
+
+## 8. Analytic lensing and disk thickness
+
+The approved replacement for runtime raymarching is documented in docs/ANALYTIC_LENSING_DISK.md. A 1D impact-parameter LUT supplies a finite-observer Schwarzschild deflection angle; a two-segment bent-ray approximation then uses analytic annulus intersections. Disk vertical thickness is restored by integrating the Gaussian density analytically with an erf approximation and compositing via optical depth. This avoids skipping thin layers between ray steps and keeps the fixed two-pass HDR/post architecture.
+
+The 1D table is not a full geodesic trajectory. It is an intentionally approximate first implementation; compare the lensed far-side disk against reference captures before deciding whether a 2D trajectory LUT is justified. Runtime raymarching is not the fallback for disk thickness.

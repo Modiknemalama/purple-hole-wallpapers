@@ -7,6 +7,7 @@ Last curated: 2026-11-29. Prefer primary specifications and official API documen
 ## Project preparation documents
 
 - [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md) — selected architecture, rejected alternatives, roadmap and acceptance criteria.
+- [ANALYTIC_LENSING_DISK.md](ANALYTIC_LENSING_DISK.md) — approved 1D deflection LUT, broken-ray approximation and analytic disk-thickness integration.
 - [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) — method for tracing source/build/runtime dependencies before removing subsystems.
 - [UPSTREAM_FORK.md](UPSTREAM_FORK.md) — current fork identity, Git integration options and license gate.
 - [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md) — safe procedure for importing the pinned upstream tree while preserving history and notices.

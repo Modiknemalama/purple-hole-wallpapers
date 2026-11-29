@@ -5,7 +5,7 @@
 
 ## 1. Границы проекта
 
-Текущий этап — подготовка документации и интеграция исходной базы. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения исходной сборки не менять математику сцены.
+Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Ветка не опубликована; remote main пока не содержит этот merge. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения baseline не менять математику в рамках чистого API-порта. Отдельный визуальный рефакторинг линзирования и диска явно одобрен пользователем и ведётся отдельным этапом.
 
 Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Цель — получить прослеживаемую upstream историю и сохранить сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
@@ -15,7 +15,7 @@
 
 - X11 desktop window, привязанный к выбранному монитору;
 - Vulkan renderer;
-- два фиксированных fullscreen pass: raymarch и post;
+- два фиксированных fullscreen pass: Scene Render и Post-processing. Исходный raymarch остаётся reference path; целевой Scene Render использует аналитическое линзирование и диск без runtime raymarching.
 - точный перенос SceneScript в C++;
 - cursor parallax и click pulse;
 - пауза рендера по согласованному правилу максимизированного окна;
@@ -43,13 +43,12 @@
 
 Порядок работы:
 
-1. Текущий репозиторий пока не имеет подтверждённой upstream Git ancestry и не содержит полного upstream source tree. При локальной интеграции закрепить upstream remote/base commit и сохранить GPL-3.0-or-later license, copyright notices и provenance.
-2. Интегрировать полный upstream source tree с проверяемой связью истории: предпочтительно настоящий Git fork/upstream ancestry; альтернатива — явный merge commit или документированный subtree import. Не утверждать, что история уже связана.
-3. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
-4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
-5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
-6. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
-7. Graphics path имеет конкретное обоснование для замены: Vulkan backend Sokol официально экспериментальный, а project target выигрывает от прямого контроля над present/frame pacing и resource lifetimes. Целевой путь — собственный native Vulkan backend; upstream Sokol implementation остаётся в истории/базовой точке, но не в итоговом runtime.
+1. В локальной ветке `integration/upstream-azpepoze-dbc43d6` upstream history уже присоединена настоящим merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Второй родитель — закреплённый upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`; `git merge-base` у пользователя подтвердил этот SHA. Локальная ветка не опубликована. Сохранять GPL-3.0, copyright notices и provenance.
+2. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
+3. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
+4. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
+5. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
+6. Graphics path имеет конкретное обоснование для замены: Vulkan backend Sokol официально экспериментальный, а project target выигрывает от прямого контроля над present/frame pacing и resource lifetimes. Целевой путь — собственный native Vulkan backend; upstream Sokol implementation остаётся в истории/базовой точке, но не в итоговом runtime.
 
 ### Что сохраняем в первую очередь
 
@@ -64,7 +63,7 @@
 - запуск только локальной сцены GARGANTUA-Δ9;
 - фиксированную структуру слоёв и shader passes;
 - загрузку только реально необходимых scene assets;
-- параметры raymarch/post и HDR target;
+- параметры Scene Render/Post-processing и HDR target;
 - SceneScript заменять нативным C++ состоянием только после сверки uniform-ов и временной логики;
 - CLI и конфигурацию — оставить только нужные параметры, сохранив полезные диагностики.
 
@@ -83,7 +82,7 @@
 
 ## 3. Базовая архитектура форка
 
-### Подтверждённая upstream основа (исследованный snapshot; ещё не импортирован)
+### Подтверждённая upstream основа (исходники импортированы локально; baseline build не проверен)
 
 На закреплённом commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` upstream использует:
 
@@ -117,7 +116,7 @@
 
 ### Build strategy
 
-В исследованном upstream snapshot присутствует xmake.lua, но в текущем репозитории его пока нет. После импорта сохранить xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
+`xmake.lua`, `src/`, `third_party/`, upstream `LICENSE` и `.gitmodules` присутствуют в локальной integration branch после импорта. Baseline build ещё не выполнялся/не подтверждён. Сохранить xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Slang runtime compiler и `slang-compiler`/`slang-rt` не должны попадать в итоговый target. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
 
 Итоговый target не должен линкуется с Sokol или Slang runtime. Шейдеры сцены (четыре GLSL stage) переводятся на Vulkan GLSL 450 и компилируются в SPIR-V при сборке с glslangValidator; spirv-val используется как build/test tool. На целевой системе остаются Vulkan loader/driver и X11 библиотеки.
 
@@ -126,7 +125,7 @@ VMA не включать автоматически: для одного RGBA16
 
 ### Предварительные target boundaries
 
-Финальную структуру определять после dependency audit. Пока upstream source tree не импортирован, не создавать отдельный параллельный skeleton и не объявлять приложение собираемым. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
+Финальную структуру определять после dependency audit. Upstream source tree уже импортирован локально, но target application ещё не реализовано и buildability не подтверждена. Не создавать параллельный skeleton; специализировать импортированную базу небольшими проверяемыми изменениями. Native Xlib window and direct Vulkan renderer are deliberate parts of the target design; create compact modules for them instead of retaining Sokol App/GFX. Upstream X11 algorithms and utility functions may be extracted/adapted where they do not depend on Sokol lifecycle.
 
 ## 4. X11 desktop integration
 
@@ -154,10 +153,10 @@ Window lifecycle и event loop будут небольшими и принадл
 
 Ограничить renderer только двумя fullscreen passes:
 
-1. Raymarch fragment shader пишет в intermediate image размером output × 0.55, формат `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage.
-2. Post-process pass читает эту image и пишет в swapchain image.
+1. Scene Render fragment shader пишет в intermediate image формата `VK_FORMAT_R16G16B16A16_SFLOAT`, если формат поддерживает color attachment + sampled image usage. Размер задаётся effect/render extent, а не uniform `uRes`.
+2. Post-process pass читает эту image и пишет в output image соответствующего effect extent; затем готовый слой масштабируется/композится в физический swapchain extent.
 
-На 1920×1080 целевой intermediate target — 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
+При физическом output 1920×1080 и effect extent 1056×594 оба shader pass-а работают в 1056×594. Использовать фиксированную fullscreen geometry/triangle, не вводить scene graph или render graph.
 
 ### Vulkan object lifecycle
 
@@ -169,7 +168,7 @@ Window lifecycle и event loop будут небольшими и принадл
 - traditional render passes/framebuffers для Vulkan 1.2 baseline;
 - per-frame command buffer, fence и acquire/render semaphores;
 - два frames-in-flight с отдельным intermediate target на frame slot;
-- post pass обязательно читает target того же frame slot, который был заполнен raymarch pass;
+- post pass обязательно читает target того же frame slot, который был заполнен Scene Render pass;
 - явные image layout transitions и resource lifetime;
 - обработка resize, `VK_ERROR_OUT_OF_DATE_KHR`, `VK_SUBOPTIMAL_KHR` и корректное завершение.
 
@@ -179,7 +178,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 ### Diagnostics
 
-В debug build включать Khronos validation layer при наличии. Логировать GPU, driver, Vulkan version, graphics/present queue, surface format, present mode, intermediate format и размеры. Использовать timestamp queries для raymarch и post раздельно. Validation errors и synchronization warnings блокируют этап.
+В debug build включать Khronos validation layer при наличии. Логировать GPU, driver, Vulkan version, graphics/present queue, surface format, present mode, intermediate format и размеры. Использовать timestamp queries для Scene Render и Post-processing раздельно. Validation errors и synchronization warnings блокируют этап.
 
 ## 6. Shader passes и shader toolchain
 
@@ -187,15 +186,15 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 - Использовать исходные GLSL stage файлы сцены как математический источник.
 - Явно перевести четыре stage-файла на Vulkan GLSL 450: explicit locations, descriptor set/binding, typed UBOs, fragment output.
-- Сохранить математику raymarch/post без художественных изменений.
+- В чистом API-порте сохранять математику reference raymarch/post. Одобренный аналитический Scene Render реализуется отдельным визуальным изменением, не смешанным с Vulkan API conversion.
 - Компилировать GLSL в SPIR-V на build-time через `glslangValidator -V --target-env vulkan1.2`.
 - Проверять модули через `spirv-val --target-env vulkan1.2`.
 - Не линковать Slang runtime и не компилировать shader source во время работы приложения.
 - UBO layout считать бинарным интерфейсом: std140, явные alignas/offsetof/static_assert; не полагаться на случайный layout glm::vec3.
-- Сохранить source semantics `uRes = output_resolution × 0.55` для обоих shader uniforms на первом этапе; проверить aspect/UV orientation на диагностическом градиенте.
+- Сохранить source semantics `uRes = output_resolution × 0.55` для uniforms сцены на первом этапе; отдельно задать Vulkan effect extent. Не выводить размер image из `uRes`; проверить aspect/UV orientation на диагностическом градиенте.
 - Не допустить double gamma: post shader уже содержит gamma encoding.
 
-Сравнивать сначала raymarch intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
+Сравнивать сначала Scene Render intermediate, затем итоговый post frame с baseline. Shader math changes делать отдельным изменением, не совмещать с API port.
  
 ## 7. SceneState — нативная замена SceneScript
 
@@ -239,9 +238,9 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 Переиспользовать только независимые upstream logger/timing/diagnostic helpers, если они не тянут Sokol или generic engine dependencies. Добавлять узкие unit tests для scene state и camera/pulse math после отделения этой логики от SceneScript.
 
 Проверки целевой сцены:
-- native Vulkan raymarch target использует ожидаемый RGBA16F format;
-- post pass читает именно именованный target raymarch;
-- render scale действительно 0.55 и размеры согласованы с baseline;
+- native Vulkan Scene Render target использует ожидаемый RGBA16F format;
+- post pass читает именно именованный target Scene Render;
+- effect extent действительно соответствует согласованному scale 0.55 и оба pass-а имеют ожидаемые размеры;
 - фактические uniforms и их обновление соответствуют source SceneScript;
 - screenshot readback сравнивается с эталоном;
 - GPU/CPU timings и FPS записываются до оптимизации.
@@ -256,16 +255,17 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 - зафиксировать параметры запуска, FPS и текущую конфигурацию;
 - проверить, как выглядит сцена при scale 0.55.
 
-Готово, когда есть visual reference и параметры сравнения. Сам screenshot уже получен; недостающие run metadata ещё нужно зафиксировать.
+Готово, когда есть подтверждённый native screenshot и параметры сравнения. На данный момент screenshot старого renderer не подтверждён; ранее предоставленное изображение 1919×1041 — только визуальный reference.
 
-### Этап 1 — подготовить fork source base
+### Этап 1 — подготовить fork source base (source import выполнен локально)
 
-- закрепить upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
-- внести полный upstream source tree в историю собственного репозитория, сохранив происхождение и GPL-3.0 notices;
-- перенести scene-specific изменения PR #1 в отдельные commits;
+- закреплён upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
+- полный upstream source tree добавлен в локальную историю merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`;
+- локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована;
+- scene-specific изменения PR #1 ещё нужно сверить/перенести отдельными commits;
 - не делать Sokol обязательным build target итогового приложения.
 
-Готово, когда полная исходная база доступна в Git и можно сравнивать форк с upstream, даже если финальный executable ещё не собран.
+Source import acceptance criteria выполнены локально. Baseline build и перенос scene-specific patches — отдельные незавершённые задачи.
 
 ### Этап 2 — dependency audit и выбор минимальных модулей
 
@@ -290,7 +290,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 ### Этап 4 — fixed scene renderer и SceneState
 
 - добавить два native Vulkan fullscreen pass-а;
-- RGBA16F raymarch target и post-process output;
+- RGBA16F Scene Render target и post-process output;
 - build-time GLSL → SPIR-V pipeline;
 - перенести camera/phase/pointer/click math из SceneScript в C++;
 - сравнить intermediate и финальные screenshot с baseline.
@@ -306,7 +306,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 ### Этап 6 — стабилизация и производительность
 
 - проверить HDR target и оба shader pass-а;
-- 0.55 render scale и 60 FPS pacing;
+- effect extent 0.55 от physical output (если подтверждено baseline) и 60 FPS pacing;
 - pause/resume по maximize atoms;
 - monitor resize/hotplug;
 - длительный запуск;
@@ -359,28 +359,48 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 ### Проверка импорта исходников (2026-11-29)
 
-Рекурсивное сравнение Git trees закреплённого upstream и целевого main показало:
+Рекурсивное сравнение Git trees закреплённого upstream и целевого main до импорта показало 497 upstream blob-файлов, 30 target blob-файлов, единственный path collision — `README.md`, и upstream gitlink `third_party/wlr-protocols` → `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`.
 
-- upstream: 497 blob-файлов, 57 каталогов;
-- target: 30 blob-файлов;
-- 496 upstream-only путей;
-- 28 target-only путей;
-- единственное совпадение путей — корневой `README.md`;
-- один upstream gitlink: `third_party/wlr-protocols` → `bf4fc79abc359eea5a0edec0ac6d4a2b2955f82a`.
+Пользователь выполнил импорт в отдельном локальном clone `~/src/purple-hole-wallpapers`. Merge-коммит `b2cc18fec415a054c7aced032fa503cf2ba583a8` имеет родителей `f1e5faa80600da4e162cfe0508ecb5c210dad42c` и `dbc43d6447609a8845817fe0d5fb5bc473bee625`. Проверка `git merge-base` вернула точный upstream SHA. В staged delta было 497 added, 0 modified, 0 deleted; обязательные target docs/scene и upstream `src/app/main.cpp`, `xmake.lua`, `LICENSE`, `.gitmodules` присутствовали. Единственный конфликт README разрешён в пользу target. Import stage завершён локально.
 
-Подготовлена точная процедура в `docs/UPSTREAM_IMPORT.md`: отдельный clone в `~/src/purple-hole-wallpapers`, отдельная integration branch, проверка SHA upstream main, merge unrelated histories и разрешение только ожидаемого конфликта README в пользу целевого проекта. Команды не затрагивают существующий `~/src/linux-wallpaperengine`.
+Локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована. GitHub remote main не содержит import merge. Не заявлять, что upstream source tree уже присутствует на remote main, пока ветка не опубликована и не проверена.
 
-**Важно:** это preflight и документация. Git merge/import не выполнялся, upstream source tree по-прежнему отсутствует в target. Бинарная сборка и native renderer отсутствуют. Следующий реальный шаг требует выполнить процедуру в отдельном локальном clone и проверить результат; нельзя выдавать текущую документацию за выполненный импорт.
+## Фактический статус разработки
 
-## Фактический статус текущего checkout (2026-11-29)
+- Source import: выполнен и проверен пользователем локально.
+- Baseline build импортированного upstream: не запускался/не подтверждён.
+- Native Vulkan renderer: не реализован.
+- Сборка и запуск целевого приложения: не проверены.
+- Native PNG capture, GPU timings и FPS baseline: не подтверждены.
+- Последняя проверка merge сообщила о trailing whitespace в `third_party/fxaa/FXAA3_11.h`; файл не редактировали, чтобы сохранить upstream import без незапланированных изменений.
+- Последний наблюдавшийся local status показывал три случайных untracked-файла, созданных вводом команд в терминале: `-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`. Пользователю предложено удалить только их; чистота дерева после удаления ещё не подтверждена.
 
-Проверено по GitHub main 2026-11-29 (перед каждой новой работой перепроверять актуальный HEAD):
+Подробности: [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md). Точный аудит зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). Анализ shader pipeline: [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
-- В репозитории находятся документация, локальные Agent Skills, каталог scene/ и текст upstream GPL-3.0 в COPYING.linux-wallpaperengine.
-- В корне отсутствует xmake.lua; полный upstream src/, third_party/ и build configuration ещё не импортированы.
-- Upstream ancestry ещё не интегрирована/не подтверждена. Техническую связь истории следует установить при source import; не заявлять её заранее.
-- Upstream revision dbc43d6447609a8845817fe0d5fb5bc473bee625 исследована через исходники GitHub; это reference/base pin, а не утверждение о наличии её файлов в текущем checkout.
-- Scene PR #1 содержит scene-specific changes и несколько patches, но не полную кодовую базу.
-- Renderer не реализован; сборка/запуск целевого приложения не проверялись.
 
-Подробный план интеграции: [UPSTREAM_FORK.md](UPSTREAM_FORK.md). Правила проверки зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
+## 10. Shader pipeline performance and pass fusion
+
+Source review completed for the current scene shaders; no GPU measurements have been run. See [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
+
+Decision: retain two passes for the first native Vulkan renderer. The post shader performs spatial resampling (3 chromatic base samples, 8 glow samples and 16 anamorphic samples at current settings; radial rays are disabled). Fusing it into Scene Render without changing appearance would require extra Scene Render evaluations for displaced/neighbouring samples, likely costing much more than texture sampling. Do not remove the intermediate HDR image as an assumed optimization.
+
+Source-level optimization candidate: the legacy raymarch material sets `uNebula=0`, but `nebula(vd)` is still called and evaluates multi-octave noise before its result is multiplied by zero. This optimization applies only if the legacy reference shader is still run for A/B; it is not a target Scene Render task. Profile Scene Render and post separately before reducing post taps.
+
+Only consider selective fusion for pixel-local operations (shadow/vignette/scanline/tear/final color/grain) or coordinate warps after exact mapping. Keep gamma encoding at one defined linear-to-display boundary; the Scene Render intermediate remains linear HDR.
+
+Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate the render target. In the reviewed upstream, both passes use the effect-chain resolution. The named target has `scale:1`; do not claim the post pass is full physical output resolution while Scene Render is reduced. Track physical output extent, effect extent and shader uniform separately.
+
+## 11. Одобренный аналитический рефакторинг сцены
+
+Это решение принято пользователем 2026-11-29 и уточняет более раннее описание raymarch как целевого первого pass-а. Два-pass архитектура сохраняется, но первый pass называется Scene Render. Старый raymarch.frag остаётся визуальным reference и не должен возвращаться в production path ради толщины диска.
+
+Целевой вариант:
+- 1D LUT impact parameter → Schwarzschild deflection angle для фиксированной камеры около 24M;
+- thin-lens/broken-ray аппроксимация: входящий сегмент и выходящий сегмент с поворотом на LUT-угол;
+- аналитические пересечения этих сегментов с цилиндрическим кольцом диска;
+- аналитическая интеграция вертикального Gaussian density по найденным сегментам и optical-depth compositing;
+- сохранение второго Post-processing pass-а без преждевременного fusion.
+
+Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Ветка-прототип: work/analytic-lensing-disk-prototype. Прототип пока не подключён к runtime. 1D LUT не содержит полной траектории r(phi); если A/B покажет недостаточную точность дальней стороны диска, рассмотреть 2D trajectory LUT, но не runtime raymarching.
+
+Приоритет следующей интеграции: проверить локальную integration branch и baseline, затем подключить helper/LUT в Vulkan GLSL 450 Scene Render pass. Не менять старый shader до готовности A/B-сравнения.

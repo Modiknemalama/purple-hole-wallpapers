@@ -1,6 +1,6 @@
 # Dependency audit — Purple Hole Wallpapers
 
-Status: audit template prepared; exact source-level results require the complete pinned upstream source tree to be present in this repository.
+Status: pinned upstream source tree was imported and merge-verified in the user's local integration branch `integration/upstream-azpepoze-dbc43d6` (merge commit `b2cc18fec415a054c7aced032fa503cf2ba583a8`). The branch is not pushed. This document contains a preliminary static xmake inventory and scene/shader review; the complete include/call graph, baseline build and binary dependency audit are still pending.
 
 ## Purpose
 
@@ -14,9 +14,9 @@ Never remove a library based only on its name. For every candidate, trace:
 5. runtime call sites, CLI/config options and asset paths;
 6. generated assets and packaging/install rules.
 
-## Pinned upstream static build inventory (pre-import)
+## Pinned upstream static build inventory
 
-This is a read-only inspection of `AzPepoze/linux-wallpaperengine` at `dbc43d6447609a8845817fe0d5fb5bc473bee625`, not a build result and not yet a complete call-graph audit. Source file: [xmake.lua at the pinned revision](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/xmake.lua) (625 lines; blob `d96b43bf5ae26d9dd6957e48eda4284fe1e8e111`).
+This is a read-only inspection of `AzPepoze/linux-wallpaperengine` at `dbc43d6447609a8845817fe0d5fb5bc473bee625`. The tree is now imported in the user's local branch, but this inventory is not a build result and is not yet a complete call-graph audit. Source file: [xmake.lua at the pinned revision](https://github.com/AzPepoze/linux-wallpaperengine/blob/dbc43d6447609a8845817fe0d5fb5bc473bee625/xmake.lua) (625 lines; blob `d96b43bf5ae26d9dd6957e48eda4284fe1e8e111`).
 
 ### Main executable target
 
@@ -123,8 +123,8 @@ For each dependency, record:
 
 ## Removal sequence
 
-1. Import pinned upstream source and preserve license/provenance.
-2. Build the unmodified pinned baseline where feasible.
+1. [Completed locally] Import pinned upstream source and preserve license/provenance; see `UPSTREAM_IMPORT.md`. The merge branch is not pushed.
+2. Build the unmodified pinned baseline where feasible; not yet confirmed.
 3. Identify the executable target and feature/build options.
 4. Create a dependency graph before editing.
 5. Replace the Sokol graphics/window boundary with native Xlib/Vulkan in a separate, testable sequence.
@@ -135,3 +135,50 @@ For each dependency, record:
 10. Update this audit and CHAT_HANDOFF with actual results.
 
 Do not mark a candidate removed until both source/build references and runtime linkage are gone.
+
+
+## Scene-specific shader/runtime review (2026-11-29)
+
+Source files reviewed:
+- `scene/shaders/singularity/raymarch.frag`
+- `scene/shaders/singularity/post.frag`
+- `scene/effects/singularity/effect.json`
+- `scene/materials/singularity/raymarch.json`
+- `scene/materials/singularity/post.json`
+- `scene/scene.json`
+
+### Scene behavior and audio boundary
+
+- The target scene's current `scene/scene.json` has no audio/sound/music/volume references.
+- The SceneScript exports `init`, `applyUserProperties`, `update`, `cursorClick`; it does not read audio spectrum or sound state.
+- Upstream `src/app/frame_loop.cpp` does call `AudioEngine::update` and forwards audio spectrum bands into generic SceneScript. This is universal engine plumbing, not a dependency of the target scene. Remove both the audio update path and spectrum bridge when specializing the runtime; do not retain miniaudio merely because upstream frame_loop references it.
+- SceneScript is small enough to port to typed C++ `SceneState`; complete exact uniform mapping and timing verification is still required.
+
+### Current shader workload
+
+Raymarch:
+- Main loop hard cap 160, current material `uSteps=80`.
+- Disk mid-plane sample has a meteor loop hard cap/current value 48.
+- Four-octave `pfbm` and `pnoise` are used in disk and volume calculations.
+- Current `uNebula=0`, but `nebula(vd)` is called unconditionally and evaluates multiple noise fields before multiplying by zero. Guarding the call is the first source-level optimization candidate.
+- Other features set to zero include jets, holographic rings, foreground volume and atmosphere; inspect branches and compiler output before assuming they cost nothing.
+
+Post-processing at current material values:
+- 3 RGB base texture samples;
+- 10 radial-ray samples disabled by `uRays=0`;
+- 8 glow samples enabled by `uGlow=1`;
+- 16 anamorphic samples enabled by `uAnam=0.16`;
+- 27 active texture sampling operations per fragment, not 27 guaranteed physical VRAM transactions.
+
+Do not merge the complete post shader into raymarch by default. Chromatic aberration, glow and anamorphic streaks resample displaced/neighbouring image coordinates. Reproducing them inside raymarch would require additional raymarch evaluations or visual compromises. Keep the two-pass path until per-pass GPU timings and image comparisons demonstrate a better alternative. See `SHADER_PIPELINE_OPTIMIZATION.md`.
+
+### Render resolution clarification
+
+The scene script's `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate/resize Vulkan images. In the reviewed upstream, effect-chain dimensions come from the engine effect resolution. The named target has `scale:1`, and the following pass renders at the effect-chain dimensions too. Thus both passes share the effect resolution; do not describe raymarch as reduced resolution with post at physical desktop resolution. Track physical output extent, effect extent and shader uniform separately. Exact launch effect resolution still needs confirmation from the actual run configuration/log.
+
+
+## Scene-render architecture update (2026-11-29)
+
+The shader inventory in this audit describes the current legacy raymarch/post source. The user has approved a separate visual refactor: the target first pass is Scene Render with a 1D deflection LUT and analytic disk integration. The old raymarch shader remains a reference and must not be re-enabled for disk thickness.
+
+This visual change does not authorize broad dependency removal or a build-system migration. Keep the Vulkan 1.2 + Xlib, xmake, build-time GLSL-to-SPIR-V and two-pass constraints. See docs/ANALYTIC_LENSING_DISK.md.
