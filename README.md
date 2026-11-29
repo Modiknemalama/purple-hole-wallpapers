@@ -11,6 +11,7 @@ The goal is to make the fork itself own and build the complete scene runtime. It
 - docs/DEVELOPMENT_PLAN.md — architecture decisions, alternatives and roadmap.
 - docs/UPSTREAM_FORK.md — upstream source integration, Git provenance and license gate.
 - docs/DEPENDENCY_AUDIT.md — dependency tracing/removal procedure and current audit status.
+- docs/UPSTREAM_IMPORT.md — safe import procedure for the pinned full upstream source and its Git history.
 - docs/BUILD_ENVIRONMENT.md — Linux Mint/X11 developer workstation preparation.
 - docs/REFERENCE_INDEX.md — technical reference index.
 - docs/KNOWLEDGE_BASE.md — technical knowledge base and source hierarchy.
@@ -49,7 +50,7 @@ Engine source and scene asset licensing must be reviewed separately. The pinned 
 
 1. Read AGENTS.md.
 2. Read docs/CHAT_HANDOFF.md.
-3. Read docs/DEVELOPMENT_PLAN.md and docs/DEPENDENCY_AUDIT.md.
+3. Read docs/DEVELOPMENT_PLAN.md, docs/UPSTREAM_IMPORT.md and docs/DEPENDENCY_AUDIT.md.
 4. Prepare the workstation using docs/BUILD_ENVIRONMENT.md.
 5. Complete docs/BASELINE_CAPTURE.md before visual renderer comparison.
 6. Load the relevant .agents/skills/*/SKILL.md before implementation.
