@@ -88,6 +88,7 @@
 ## Current work status (2026-11-29)
 
 - Stage 0 baseline procedure is documented in [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md).
+- Upstream CLI source at commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` confirms `--resolution` / `--effect-resolution` changes the effect-resolution setting, not the physical desktop mode. Do not set it to 1920x1080 to select monitor resolution; preserve the last known working value during baseline capture.
 - The user-provided appearance reference is 1919×1041, but it is not yet a reproducible native 1920×1080 capture with command/log metadata.
 - Stage 0 is still blocked on a capture from the user's Linux Mint machine. Do not invent or fabricate this capture.
 - Removed obsolete `scene/README-original-linux-wallpaperengine.md`, including stale install/runtime instructions. Removed unused `supportsaudioprocessing` and unused `schemecolor` from `scene/project.json`.
