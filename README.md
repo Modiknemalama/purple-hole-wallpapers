@@ -2,50 +2,49 @@
 
 A scene-specialized fork of [linux-wallpaperengine](https://github.com/AzPepoze/linux-wallpaperengine), tailored to run GARGANTUA-Δ9.
 
-The project retains the upstream engine's Git ancestry and selected reusable code, then narrows it to one scene. The X11 behavior, source scene logic and useful utilities are adapted from upstream; the graphics path is deliberately replaced with a small native Vulkan renderer instead of retaining the experimental Sokol App/GFX backend. This is not an unrelated greenfield project or an external launcher wrapper: the fork itself will contain and build the complete GARGANTUA-Δ9 runtime.
+**Repository status (2026-11-29): preparation stage.** The current repository contains scene assets, documentation and AI-agent skills. It does NOT yet contain the complete upstream source tree, a root xmake.lua, or a buildable renderer. Upstream Git ancestry has not yet been imported. Do not describe the current checkout as a completed/buildable fork.
 
 ## Project contents
 
-- scene/ — source scene definition, shaders, materials, effects and preview assets.
-- docs/linux-wallpaperengine-analysis.md — historical study of the upstream runtime.
-- docs/DEVELOPMENT_PLAN.md — current architecture decisions, alternatives and roadmap.
-- docs/REFERENCE_INDEX.md — concise index of technical references.
-- docs/KNOWLEDGE_BASE.md — expanded developer knowledge base, source hierarchy and Agent Skills catalog review.
-- docs/CHAT_HANDOFF.md — compact handoff document for a new AI chat.
-- docs/BASELINE_CAPTURE.md — reproducible old-renderer screenshot procedure and acceptance checklist.
+- scene/ — source scene definition, shaders, materials, effects and preview/reference assets.
+- docs/UPSTREAM_FORK.md — fork/import strategy and verified repository facts.
+- docs/DEPENDENCY_AUDIT.md — dependency policy and audit workflow.
+- docs/linux-wallpaperengine-analysis.md — historical upstream analysis; some sections are superseded.
+- docs/DEVELOPMENT_PLAN.md — architecture decisions and roadmap.
+- docs/REFERENCE_INDEX.md and docs/KNOWLEDGE_BASE.md — technical references.
+- docs/CHAT_HANDOFF.md — current state and next task.
+- docs/BASELINE_CAPTURE.md — baseline capture protocol.
 - .agents/skills/ — project-specific instructions for AI coding agents.
 
-The original scene.pkg package and ambient WAV were removed. The new application will not load PKG files and will never implement audio. The original source history remains available in Git.
+The original scene package and ambient WAV were removed from the target scene. The new application will not load PKG files and will never implement audio.
 
-## Current architecture direction
+## Current architecture decision
 
-- Keep the full upstream `linux-wallpaperengine` history as the fork's ancestry and reference, but do not retain its universal runtime by default.
-- Target renderer: native Vulkan 1.2 with Xlib/XRandR/XInput2. Sokol App/GFX is not part of the planned final runtime.
-- Reuse and adapt useful upstream X11/EWMH, monitor-selection, pointer, timing, logging and lifecycle code where it can be separated from Sokol.
-- Fixed scene pipeline: raymarch into an RGBA16F intermediate target at 0.55 scale, then post-process to the X11 Vulkan surface/swapchain.
-- Compile the scene's small fixed shader set to SPIR-V at build time; no runtime Slang compiler.
-- Keep the existing xmake build system initially, then prune its targets and dependencies alongside dead source code. Do not migrate build systems at the same time as the renderer.
-- Start with direct Vulkan allocation for the small fixed resource set; add VMA only if implementation complexity or profiling justifies another dependency.
-- Remove QuickJS, package/VFS loading, video, web, Wayland, MPRIS, generic scene/layer support and all audio from the final runtime where the dependency audit confirms they are unused.
+- Product: specialized fork/derivative of linux-wallpaperengine, not an unrelated greenfield renderer and not a wrapper around an externally installed executable.
+- Upstream source base: AzPepoze/linux-wallpaperengine commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
+- Scene-specific source: Gargantua-Delta9 PR #1, head commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7. The PR contains a limited set of scene/launcher changes and engine patches, not the complete engine source.
+- Target graphics path: native Vulkan 1.2 + Xlib/XRandR/XInput2. Sokol App/GFX is not part of the planned final runtime.
+- Reuse useful upstream code selectively. Replace the graphics backend for direct control over presentation, synchronization and the fixed two-pass pipeline.
+- Fixed scene pipeline: raymarch into an RGBA16F intermediate image at 0.55 scale, then post-process to the swapchain.
+- Compile four fixed shader stages to SPIR-V at build time; no runtime Slang compiler.
+- Keep xmake initially after importing upstream; prune targets and dependencies only after the complete source tree is present and audited.
+- Do not add VMA or other helper libraries without demonstrated need.
+- Remove audio, generic PKG/VFS, QuickJS, video, web, Wayland, MPRIS and unused layer types only after tracing dependencies.
 
-This is a specialized fork, not a new unrelated application: upstream history and selected useful code remain, while the scene renderer and its runtime are deliberately narrowed to GARGANTUA-Δ9.
+## Fork history and licensing
 
-## Source revision
+The current repository history has not yet been joined to upstream history. The next integration task must establish a traceable upstream base and preserve attribution/licensing. See UPSTREAM_FORK.md and DEPENDENCY_AUDIT.md. Upstream is GPL-3.0-or-later; preserve its license and source notices before importing code. Scene asset licensing is separate and must not be inferred from the engine license.
 
-Scene files originated from:
+## Source revisions
 
-- Repository: https://github.com/Modiknemalama/Gargantua-Delta9
-- Branch: fix/vulkan-hdr-camera-x11
-- Commit: 34bac7b1662ef22ba31f9f7e76cb706983fb34d7
-- Pull request: https://github.com/Modiknemalama/Gargantua-Delta9/pull/1
-
-Runtime-only removals in this repository do not modify the source repository.
+- Engine: https://github.com/AzPepoze/linux-wallpaperengine/tree/dbc43d6447609a8845817fe0d5fb5bc473bee625
+- Scene: https://github.com/Modiknemalama/Gargantua-Delta9/tree/34bac7b1662ef22ba31f9f7e76cb706983fb34d7
+- PR: https://github.com/Modiknemalama/Gargantua-Delta9/pull/1
 
 ## Start here
 
-1. Read AGENTS.md.
-2. Read docs/CHAT_HANDOFF.md.
-3. Read docs/DEVELOPMENT_PLAN.md.
-4. Complete docs/BASELINE_CAPTURE.md before renderer implementation.
-5. Read docs/KNOWLEDGE_BASE.md when choosing or changing a technology.
-6. Load the relevant skill from .agents/skills/ before implementing a subsystem.
+1. Read AGENTS.md and docs/CHAT_HANDOFF.md.
+2. Read docs/UPSTREAM_FORK.md and docs/DEVELOPMENT_PLAN.md.
+3. Read docs/DEPENDENCY_AUDIT.md before importing/removing dependencies.
+4. Read docs/BASELINE_CAPTURE.md for captured reference and missing run metadata.
+5. Load the relevant skill from .agents/skills/ before subsystem work.
