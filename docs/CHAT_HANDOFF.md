@@ -18,7 +18,7 @@ This file is the compact handoff for a new chat. Always re-check the live GitHub
 - Scene and scene-specific patches: Gargantua-Delta9 PR #1, branch fix/vulkan-hdr-camera-x11, commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
 - PR #1 is not the full engine source tree.
 - The full upstream source tree must be imported into this repository with provenance/license notices before implementation can claim to be a complete fork.
-- The repository is still in documentation/source-preparation stage. No native renderer has been implemented or built. Verify source tree for src/app/main.cpp, xmake.lua, LICENSE and upstream directories before claiming otherwise.
+- The repository is still in documentation/source-preparation stage. Exact path checks returned 404 for xmake.lua, src/app/main.cpp and LICENSE; the full upstream tree has not been imported. No native renderer has been implemented or built.
 
 ## Current repository state
 
@@ -31,6 +31,7 @@ Documentation and local AI skills:
 - docs/BASELINE_CAPTURE.md
 - docs/BUILD_ENVIRONMENT.md
 - docs/DEPENDENCY_AUDIT.md
+- docs/UPSTREAM_IMPORT.md
 - docs/linux-wallpaperengine-analysis.md
 - .agents/skills/project-workflow/
 - .agents/skills/upstream-fork/
@@ -67,9 +68,8 @@ No Sokol App/GFX, Slang runtime, miniaudio/audio, QuickJS, PKG/VFS, video/FFmpeg
 
 ## Next task
 
-1. Finish checking the repository tree and verify whether the full upstream source, license and xmake project have been imported.
-2. If absent, prepare a provenance-preserving import of pinned upstream commit; do not overwrite project history or mix source import with cleanup.
-3. Review GPL-3.0 and third-party notices, then import.
+1. Follow docs/UPSTREAM_IMPORT.md to import the pinned upstream commit while preserving existing project history; do not overwrite main or mix source import with cleanup.
+2. Review GPL-3.0 and third-party notices before and during import.
 4. Reproduce the pinned upstream baseline build before replacing graphics path, if feasible.
 5. Build the actual dependency map in docs/DEPENDENCY_AUDIT.md.
 6. Only then implement native Vulkan/Xlib in the fork and port the fixed scene.
