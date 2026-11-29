@@ -2,6 +2,16 @@
 
 Status checked: 2026-11-29. Pinned upstream: AzPepoze/linux-wallpaperengine at dbc43d6447609a8845817fe0d5fb5bc473bee625.
 
+## Verified repository identity and current references
+
+- The intended engine source is **AzPepoze/linux-wallpaperengine**. Its current `main` HEAD at the 2026-11-29 check is exactly `dbc43d6447609a8845817fe0d5fb5bc473bee625` (2026-10-15). This is the pinned revision used by the local build and by PR #1 patches.
+- Do not confuse it with **Almamu/linux-wallpaperengine**. That is a different C++ project with a CMake/OpenGL codebase; it does not contain this checkout's Sokol/xmake paths such as `src/shared/graphics/passes/shader_pass.cpp`.
+- The target repository reports `fork: false`; its Git history is still independent of the upstream history. Do not describe it as a GitHub fork or claim a common ancestor before verifying one after integration.
+- Gargantua-Delta9 PR #1 is currently **open and draft** (7 changed files; 398 additions, 22 deletions). It is a patch/scene reference, not a clean import bundle.
+- PR #1 still contains `scene.pkg`, `sounds/gargantua-ambient.wav`, and audio behavior in `scene.json` (`lastSound`, `sound`, and `audioLayer`). The target repository's current `scene/` tree does not contain that package or sound directory; its current `scene/scene.json` has no audio hooks. Keep that separation and do not copy the PR package or audio code into the target.
+- The PR README describes the launcher pause trigger as `_NET_WM_STATE_FULLSCREEN`, but the launcher code actually tests for both `_NET_WM_STATE_MAXIMIZED_HORZ` and `_NET_WM_STATE_MAXIMIZED_VERT`. Function names, environment variables and some comments still say “fullscreen”. Treat the code's two-maximize-atom condition as the actual implementation; correct the prose/names before reusing the launcher. The target policy remains maximized in both dimensions, not fullscreen.
+- The user has no local clone of this target repository. Their local checkout is `~/src/linux-wallpaperengine` (the AzPepoze source) and contains local diagnostic/logging changes. Never ask them to run target-repository commands in a nonexistent clone or reset/clean the engine checkout. Before any local patch application, request read-only Git status/diff information and preserve those diagnostics.
+
 ## 1. Product definition
 
 Purple Hole Wallpapers is intended to become a scene-specialized fork/derivative of linux-wallpaperengine. It must contain and build its own runtime; it must not shell out to an externally installed upstream binary.
@@ -26,9 +36,9 @@ PR #1 does not contain the full engine. It contains scene files, launcher config
 
 ## 4. Git integration strategy
 
-Preferred outcome: a real fork relationship or commit graph with a verifiable common ancestor at the pinned upstream revision.
+A GitHub fork relationship is not currently present (`fork: false`). The target history has not been joined to the upstream history. The desired result is therefore a transparent Git integration with the pinned upstream commit reachable in history, not a claim that the existing repository is already a GitHub fork.
 
-Before choosing a method, inspect current repository root commit/parents, GitHub fork metadata, upstream tags/remotes and whether a safe merge is possible without overwriting scene/docs work.
+Before integration, inspect the target root commit/parents, upstream tags/remotes and whether a safe unrelated-history merge is possible without overwriting scene/docs work.
 
 If GitHub fork relationship cannot be established for the existing repository, preserve current history and use a transparent Git integration: add upstream as a named remote, fetch the pinned commit, then create an explicit merge/integration commit or documented subtree import. Preserve the upstream hash and verify with git log --graph --all and git merge-base. Do not rewrite/force-push main merely to make history look like a fork. Do not flatten the upstream tree into an undocumented copy.
 
