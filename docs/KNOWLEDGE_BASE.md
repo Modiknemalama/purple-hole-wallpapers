@@ -13,7 +13,7 @@ Purple Hole Wallpapers is a specialized fork of linux-wallpaperengine for one fi
 - Scene source: Gargantua-Delta9 PR #1, head commit 34bac7b1662ef22ba31f9f7e76cb706983fb34d7.
 - Upstream engine reference: AzPepoze/linux-wallpaperengine, pinned analysis commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
 - PR #1 contains scene-specific changes, launcher and a small set of patches; it is not the complete engine source tree.
-- The current documentation and scene assets do not prove that the full upstream source tree has been imported. Check for src/app/main.cpp, xmake.lua, upstream LICENSE and source directories before claiming the fork is buildable.
+- The current documentation and scene assets do not prove that the full upstream source tree has been imported. Check for src/app/main.cpp, xmake.lua, full upstream source directories and preserved license/notices before claiming the fork is buildable. The upstream GPL-3.0 text is already present as COPYING.linux-wallpaperengine; this does not mean source files or third-party notices have been imported.
 - No native renderer has been implemented or built yet.
 - An X11 renderer-window XID was observed with xwininfo (1920×1080), but the ImageMagick window capture has not yet been confirmed. The user-provided 1919×1041 image is a visual reference, not a verified native baseline.
 
