@@ -358,11 +358,11 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 ## Фактический статус текущего checkout (2026-11-29)
 
-Проверено по GitHub main на коммите f8f431ab694946fb21626a304203bbdaee25111d:
+Проверено по GitHub main 2026-11-29 (перед каждой новой работой перепроверять актуальный HEAD):
 
-- В репозитории находятся документация, локальные Agent Skills и каталог scene/.
+- В репозитории находятся документация, локальные Agent Skills, каталог scene/ и текст upstream GPL-3.0 в COPYING.linux-wallpaperengine.
 - В корне отсутствует xmake.lua; полный upstream src/, third_party/ и build configuration ещё не импортированы.
-- Текущая Git history не подтверждает upstream ancestry. Утверждать, что репозиторий уже является технически связанным GitHub fork, нельзя.
+- Upstream ancestry ещё не интегрирована/не подтверждена. Техническую связь истории следует установить при source import; не заявлять её заранее.
 - Upstream revision dbc43d6447609a8845817fe0d5fb5bc473bee625 исследована через исходники GitHub; это reference/base pin, а не утверждение о наличии её файлов в текущем checkout.
 - Scene PR #1 содержит scene-specific changes и несколько patches, но не полную кодовую базу.
 - Renderer не реализован; сборка/запуск целевого приложения не проверялись.
