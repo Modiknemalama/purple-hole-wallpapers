@@ -6,8 +6,8 @@
 
 - Repository: https://github.com/Modiknemalama/purple-hole-wallpapers
 - Branch: main
-- Цель: специализированное Linux X11 wallpaper-приложение только для сцены GARGANTUA-Δ9.
-- Это не универсальный Wallpaper Engine и не должен им становиться.
+- Цель: собственная специализированная форк-реализация `linux-wallpaperengine`, запускающая только GARGANTUA-Δ9.
+- Это не renderer с нуля и не wrapper: весь нужный runtime должен жить в этом репозитории и собираться самостоятельно.
 
 ## Последнее подтверждённое состояние
 
@@ -38,14 +38,13 @@
 
 1. **Аудио отсутствует полностью и не будет добавляться.** Не создавать audio module, sound layer, WAV support, miniaudio integration или audio abstraction.
 2. Runtime фиксирован под одну сцену. Не переносить generic wallpaper manager, VFS/PKG loader, QuickJS, video/web/3D/model/particle layers, transition system.
-3. Рекомендованный стек: C++20 + CMake + Xlib + XRandR + XInput2 + direct Vulkan 1.2 + VMA + build-time glslangValidator/SPIR-V tools.
-4. Не использовать Sokol Vulkan как базу первой версии: upstream Sokol README отмечает этот backend experimental.
-5. Не использовать SDL3 в первой версии: SDL умеет создавать Vulkan surface, но X11/EWMH wallpaper integration всё равно останется отдельной задачей.
-6. Первый Vulkan renderer — два фиксированных render pass, обычные VkRenderPass/VkFramebuffer (Vulkan 1.2 baseline), без render graph.
-7. Raymarch target: output × 0.55, формат RGBA16F при поддержке. Post pass пишет в swapchain.
-8. Два frames-in-flight; отдельный raymarch target на frame slot, чтобы избежать перезаписи текстуры пока предыдущий кадр её читает.
-9. Shader source portировать явно в Vulkan GLSL 450: explicit locations, descriptor bindings, UBO. Не делать широкую regex-конвертацию.
-10. Звуковые файлы и исходный PKG больше не нужны для runtime; удалить архивные файлы из рабочего tree, Git history сохраняет импорт.
+3. База форка: `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`; PR #1 в Gargantua-Delta9 содержит лишь 7 изменённых файлов и не является полным исходным кодом движка.
+4. Сохранять C++20, xmake, Sokol app/GFX + Vulkan backend, upstream X11 desktop backend, frame loop, resource lifetime и shader/pass infrastructure, пока аудит не докажет необходимость замены.
+5. Не писать отдельный direct-Vulkan renderer, Xlib window system или независимый frame scheduler.
+6. Сначала получить полный self-contained fork build в `purple-hole-wallpapers`, затем выполнить dependency audit и удалять подсистемы небольшими проверяемыми этапами.
+7. Raymarch target: output × 0.55, RGBA16F для нужного named target; post pass сохраняет исходный output/gamma path.
+8. Переносить scene-specific fixes из PR #1 в соответствующие upstream modules; использовать PR как источник изменений сцены и патчей, не как замену upstream tree.
+9. Звуковые файлы и исходный PKG не нужны для целевого runtime; audio исключён полностью. Любые удаления runtime subsystems проводить после проверки зависимостей.
 
 ## Целевая среда для первого запуска
 
@@ -112,7 +111,7 @@ Complete **Stage 0 — visual baseline** using [BASELINE_CAPTURE.md](BASELINE_CA
 - confirm visual result at scale 0.55;
 - store the baseline and compare later renderer captures.
 
-After baseline, implement only the X11 window skeleton and verify EWMH behavior before Vulkan device/pipeline work. Use one stage at a time with explicit acceptance criteria.
+After baseline, the next task is to inspect the full upstream tree at the pinned commit, establish the fork's remotes/base history and reproduce a clean xmake build. Then map dependencies before removing or replacing any subsystem. Do not start a standalone X11/Vulkan skeleton.
 
 ## Repository workflow rules
 
