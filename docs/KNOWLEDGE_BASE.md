@@ -71,7 +71,7 @@ VMA is not currently selected for the target runtime. The scene uses a small, fi
 - [VMA Quick Start](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/quick_start.html) — allocator lifetime and initialization order.
 - [VMA FAQ](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/faq.html) — allocation strategy and common questions.
 
-VMA is a memory-allocation helper, not a renderer abstraction. It does not remove responsibility for image layouts, synchronization, descriptors or resource lifetime. Pin the exact version used by the project and retain its license.
+VMA is a memory-allocation helper, not a renderer abstraction. It does not remove responsibility for image layouts, synchronization, descriptors or resource lifetime. It is not selected for the initial target renderer; re-evaluate only if explicit allocation becomes a demonstrated maintenance burden.
 
 ## 3A. Sokol Vulkan assessment (reviewed 2026-11-29)
 
