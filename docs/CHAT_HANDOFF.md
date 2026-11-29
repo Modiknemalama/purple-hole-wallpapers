@@ -15,7 +15,7 @@
 
 В коммите [9ad8c803114aaefabcb9c7e7ac941adf3c52762b](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/9ad8c803114aaefabcb9c7e7ac941adf3c52762b) удалены sound layer и sound property из scene JSON, WAV и scene.pkg. Код сцены содержит один визуальный объект. Сборка не запускалась: исходники приложения ещё не созданы.
 
-Текущий скриншот сцены, присланный пользователем 2026-11-29, имеет размер 1919×1041. Он показывает чёрную сингулярность, яркий фиолетово-голубой аккреционный диск, звёздное поле, линзирование и post-process артефакты. Скриншот пока не добавлен в Git; для этапа 0 нужно получить воспроизводимый эталонный кадр при 1920×1080 и зафиксировать точные параметры.
+На 2026-11-29 получен native screenshot именно окна `linux-wallpaperengine`: X11 window `lwe-desktop HDMI-A-0 6557`, ID `0x4a0002e` на момент захвата, геометрия 1920×1080. Снимок создан ImageMagick `import -window 0x4a0002e ...`, а не захватом root window; файл проверен как 1920×1080 RGBA. Он показывает чёрную сингулярность, яркий фиолетово-голубой аккреционный диск, звёздное поле, линзирование и post-process артефакты. Изображение пока приложено к чату, но не добавлено в Git. Точный launch command, commit старого движка, подтверждение 10-секундного стабильного интервала, FPS и runtime log ещё не записаны.
 
 В репозитории есть:
 - исходные файлы сцены (scene JSON, project JSON, effects/materials, четыре GLSL stage, preview/reference images);
@@ -89,8 +89,9 @@
 
 - Stage 0 baseline procedure is documented in [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md).
 - Upstream CLI source at commit `dbc43d6447609a8845817fe0d5fb5bc473bee625` confirms `--resolution` / `--effect-resolution` changes the effect-resolution setting, not the physical desktop mode. Do not set it to 1920x1080 to select monitor resolution; preserve the last known working value during baseline capture.
-- The user-provided appearance reference is 1919×1041, but it is not yet a reproducible native 1920×1080 capture with command/log metadata.
-- Stage 0 is still blocked on a capture from the user's Linux Mint machine. Do not invent or fabricate this capture.
+- A 1920×1080 RGBA screenshot of the actual `lwe-desktop HDMI-A-0 6557` X11 window was captured using `import -window 0x4a0002e`; `xwininfo` confirmed the window geometry. The ID is session-specific.
+- The image is attached to the 2026-11-29 conversation but is not yet committed to Git.
+- Stage 0 is partially complete: exact launch command, old engine commit, stable-run duration, FPS evidence and matching log remain outstanding. Do not invent these values.
 - Removed obsolete `scene/README-original-linux-wallpaperengine.md`, including stale install/runtime instructions. Removed unused `supportsaudioprocessing` and unused `schemecolor` from `scene/project.json`.
 - Audio is absent from runtime assets and metadata; do not add it again.
 
@@ -106,8 +107,8 @@ Read in order:
 7. .agents/skills/shader-porting/SKILL.md
 
 Complete **Stage 0 — visual baseline** using [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md) before renderer implementation. Audio is permanently out of scope and must not appear in future architecture, dependency or roadmap proposals:
-- obtain a reproducible screenshot of the old working scene at 1920×1080;
-- record exact command/configuration, FPS and render-scale;
+- [x] obtain a native 1920×1080 screenshot of the old renderer window;
+- [ ] record exact command/configuration, old engine commit, FPS and render-scale, plus matching runtime log;
 - confirm visual result at scale 0.55;
 - store the baseline and compare later renderer captures.
 
