@@ -49,7 +49,7 @@ At the time of this documentation update, the GitHub remote `main` had not yet r
 Before merging/pushing anything:
 1. Run `git status --short --branch` in the local target clone.
 2. Run `git log --graph --oneline --decorate --all -12`.
-3. Fetch `origin` and inspect the new remote `main) commit(s).
+3. Fetch `origin` and inspect the new remote `main` commit(s).
 4. Merge remote documentation changes into the local integration branch without overwriting local source/import work.
 5. Do not force-push.
 
