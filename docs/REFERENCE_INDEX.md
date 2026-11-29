@@ -1,5 +1,7 @@
 # Техническая документация и ссылки
 
+Статус репозитория и upstream integration: [UPSTREAM_FORK.md](UPSTREAM_FORK.md). Dependency policy/audit checklist: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md).
+
 Расширенная база знаний, сравнение источников и правила их применения: [KNOWLEDGE_BASE.md](KNOWLEDGE_BASE.md).
 
 Проверено: 2026-11-29. Ссылки ниже выбраны для конкретных подсистем Purple Hole Wallpapers. Предпочитать первичные спецификации и официальные API docs; поисковые статьи и agent-skill каталоги использовать только как дополнительный материал.
