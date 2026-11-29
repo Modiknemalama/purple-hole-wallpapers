@@ -52,7 +52,8 @@ Never let a generic skill override a project-specific invariant. Verify all API 
 
 ### Project-specific Vulkan invariants
 
-- Vulkan 1.2 baseline; do not make Vulkan 1.3/1.4 features mandatory without a deliberate architecture decision.
+- Vulkan 1.2 baseline through native Xlib surface; do not make Vulkan 1.3/1.4 features mandatory without a deliberate architecture decision.
+- Sokol App/GFX is not part of the target runtime.
 - First implementation uses traditional `VkRenderPass` / `VkFramebuffer`.
 - One graphics/present queue path must be verified against the actual Xlib surface.
 - Raymarch target: `VK_FORMAT_R16G16B16A16_SFLOAT` if both color-attachment and sampled-image format features are supported.
@@ -64,11 +65,27 @@ Never let a generic skill override a project-specific invariant. Verify all API 
 
 ### GPU memory allocation
 
+VMA is not currently selected for the target runtime. The scene uses a small, fixed resource set; begin with explicit allocation and add an allocator dependency only if needed.
+
 - [AMD GPUOpen — Vulkan Memory Allocator](https://gpuopen.com/vulkan-memory-allocator/) — official project page and releases.
 - [VMA Quick Start](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/quick_start.html) — allocator lifetime and initialization order.
 - [VMA FAQ](https://gpuopen-librariesandsdks.github.io/VulkanMemoryAllocator/html/faq.html) — allocation strategy and common questions.
 
 VMA is a memory-allocation helper, not a renderer abstraction. It does not remove responsibility for image layouts, synchronization, descriptors or resource lifetime. Pin the exact version used by the project and retain its license.
+
+## 3A. Sokol Vulkan assessment (reviewed 2026-11-29)
+
+The upstream engine at `dbc43d6447609a8845817fe0d5fb5bc473bee625` pins Sokol dependency `662761bc242382216f8d508cde3d5ee317cc34f3` (2026-08-17).
+
+Evidence from Sokol's own project:
+
+- The current [Sokol README](https://github.com/floooh/sokol#core-libraries) still labels Vulkan in `sokol_gfx.h` as experimental.
+- The [`sokol_app.h` platform matrix](https://github.com/floooh/sokol/blob/master/sokol_app.h) lists Linux+Vulkan as supported, but its footnote calls Vulkan highly experimental, identifies serious frame-pacing issues specifically on Windows+NVIDIA with FIFO presentation, and says swap interval is not supported on Vulkan.
+- The pinned Sokol revision also contains these caveats. They do **not** prove that RADV/NAVI10 has the cited Windows+NVIDIA frame-pacing bug; do not attribute that particular defect to the user's AMD GPU without a local reproduction.
+- [Issue #1542](https://github.com/floooh/sokol/issues/1542) lists missing HDR swapchain/framebuffer support for Linux+Vulkan. This concerns HDR display/swapchain output. It is distinct from an offscreen RGBA16F image sampled by the post pass. The GARGANTUA-Δ9 target is SDR output with an HDR intermediate image, so this issue is a limitation to know about, not proof that the required offscreen target cannot work.
+- [Issue #1391](https://github.com/floooh/sokol/issues/1391) records further Vulkan backend work, including barrier handling, allocator integration, multiple swapchain passes and native resource injection. It is an open TODO list, not a bug report for this particular scene.
+
+**Project decision:** use native Vulkan 1.2 + Xlib for the target runtime. The reason is the fixed, very small renderer scope and the need for explicit control over presentation, frame pacing, image formats and synchronization, not a claim that Sokol cannot run Vulkan on Linux. Keep Sokol in the upstream ancestry/reference history only; do not link Sokol App/GFX into the target executable. Reconsider only if a measured native-Vulkan implementation cost/defect outweighs the known Sokol limitations on the actual RX 5600 XT / RADV system.
 
 ## 4. Shader language and SPIR-V toolchain
 
@@ -83,7 +100,7 @@ VMA is a memory-allocation helper, not a renderer abstraction. It does not remov
 
 ### Project shader rules
 
-- Compile shaders at build time; runtime shader compilation is out of scope.
+- Compile shaders at build time with glslangValidator; runtime Slang or other shader compilation is out of scope.
 - Validate generated modules with `spirv-val --target-env vulkan1.2`.
 - Port the four original stages explicitly to Vulkan GLSL 450.
 - Preserve shader mathematics and visual output; keep API conversion separate from artistic changes.
