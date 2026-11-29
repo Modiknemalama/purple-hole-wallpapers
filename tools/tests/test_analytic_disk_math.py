@@ -86,6 +86,70 @@ def radial_envelope_gauss2(a, b):
         + legacy_smooth_radial_envelope(midpoint + offset)
     )
 
+def radial_band_cuts(p, d, start, end, boundaries):
+    a = d[0] * d[0] + d[1] * d[1]
+    half_b = p[0] * d[0] + p[1] * d[1]
+    cuts = [start, end]
+    if a >= 1.0e-8:
+        closest = -half_b / a
+        if start < closest < end:
+            cuts.append(closest)
+        p2 = p[0] * p[0] + p[1] * p[1]
+        for radius in boundaries:
+            c = p2 - radius * radius
+            discriminant = half_b * half_b - a * c
+            if discriminant >= 0.0:
+                root = math.sqrt(discriminant)
+                for value in ((-half_b - root) / a, (-half_b + root) / a):
+                    if start + 1.0e-10 < value < end - 1.0e-10:
+                        cuts.append(value)
+    return sorted(set(cuts))
+
+
+def banded_erf_disk_column(p, d, intervals, subdivisions_per_band=4):
+    rin, rout = 2.9, 10.8
+    boundaries = (
+        rin, rin + 0.45, rin + 0.35 * (rout - rin), rout * 0.62, rout
+    )
+    total = 0.0
+    for start, end in intervals:
+        cuts = radial_band_cuts(p, d, start, end, boundaries)
+        for band_start, band_end in zip(cuts, cuts[1:]):
+            ds = (band_end - band_start) / subdivisions_per_band
+            for i in range(subdivisions_per_band):
+                segment_start = band_start + i * ds
+                midpoint = segment_start + 0.5 * ds
+                x = p[0] + midpoint * d[0]
+                z = p[1] + midpoint * d[1]
+                radius = math.hypot(x, z)
+                height = 0.10 + 0.035 * radius
+                density = legacy_smooth_radial_envelope(radius)
+                y0 = p[2] + segment_start * d[2]
+                total += gaussian_column(y0, d[2], ds, height, density)
+    return total
+
+
+def reference_disk_column(p, d, intervals, steps=30000):
+    rin, rout = 2.9, 10.8
+    total = 0.0
+    for start, end in intervals:
+        n = max(2, steps + (steps % 2))
+        ds = (end - start) / n
+        def density_at(t):
+            x = p[0] + t * d[0]
+            z = p[1] + t * d[1]
+            y = p[2] + t * d[2]
+            radius = math.hypot(x, z)
+            height = 0.10 + 0.035 * radius
+            return legacy_smooth_radial_envelope(radius) * math.exp(
+                -1.4 * y * y / (height * height)
+            )
+        subtotal = density_at(start) + density_at(end)
+        for i in range(1, n):
+            subtotal += (4.0 if i & 1 else 2.0) * density_at(start + i * ds)
+        total += subtotal * ds / 3.0
+    return total
+
 class AnalyticDiskMathTests(unittest.TestCase):
     def test_annulus_crossing_produces_two_intervals(self):
         intervals = annulus_intervals((-6.0, 0.0), (1.0, 0.0), 12.0, 2.0, 5.0)
@@ -158,6 +222,25 @@ class AnalyticDiskMathTests(unittest.TestCase):
         )
         self.assertGreater(abs(single_midpoint - reference) / reference, 0.08)
         self.assertLess(abs(approximation - reference) / reference, 1.0e-4)
+    def test_banded_erf_column_converges_on_representative_ray_directions(self):
+        raw_cases = (
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.025)),
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.08)),
+            ((-6.0, 0.0, 0.8), (0.0, 0.0, -1.0)),
+            ((-10.8, 5.0, 0.6), (1.0, 0.0, -0.04)),
+        )
+        for position, direction in raw_cases:
+            length = math.sqrt(sum(component * component for component in direction))
+            direction = tuple(component / length for component in direction)
+            intervals = annulus_intervals(
+                position[:2], direction[:2], 30.0, 2.9, 10.8
+            )
+            reference = reference_disk_column(position, direction, intervals)
+            approximation = banded_erf_disk_column(
+                position, direction, intervals, subdivisions_per_band=4
+            )
+            relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
+            self.assertLess(relative_error, 5.0e-3)
 
 if __name__ == "__main__":
     unittest.main()
