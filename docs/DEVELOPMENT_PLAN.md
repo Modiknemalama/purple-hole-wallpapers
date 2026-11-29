@@ -5,7 +5,7 @@
 
 ## 1. Границы проекта
 
-Текущий первый шаг — Stage 0, протокол в [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md). До воспроизводимого эталонного кадра не менять математику сцены и не начинать shader port.
+Текущий первый шаг — Stage 0, протокол в [BASELINE_CAPTURE.md](BASELINE_CAPTURE.md). До завершения Stage 0 не менять математику сцены. Сам native screenshot 1920×1080 уже получен; запускная метаинформация ещё уточняется.
 
 Это именно форк кодовой базы linux-wallpaperengine, а не новый renderer с нуля и не launcher-обёртка. Мы сохраняем работающую архитектуру upstream, затем последовательно специализируем её под одну заранее известную сцену. Ветка/репозиторий проекта должны содержать весь необходимый runtime и собираться самостоятельно.
 
@@ -39,7 +39,7 @@
 
 ### Принцип
 
-Не переписывать уже существующие подсистемы до тех пор, пока аудит не покажет, что они мешают целевой реализации. Сначала получить полный воспроизводимый fork build на закреплённом upstream commit, затем убирать лишнее небольшими проверяемыми сериями изменений.
+Не переписывать полезные upstream подсистемы без причины, но и не сохранять абстракции только ради формального сходства с upstream. Цель — минимальный runtime для одной сцены. Если абстракция добавляет зависимость, ограничивает управление Vulkan/X11 или приносит универсальные функции, которые сцене не нужны, её следует удалить или заменить небольшим специализированным кодом.
 
 Порядок работы:
 
@@ -49,16 +49,16 @@
 4. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
 5. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
 6. Удалять по одной функциональной группе: отключить в build, удалить call sites/API, удалить зависимости, обновить тесты/документацию, собрать и проверить сцену.
-7. Только после минимизации и измерений решать, нужно ли заменять конкретный участок Sokol/Vulkan или X11 реализации собственным кодом.
+7. Graphics path уже имеет конкретное обоснование для замены: Sokol Vulkan остаётся экспериментальным и даёт недостаточно контроля над нужными нам frame pacing/present поведением. Целевой путь — собственный прямой Vulkan backend; upstream Sokol implementation сохраняется в истории/базовой точке, но не как обязательная часть итогового runtime.
 
 ### Что сохраняем в первую очередь
 
 - C++20 codebase, xmake build и структуру target-ов до обоснованного изменения build system;
-- Sokol app/GFX и существующий Vulkan backend;
+- полезные части upstream X11, monitor/output selection, EWMH, pointer/input и timing; graphics abstraction Sokol не является обязательной для сохранения;
 - X11 desktop backend, monitor/output selection и EWMH integration;
 - frame loop, frame limiter, timing, event handling и lifecycle;
-- существующую GPU resource/pipeline abstraction, shader compilation path и diagnostics;
-- 2D image layer/effect chain и named render targets, необходимые для двух проходов сцены;
+- source provenance, logger, signal/lifecycle helpers, timing/frame limiter и другие небольшие независимые utilities после проверки зависимостей;
+- алгоритмы/данные upstream для named render targets и shader passes как reference, но не Sokol GFX abstraction и не универсальный 2D layer/effect runtime;
 - проверенные upstream fixes, пока не доказана необходимость их переписать.
 
 ### Что специализируем
@@ -97,13 +97,33 @@
 - QuickJS для SceneScript;
 - miniaudio, media/video dependencies, cJSON, LZ4 и другие библиотеки для универсальных возможностей.
 
-Это означает, что текущая задача — не создавать Xlib window и Vulkan swapchain заново, а определить минимальный набор существующих upstream модулей, который обслуживает GARGANTUA-Δ9.
+Это означает, что upstream предоставляет исходную логику и reference implementation, но не готовую целевую архитектуру. Для одной фиксированной сцены мы сознательно удаляем Sokol App/GFX и строим небольшой native Xlib + Vulkan runtime. Сохраняем полезные части upstream там, где их можно отделить без протаскивания универсальных subsystem dependencies.
+
+### Почему не оставляем Sokol Vulkan
+
+Проверка актуальных материалов Sokol на 2026-11-29:
+
+- Официальный README всё ещё помечает Vulkan backend в `sokol_gfx.h` как experimental.
+- В `sokol_app.h` Linux+Vulkan перечислен как поддерживаемый target, но с общей пометкой highly experimental; серьёзная frame-pacing проблема отдельно указана для Windows+NVIDIA с FIFO, а swap interval отмечен как неподдерживаемый на Vulkan.
+- В upstream `linux-wallpaperengine` на изученном commit Sokol зафиксирован на `662761bc242382216f8d508cde3d5ee317cc34f3` (2026-08-17), а не на текущей версии Sokol.
+- В Sokol issue #1542 среди недостающих swapchain возможностей перечислен HDR для Linux+Vulkan. Это HDR вывод через swapchain, а не поддержка float intermediate texture. Для нашей сцены нужен RGBA16F intermediate target, но SDR финальный вывод.
+- Открытый Vulkan TODO issue #1391 перечисляет дальнейшую работу над barrier system, allocator integration/VMA, multi-swapchain passes и native resource injection. Это сигнал о продолжающемся развитии backend, а не доказательство конкретной ошибки на RX 5600 XT.
+
+Следовательно, корректная формулировка не «Sokol не работает на Linux» — Linux Vulkan backend существует. Риск в том, что он официально экспериментальный, его presentation controls ограничены, а проекту нужна предсказуемая работа на одном известном target. Серьёзный frame-pacing caveat из документации относится к Windows+NVIDIA; его нельзя выдавать за уже установленную проблему RADV/NAVI10.
+
+Ссылки на первичные источники: [Sokol README](https://github.com/floooh/sokol#core-libraries), [sokol_app.h feature/platform matrix](https://github.com/floooh/sokol/blob/master/sokol_app.h), [Sokol issue #1391](https://github.com/floooh/sokol/issues/1391), [Sokol issue #1542](https://github.com/floooh/sokol/issues/1542).
+
+**Решение проекта:** не включать Sokol App/GFX в целевой runtime. Реализовать узкий native Xlib + Vulkan 1.2 backend для двух фиксированных fullscreen passes. Использовать текущую upstream реализацию как источник алгоритмов и поведения, а не как архитектурную зависимость.
+
 
 ### Build strategy
 
-Сохранять xmake на начальном этапе. Сначала получить чистую сборку базового форка и затем уменьшать `xmake.lua` вместе с исходным кодом. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением подсистем.
+Сохранять xmake на начальном этапе. Удалять target dependencies вместе с неиспользуемыми исходниками. Переход на CMake не является целью сам по себе и не должен смешиваться с удалением графического backend.
 
-Sokol не удалять заранее: это существующий graphics/app layer upstream. Возможную замену оценивать отдельно по измеримому требованию — например, недоступная функция Vulkan, ошибка backend или доказанная потеря производительности.
+Итоговый target не должен линкуется с Sokol или Slang runtime. Шейдеры сцены (четыре GLSL stage) переводятся на Vulkan GLSL 450 и компилируются в SPIR-V при сборке с glslangValidator; spirv-val используется как build/test tool. На целевой системе остаются Vulkan loader/driver и X11 библиотеки.
+
+VMA не включать автоматически: для одного RGBA16F target на каждый frame slot, небольшого числа UBO/vertex resources и swapchain objects сначала использовать явное Vulkan memory allocation. Добавить VMA только при подтверждённой пользе.
+
 
 ### Предварительные target boundaries
 
