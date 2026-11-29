@@ -12,6 +12,7 @@ This is not a general-purpose Wallpaper Engine replacement. It will implement on
 - docs/REFERENCE_INDEX.md — concise index of technical references.
 - docs/KNOWLEDGE_BASE.md — expanded developer knowledge base, source hierarchy and Agent Skills catalog review.
 - docs/CHAT_HANDOFF.md — compact handoff document for a new AI chat.
+- docs/BASELINE_CAPTURE.md — reproducible old-renderer screenshot procedure and acceptance checklist.
 - .agents/skills/ — project-specific instructions for AI coding agents.
 
 The original scene.pkg package and ambient WAV were removed. The new application will not load PKG files and will never implement audio. The original source history remains available in Git.
@@ -44,5 +45,6 @@ Runtime-only removals in this repository do not modify the source repository.
 1. Read AGENTS.md.
 2. Read docs/CHAT_HANDOFF.md.
 3. Read docs/DEVELOPMENT_PLAN.md.
-4. Read docs/KNOWLEDGE_BASE.md when choosing or changing a technology.
-5. Load the relevant skill from .agents/skills/ before implementing a subsystem.
+4. Complete docs/BASELINE_CAPTURE.md before renderer implementation.
+5. Read docs/KNOWLEDGE_BASE.md when choosing or changing a technology.
+6. Load the relevant skill from .agents/skills/ before implementing a subsystem.
