@@ -11,6 +11,10 @@
 
 ## Последнее подтверждённое состояние
 
+Последний проверенный commit с планом и очисткой audio/PKG: [9ad8c803114aaefabcb9c7e7ac941adf3c52762b](https://github.com/Modiknemalama/purple-hole-wallpapers/commit/9ad8c803114aaefabcb9c7e7ac941adf3c52762b). После него handoff был дополнен результатами проверки. Перед продолжением всё равно проверь актуальный HEAD ветки main.
+
+В этом изменении удалены sound layer и sound property из scene JSON, WAV и scene.pkg. Код сцены теперь содержит один визуальный объект. Сборка не запускалась: исходники приложения ещё не созданы.
+
 В репозитории есть:
 - исходные файлы сцены (scene JSON, project JSON, effects/materials, четыре GLSL stage, preview/reference images);
 - исследование upstream linux-wallpaperengine;
