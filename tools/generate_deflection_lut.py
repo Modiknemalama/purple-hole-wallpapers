@@ -149,6 +149,18 @@ def interpolate_table(values: list[float], impact: float, b_critical: float,
     return values[i0] * (1.0 - fraction) + values[i1] * fraction
 
 
+def encode_table(values: list[float], mass: float, observer_radius: float,
+                 b_critical: float, b_max: float, epsilon: float,
+                 b_split: float, low_fraction: float) -> bytes:
+    """Serialize the versioned LUT header and little-endian float32 payload."""
+    header = struct.pack(
+        "<8sII7d", MAGIC, VERSION, len(values), mass, observer_radius,
+        b_critical, b_max, epsilon, b_split, low_fraction
+    )
+    payload = struct.pack(f"<{len(values)}f", *values)
+    return header + payload
+
+
 def generate(count: int, mass: float, observer_radius: float, epsilon: float,
              b_split: float, b_max: float, low_fraction: float,
              steps: int) -> tuple[list[float], float, float]:
@@ -202,14 +214,12 @@ def main() -> None:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     # Header: magic[8], version, count, mass, observer radius, b-critical,
     # b-max, epsilon, b-split, low-fraction. Payload is float32 values.
-    header = struct.pack(
-        "<8sII7d", MAGIC, VERSION, args.count, args.mass,
-        args.observer_radius, b_critical, b_max, args.epsilon,
-        b_split, args.low_fraction
+    encoded = encode_table(
+        values, args.mass, args.observer_radius, b_critical, b_max,
+        args.epsilon, b_split, args.low_fraction
     )
-    payload = struct.pack(f"<{args.count}f", *values)
-    args.output.write_bytes(header + payload)
-    print(f"wrote {args.output} ({len(header) + len(payload)} bytes)")
+    args.output.write_bytes(encoded)
+    print(f"wrote {args.output} ({len(encoded)} bytes)")
     print(
         f"samples={args.count} b_critical={b_critical:.9f} "
         f"b_min={b_min:.9f} b_split={b_split:.9f} "
