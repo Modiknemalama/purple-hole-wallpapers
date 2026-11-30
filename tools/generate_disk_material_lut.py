@@ -146,6 +146,8 @@ def apply_directional_source(
         raise ValueError("require finite color_mix and 0 < rin < rout")
     if len(source) != 3 or not all(math.isfinite(value) for value in source):
         raise ValueError("source must contain three finite channels")
+    if toward == 0.0:
+        return source
 
     tint_zero = disk_tint(radius, 0.0, rin, rout, color_mix)
     tint_directional = disk_tint(radius, toward, rin, rout, color_mix)
