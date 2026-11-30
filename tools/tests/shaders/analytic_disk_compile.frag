@@ -44,6 +44,10 @@ void main()
     vec3 radiance = gargIntegratedDiskRadiance(vec3(1.0), opacity);
 
     // Keep the complete helper call graph live in this compile-only fixture.
-    vec3 diagnostics = vec3(float(rayStatus), float(intervalCount), impact + deflection);
-    outColor = vec4(radiance + diagnostics * 0.0 + (interval0.xxx + interval1.xxx) * 0.0, 1.0);
+    vec3 diagnostics = vec3(
+        float(rayStatus),
+        float(intervalCount),
+        impact + deflection + interval0.x + interval0.y + interval1.x + interval1.y
+    );
+    outColor = vec4(radiance + diagnostics * 1.0e-20, 1.0);
 }
