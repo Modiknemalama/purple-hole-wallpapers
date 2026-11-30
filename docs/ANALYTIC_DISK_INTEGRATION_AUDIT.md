@@ -217,3 +217,22 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 5. Only after those CPU checks and image comparisons, port the LUT and quadrature into Vulkan GLSL 450 Scene Render; validate descriptor layout, image format/upload, shader compilation and float32 behavior.
 6. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
 Do not restore the old disk volume branch.
+
+
+## 11. Directional source correction and two-leg transfer tests
+
+The offline generator already contains `apply_directional_source(S0, r, toward)`. It applies the legacy base-material correction
+
+`beamF(toward) * diskTint(r,toward) / diskTint(r,0)`
+
+to the calibrated source function only; it does not change `K(r)` or optical depth. This was previously documented as pending, but the code existed without dedicated regression coverage. The helper now validates finite positive radius, finite RGB input, finite material parameters, and the physical dot-product domain `toward ∈ [-1,1]`. It rejects non-finite, non-positive or near-zero tint channels before division instead of allowing an unstable ratio to reach the renderer.
+
+The material-LUT tests now check the correction against the explicit legacy formula at negative, zero and positive `toward`, verify that `toward=0` is exactly the identity, and exercise invalid dot products and the near-zero tint guard.
+
+The transfer reference now accepts groups of ordered quadrature nodes, with a separate `toward` value for each ray leg. It keeps a single accumulated radiance and transmittance while moving from one group to the next. Added CPU regressions cover:
+
+- Reversing the same geometric path, which changes the sign of `d_y`, preserves the integrated optical depth within a 0.3% tolerance, and keeps nodes sorted by increasing path distance in both directions.
+- A synthetic two-leg broken ray with different directional source corrections on each leg. Its combined result must equal the first leg plus the second leg attenuated by the first leg's remaining transmittance.
+- Directional source changes must not affect total optical depth or final transmittance.
+
+These are CPU reference tests, not a validation of the actual lens-bent trajectory or shader implementation. The transfer model still samples the radial profile at the current quadrature-node radius and assumes the direction correction is constant within each straight ray leg. No SPIR-V compilation, descriptor binding, Vulkan upload, GPU screenshot comparison or timing has been performed. The next acceptance step remains scene-level integration and deterministic visual A/B capture, not a claim that the analytic disk is already rendered by the native application.
