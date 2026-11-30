@@ -150,6 +150,256 @@ def reference_disk_column(p, d, intervals, steps=30000):
         total += subtotal * ds / 3.0
     return total
 
+GAUSS2 = ((-1.0 / math.sqrt(3.0), 1.0), (1.0 / math.sqrt(3.0), 1.0))
+GAUSS3 = (
+    (-math.sqrt(3.0 / 5.0), 5.0 / 9.0),
+    (0.0, 8.0 / 9.0),
+    (math.sqrt(3.0 / 5.0), 5.0 / 9.0),
+)
+
+
+def integrate_gauss_legendre(function, start, end, nodes):
+    midpoint = 0.5 * (start + end)
+    half = 0.5 * (end - start)
+    return half * sum(
+        weight * function(midpoint + half * node)
+        for node, weight in nodes
+    )
+
+
+def legacy_disk_heat(radius):
+    rin = 2.9
+    return ((rin / radius) ** 2.2 * 3.2 + 0.15) * math.sqrt(
+        max(0.05, 1.0 - 1.0 / radius)
+    )
+
+
+def shader_hash13(point, seed=7.3):
+    q = [fract((component + seed * 0.317) * 0.1031) for component in point]
+    dot_value = (
+        q[0] * (q[1] + 33.33)
+        + q[1] * (q[2] + 33.33)
+        + q[2] * (q[0] + 33.33)
+    )
+    q = [component + dot_value for component in q]
+    return fract((q[0] + q[1]) * q[2])
+
+
+def shader_pnoise(point, period, seed=7.3):
+    cell = [math.floor(component) for component in point]
+    fraction = [fract(component) for component in point]
+    fraction = [value * value * (3.0 - 2.0 * value) for value in fraction]
+
+    def lattice(dx, dy, dz):
+        integer_point = [cell[0] + dx, cell[1] + dy, cell[2] + dz]
+        integer_point[2] %= period
+        return shader_hash13(integer_point, seed)
+
+    n000 = lattice(0, 0, 0)
+    n100 = lattice(1, 0, 0)
+    n010 = lattice(0, 1, 0)
+    n110 = lattice(1, 1, 0)
+    n001 = lattice(0, 0, 1)
+    n101 = lattice(1, 0, 1)
+    n011 = lattice(0, 1, 1)
+    n111 = lattice(1, 1, 1)
+
+    def mix(a, b, t):
+        return a * (1.0 - t) + b * t
+
+    lower = mix(
+        mix(n000, n100, fraction[0]),
+        mix(n010, n110, fraction[0]),
+        fraction[1],
+    )
+    upper = mix(
+        mix(n001, n101, fraction[0]),
+        mix(n011, n111, fraction[0]),
+        fraction[1],
+    )
+    return mix(lower, upper, fraction[2])
+
+
+def shader_pfbm(point, period, seed=7.3):
+    value = 0.0
+    amplitude = 0.5
+    for _ in range(4):
+        value += amplitude * shader_pnoise(point, period, seed)
+        point = tuple(component * 2.0 for component in point)
+        period *= 2.0
+        amplitude *= 0.5
+    return value
+
+
+def procedural_disk_density(x, z, phase, seed=7.3, direction=1.0):
+    rin, rout = 2.9, 10.8
+    radius = math.hypot(x, z)
+    if radius < rin or radius > rout:
+        return 0.0
+    edge = smoothstep(rin, rin + 0.45, radius) * (
+        1.0 - smoothstep(rout * 0.62, rout, radius)
+    )
+    winding = 3.5 * (rin / radius) ** 1.5 + 0.999
+    lower_band = math.floor(winding)
+    blend = smoothstep(0.0, 1.0, fract(winding))
+
+    def rotate(px, pz, angle):
+        c, s = math.cos(angle), math.sin(angle)
+        return (c * px - s * pz, s * px + c * pz)
+
+    a0 = 2.0 * math.pi * phase * lower_band * direction
+    a1 = 2.0 * math.pi * phase * (lower_band + 1.0) * direction
+    q0 = rotate(x, z, -a0)
+    q1 = rotate(x, z, -a1)
+    time_z = phase * 4.0
+    d0 = shader_pfbm((q0[0] * 1.35, q0[1] * 1.35, time_z), 4.0, seed)
+    d1 = shader_pfbm((q1[0] * 1.35, q1[1] * 1.35, time_z), 4.0, seed)
+    swirl = d0 * (1.0 - blend) + d1 * blend
+    grooves = shader_pnoise((radius * 9.0, 0.37, time_z), 4.0, seed)
+    return edge * (0.35 + 1.3 * max(swirl, 0.0) ** 1.6) * (
+        0.55 + 0.45 * grooves
+    )
+
+
+def disk_density_at(x, z, radius, procedural_phase=None):
+    if procedural_phase is None:
+        return legacy_smooth_radial_envelope(radius)
+    return legacy_disk_heat(radius) * procedural_disk_density(
+        x, z, procedural_phase
+    )
+
+
+def reference_disk_column_profile(
+    position, direction, intervals, procedural_phase=None, steps=12000
+):
+    total = 0.0
+    for start, end in intervals:
+        count = max(2, steps + (steps % 2))
+        step = (end - start) / count
+
+        def sample(t):
+            x = position[0] + t * direction[0]
+            z = position[1] + t * direction[1]
+            y = position[2] + t * direction[2]
+            radius = math.hypot(x, z)
+            height = 0.10 + 0.035 * radius
+            density = disk_density_at(x, z, radius, procedural_phase)
+            return density * math.exp(-1.4 * y * y / (height * height))
+
+        subtotal = sample(start) + sample(end)
+        for i in range(1, count):
+            subtotal += (4.0 if i & 1 else 2.0) * sample(start + i * step)
+        total += subtotal * step / 3.0
+    return total
+
+
+def gaussian_coordinate_disk_column(
+    position, direction, intervals, radial_step_max=2.0,
+    max_subsegments=4, procedural_phase=None
+):
+    """Fixed Gaussian-coordinate quadrature; returns (column, sample_count)."""
+    total = 0.0
+    sample_count = 0
+    radial_speed = math.hypot(direction[0], direction[1])
+
+    for interval_start, interval_end in intervals:
+        cuts = radial_band_cuts(
+            position[:2], direction[:2], interval_start, interval_end,
+            (2.9, 3.35, 2.9 + 0.35 * (10.8 - 2.9), 10.8 * 0.62, 10.8),
+        )
+        for band_start, band_end in zip(cuts, cuts[1:]):
+            def radius_at(t):
+                return math.hypot(
+                    position[0] + t * direction[0],
+                    position[1] + t * direction[1],
+                )
+
+            # For a truly vertical segment, radial density and scale height are
+            # constant. Keep the exact erf integral rather than quadraturing it.
+            if radial_speed < 1.0e-8:
+                radius = radius_at(0.5 * (band_start + band_end))
+                x = position[0] + 0.5 * (band_start + band_end) * direction[0]
+                z = position[1] + 0.5 * (band_start + band_end) * direction[1]
+                height = 0.10 + 0.035 * radius
+                density = disk_density_at(x, z, radius, procedural_phase)
+                total += gaussian_column(
+                    position[2] + band_start * direction[2],
+                    direction[2], band_end - band_start, height, density
+                )
+                sample_count += 1
+                continue
+
+            radial_change = abs(radius_at(band_end) - radius_at(band_start))
+            subdivisions = max(
+                1, min(max_subsegments, math.ceil(radial_change / radial_step_max))
+            )
+            segment_length = (band_end - band_start) / subdivisions
+
+            for sub_index in range(subdivisions):
+                start = band_start + sub_index * segment_length
+                end = start + segment_length
+                vertical_direction = direction[2]
+                midpoint = 0.5 * (start + end)
+                if abs(vertical_direction) > 1.0e-8:
+                    nearest_plane = min(
+                        max(-position[2] / vertical_direction, start), end
+                    )
+                else:
+                    nearest_plane = midpoint
+                reference_height = 0.10 + 0.035 * radius_at(nearest_plane)
+
+                if (abs(vertical_direction) * segment_length < 0.5 * reference_height
+                        or abs(vertical_direction) <= 1.0e-8):
+                    def along_ray(t):
+                        x = position[0] + t * direction[0]
+                        z = position[1] + t * direction[1]
+                        y = position[2] + t * vertical_direction
+                        radius = math.hypot(x, z)
+                        height = 0.10 + 0.035 * radius
+                        density = disk_density_at(x, z, radius, procedural_phase)
+                        return density * math.exp(-1.4 * y * y / (height * height))
+
+                    total += integrate_gauss_legendre(along_ray, start, end, GAUSS3)
+                    sample_count += 3
+                    continue
+
+                # In steep segments, use x=sqrt(1.4)*y/H_ref so the narrow
+                # vertical Gaussian is resolved in a bounded coordinate range.
+                scale = math.sqrt(1.4) / reference_height
+                x0 = scale * (position[2] + start * vertical_direction)
+                x1 = scale * (position[2] + end * vertical_direction)
+                x_start, x_end = sorted((x0, x1))
+                x_start = max(x_start, -4.0)
+                x_end = min(x_end, 4.0)
+                if x_end <= x_start:
+                    continue
+
+                x_cuts = [x_start] + [
+                    cut for cut in (-2.0, 0.0, 2.0)
+                    if x_start < cut < x_end
+                ] + [x_end]
+
+                for xa, xb in zip(x_cuts, x_cuts[1:]):
+                    def across_vertical_gaussian(x_value):
+                        y = reference_height * x_value / math.sqrt(1.4)
+                        t = start + (y - (position[2] + start * vertical_direction)) / vertical_direction
+                        px = position[0] + t * direction[0]
+                        pz = position[1] + t * direction[1]
+                        radius = math.hypot(px, pz)
+                        height = 0.10 + 0.035 * radius
+                        density = disk_density_at(px, pz, radius, procedural_phase)
+                        correction = math.exp(
+                            -1.4 * y * y / (height * height) + x_value * x_value
+                        )
+                        return math.exp(-x_value * x_value) * density * correction
+
+                    total += integrate_gauss_legendre(
+                        across_vertical_gaussian, xa, xb, GAUSS3
+                    ) * reference_height / (math.sqrt(1.4) * abs(vertical_direction))
+                    sample_count += 3
+
+    return total, sample_count
+
 class AnalyticDiskMathTests(unittest.TestCase):
     def test_annulus_crossing_produces_two_intervals(self):
         intervals = annulus_intervals((-6.0, 0.0), (1.0, 0.0), 12.0, 2.0, 5.0)
