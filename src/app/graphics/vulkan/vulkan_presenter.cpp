@@ -311,7 +311,6 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
     const bool present_suboptimal = result == VK_SUBOPTIMAL_KHR;
     const bool present_out_of_date = result == VK_ERROR_OUT_OF_DATE_KHR;
 
-    ++presented_frames_;
     current_frame_ = (current_frame_ + 1U) % kFramesInFlight;
 
     if (present_out_of_date) {
@@ -324,6 +323,7 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
     }
 
     presented = true;
+    ++presented_frames_;
     if (acquire_suboptimal || present_suboptimal) {
         notifyResize("acquire/present returned SUBOPTIMAL");
     }

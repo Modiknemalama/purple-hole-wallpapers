@@ -63,7 +63,19 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 - Use timestamp queries to measure Scene Render and post independently.
 - Treat validation errors and synchronization warnings as blockers, not noise.
 
-## Current first-present checkpoint and next stage
+## Current continuous-presenter checkpoint
+
+- One-shot dark-purple frame is user-confirmed visible on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
+- Continuous clear presenter exists in `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`; CI compile is green. Real GPU run and resize test are still pending.
+- It uses two frame slots and per-swapchain-image present-wait semaphores. Track image fences by acquired image index.
+- The frame fence is reset only after successful image acquisition and immediately before queue submission.
+- Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
+- Zero-sized extent pauses acquisition; Xlib ConfigureNotify/RandR events mark the swapchain dirty.
+- No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
+- `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
+- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until the user confirms the continuous loop and resize behavior on the target device.
+
+
 
 - First swapchain frame is user-confirmed visible on the RX 5600 XT under Cinnamon/X11, including while Nemo Desktop is running. The live observation used a 30-second bounded run; a five-second run was inconclusive to the observer.
 - Current one-shot harness is diagnostic only. It must not be mistaken for the application frame loop.
