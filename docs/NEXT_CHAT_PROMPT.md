@@ -247,3 +247,17 @@ The absence of this ref in GitHub is a session access limitation, not project so
 Сохраняем полезные CLI/app policy, CPU update/time/input, scene math/camera/animation, pure parsing и необходимые CPU asset decoders. Заменяем Sokol App window lifecycle и Sokol GFX resources/passes на Xlib + собственный Vulkan 1.2 context/device/queues/swapchain/command buffers/synchronization/render targets. X11 plugin — лишь набор вспомогательных XRandR/EWMH/pointer операций вокруг уже существующего Sokol окна. GpuDeviceManager только перечисляет physical devices через отдельный VkInstance; это не renderer. Scene2DRuntime/Layer/ImageLayer и AssetManager содержат Sokol handles, поэтому их нельзя считать backend-neutral. Slang используется для runtime shader compilation; целевой путь — GLSL 450 → SPIR-V at build time.
 
 Полная карта: docs/NATIVE_BACKEND_MIGRATION_MAP.md. Первый code этап после доступа к точному local tree: baseline/ancestry check, затем CPU-only C++ LUT reader и tests в существующем xmake project. Не переходить к RX 5600 XT до working native app с LUT sampling.
+
+
+## Latest live verification — 2026-11-30 (Actions #51)
+
+This checkpoint supersedes the older run-#42 observation in section 9.
+
+- PR #2 is still open/draft. Its verified source/test commit is `af9e4223ed091aa1a09143fa2414de84cab57e30` on `work/analytic-lensing-coordinate-fix`.
+- GitHub Actions run [#51](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46469689085) passed on that exact commit: all 46 Python tests, Vulkan 1.2 compilation of the analytic helper include fixture, and SPIR-V validation.
+- The run does not compile or execute the native C++ application and does not validate the actual Scene Render entry point, Vulkan descriptors, 1D image upload, GPU output or timing.
+- PR #3 is still open/draft at head `66547c0380949f8df8e6094c9336998f9a1eb67f`. Neither PR has been merged.
+- The six published branches remain the documentation/prototype branches; `integration/upstream-azpepoze-dbc43d6` is not present remotely. The user-confirmed 497-file C++20/xmake tree exists locally and must be obtained without force-pushing or including uncommitted work unexpectedly.
+- No RX 5600 XT test is justified yet.
+
+**Continue:** obtain the exact committed local integration tree via a normal non-force branch push or git bundle. Then inspect its HEAD, both parents/ancestry, working-tree changes and overlap with PR #2 before implementing the C++20 LUT reader in the existing application. Do not re-import upstream or create a separate demo runtime. Keep the two-pass Scene Render → HDR RGBA16F → Post path and keep the old volume raymarch disabled.
