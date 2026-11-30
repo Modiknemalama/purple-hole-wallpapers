@@ -256,6 +256,12 @@ def generate_profile(
 ) -> tuple[list[tuple[float, float, float, float]], list[float], list[tuple[float, float, float]]]:
     if count < 16 or angle_samples < 8 or phase_samples < 4:
         raise ValueError("require count>=16, angle_samples>=8, phase_samples>=4")
+    parameters = (
+        seed, color_mix, rin, rout, height_base, height_slope,
+        alpha_scale, max_alpha
+    )
+    if not all(math.isfinite(value) for value in parameters):
+        raise ValueError("all material parameters must be finite")
     if not (0.0 < rin < rout):
         raise ValueError("require 0 < rin < rout")
     if not (height_base > 0.0 and height_slope >= 0.0):
