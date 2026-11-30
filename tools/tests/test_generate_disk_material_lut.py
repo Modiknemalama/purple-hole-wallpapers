@@ -61,7 +61,7 @@ class DiskMaterialLutTests(unittest.TestCase):
         self.assertEqual(middle, (2.0, 1.0, 2.0, 3.0))
 
     def test_binary_encoder_serializes_real_profile_entries(self):
-        entries, _, _ = LUT.generate_profile(
+        entries, alphas, radiances = LUT.generate_profile(
             count=16, angle_samples=8, phase_samples=4
         )
         raw = LUT.encode_profile(
@@ -91,6 +91,18 @@ class DiskMaterialLutTests(unittest.TestCase):
         self.assertAlmostEqual(max_alpha, LUT.DEFAULT_MAX_ALPHA)
         payload = struct.unpack_from("<64f", saved, LUT.HEADER_SIZE)
         self.assertTrue(all(math.isfinite(value) for value in payload))
+        decoded = [tuple(payload[i:i + 4]) for i in range(0, len(payload), 4)]
+        for index in (3, 6, 9, 12):
+            radius = LUT.DEFAULT_RIN + (
+                LUT.DEFAULT_ROUT - LUT.DEFAULT_RIN
+            ) * index / (len(decoded) - 1)
+            extinction, sr, sg, sb = decoded[index]
+            height = LUT.DEFAULT_HEIGHT_BASE + LUT.DEFAULT_HEIGHT_SLOPE * radius
+            tau = extinction * height * LUT.GARG_SQRT_PI_OVER_ONE_POINT_FOUR
+            alpha32 = 1.0 - math.exp(-tau)
+            self.assertAlmostEqual(alpha32, alphas[index], delta=2.0e-6)
+            for source, target in zip((sr, sg, sb), radiances[index]):
+                self.assertAlmostEqual(source * alpha32, target, delta=2.0e-6)
 
     def test_profile_averaging_converges_with_more_angle_and_phase_samples(self):
         radius = 9.0
