@@ -548,6 +548,33 @@ class AnalyticDiskMathTests(unittest.TestCase):
             )
             relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
             self.assertLess(relative_error, 5.0e-3)
+    def test_quadrature_nodes_are_sorted_in_front_to_back_ray_order(self):
+        cases = (
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, 0.2)),
+            ((-10.8, 0.0, -0.5), (1.0, 0.0, -0.2)),
+        )
+        columns = []
+        for position, raw_direction in cases:
+            length = math.sqrt(sum(value * value for value in raw_direction))
+            direction = tuple(value / length for value in raw_direction)
+            intervals = annulus_intervals(
+                position[:2], direction[:2], 30.0, 2.9, 10.8
+            )
+            nodes = gaussian_coordinate_quadrature_nodes(
+                position, direction, intervals
+            )
+            distances = [node[0] for node in nodes]
+            self.assertTrue(all(
+                distances[i] <= distances[i + 1]
+                for i in range(len(distances) - 1)
+            ))
+            self.assertTrue(all(node[1] > 0.0 for node in nodes))
+            columns.append(sum(
+                disk_density_at(node[2], node[3], node[5]) * node[1]
+                for node in nodes
+            ))
+        self.assertAlmostEqual(columns[0], columns[1], delta=1.0e-8)
+
     def test_gaussian_coordinate_quadrature_matches_smooth_profile_reference(self):
         raw_cases = (
             ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.025)),
