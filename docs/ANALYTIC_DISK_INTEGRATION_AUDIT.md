@@ -91,28 +91,28 @@ The old plane-crossing compositor uses `col += ds.rgb * T` and `T *= 1-ds.a`. Th
 Let `D_core(r,φ,t)` be the **smoothed** core density, after removing high-frequency surface detail and decorative overlays. For the vertical Gaussian profile
 
 \[
-\\rho(y)=D_{\\mathrm{core}}\\exp(-1.4y^2/H^2),
+\rho(y)=D_{\mathrm{core}}\exp(-1.4y^2/H^2),
 \]
 
 the normal-incidence column is
 
 \[
-C_\\perp=D_{\\mathrm{core}}H\\sqrt{\\pi/1.4}.
+C_\perp=D_{\mathrm{core}}H\sqrt{\pi/1.4}.
 \]
 
 To match the old plane alpha at a chosen reference state, define
 
 \[
-A_\\perp=\\operatorname{clamp}(2.2D_{\\mathrm{core}},0,0.95),
-\\qquad \\tau_\\perp=-\\ln(1-A_\\perp),
-\\qquad \\kappa=\\tau_\\perp/C_\\perp.
+A_\perp=\operatorname{clamp}(2.2D_{\mathrm{core}},0,0.95),
+\qquad \tau_\perp=-\ln(1-A_\perp),
+\qquad \kappa=\tau_\perp/C_\perp.
 \]
 
 Then choose the source function
 
 \[
-S= L_{\\mathrm{surface}}/A_\\perp,
-\\qquad j=\\kappa S,
+S= L_{\mathrm{surface}}/A_\perp,
+\qquad j=\kappa S,
 \]
 
 where `L_surface` is the core-only RGB contribution extracted from `diskSample()` (not arcs, holograms, glitch chroma or meteors). The vertical emergent contribution is then `S*(1-exp(-tau_perp)) = L_surface` by construction. Guard the `D_core→0` limit analytically or use a small epsilon; do not divide by zero. This is a proposed material-matching calibration, not a claim that the original surface shader was physically volumetric.
@@ -120,8 +120,8 @@ where `L_surface` is the core-only RGB contribution extracted from `diskSample()
 For each ordered quadrature node with path weight `w_i`, evaluate `rho_i`, `kappa_i` and `S_i` from the same material state, then form `delta_tau_i = kappa_i * rho_i * w_i`. Composite
 
 \[
-\\Delta L_i=T_iS_i(1-e^{-\\Delta\\tau_i}),
-\\qquad T_{i+1}=T_i e^{-\\Delta\\tau_i}.
+\Delta L_i=T_iS_i(1-e^{-\Delta\tau_i}),
+\qquad T_{i+1}=T_i e^{-\Delta\tau_i}.
 \]
 
 Use one `T` across every node, every annulus interval, and both legs of the broken ray. Do not reset transmittance at the second leg. A CPU regression now checks that reversing two colored segments changes radiance but leaves total transmittance invariant.
