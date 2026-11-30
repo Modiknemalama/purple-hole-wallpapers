@@ -239,9 +239,14 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
     }
 
     std::uint32_t image_index = 0;
-    result = vkAcquireNextImageKHR(context_->device(), swapchain_,
-                                   std::numeric_limits<std::uint64_t>::max(),
+    // Keep acquire bounded so the X11 event loop can observe minimization,
+    // output changes and close requests even when the surface stops producing images.
+    constexpr std::uint64_t kAcquirePollTimeoutNs = 100'000'000ULL;
+    result = vkAcquireNextImageKHR(context_->device(), swapchain_, kAcquirePollTimeoutNs,
                                    frame.image_available, VK_NULL_HANDLE, &image_index);
+    if (result == VK_TIMEOUT) {
+        return true;
+    }
     if (result == VK_ERROR_OUT_OF_DATE_KHR) {
         notifyResize("vkAcquireNextImageKHR returned OUT_OF_DATE");
         return true;  // The frame fence remains signaled; do not reset it here.
@@ -411,7 +416,9 @@ bool VulkanPresenter::recreateSwapchain(std::uint32_t width, std::uint32_t heigh
     create_info.clipped = VK_TRUE;
     create_info.oldSwapchain = swapchain_;
 
-    std::cout << "[Vulkan][INFO] Recreating swapchain (" << resize_reason_ << ") for "
+    const bool replacing_swapchain = swapchain_ != VK_NULL_HANDLE;
+    std::cout << "[Vulkan][INFO] " << (replacing_swapchain ? "Recreating" : "Creating")
+              << " swapchain (" << resize_reason_ << ") for "
               << new_extent.width << 'x' << new_extent.height << ".\n";
 
     // This is a rare resize/shutdown path, not part of the steady-state frame loop.
@@ -451,7 +458,9 @@ bool VulkanPresenter::recreateSwapchain(std::uint32_t width, std::uint32_t heigh
     swapchain_dirty_ = false;
     paused_ = false;
     resize_reason_ = "none";
-    ++swapchain_recreations_;
+    if (replacing_swapchain) {
+        ++swapchain_recreations_;
+    }
 
     std::cout << "[Vulkan][INFO] Swapchain ready: " << extent_.width << 'x' << extent_.height
               << ", " << swapchain_images_.size() << " images, "

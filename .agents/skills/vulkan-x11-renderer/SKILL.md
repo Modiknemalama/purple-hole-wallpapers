@@ -69,29 +69,13 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 - Continuous clear presenter exists in `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`; CI compile is green. Real GPU run and resize test are still pending.
 - It uses two frame slots and per-swapchain-image present-wait semaphores. Track image fences by acquired image index.
 - The frame fence is reset only after successful image acquisition and immediately before queue submission.
+- Image acquisition uses a bounded 100 ms timeout so the X11 event loop can process minimize, resize and close events.
 - Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
 - Zero-sized extent pauses acquisition; Xlib ConfigureNotify/RandR events mark the swapchain dirty.
 - No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
 - `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
+- Recreation diagnostics exclude initial swapchain creation.
 - Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until the user confirms the continuous loop and resize behavior on the target device.
-
-
-
-- First swapchain frame is user-confirmed visible on the RX 5600 XT under Cinnamon/X11, including while Nemo Desktop is running. The live observation used a 30-second bounded run; a five-second run was inconclusive to the observer.
-- Current one-shot harness is diagnostic only. It must not be mistaken for the application frame loop.
-- The next stage is a continuously presented clear frame with swapchain recreation and two frame slots.
-
-### Synchronization rules for the continuous presenter
-
-- Frame-slot resources: one acquire semaphore, one primary command buffer and one initially-signaled submission fence per slot.
-- Swapchain-image resources: one render-finished/present-wait semaphore per swapchain image, plus one image-in-flight fence entry per image.
-- Do not index present-wait semaphores by frame slot. A graphics submission fence does not prove that `vkQueuePresentKHR` has finished waiting on that semaphore. Use the acquired image index to select the present semaphore.
-- Wait for the current frame fence before reusing its command buffer/acquire semaphore. After acquiring an image, wait for the fence currently associated with that image before writing it.
-- Do not reset the frame fence until a successful acquire has occurred and the frame is definitely going to be submitted; otherwise an OUT_OF_DATE acquire can leave the fence unsignaled forever.
-- Never put `vkQueueWaitIdle` or `vkDeviceWaitIdle` in the steady-state frame loop. A blocking idle wait is acceptable only in a controlled recreation/shutdown path while the fallback lifetime strategy is being used.
-- Handle both `VK_ERROR_OUT_OF_DATE_KHR` and `VK_SUBOPTIMAL_KHR` from acquire/present. Query current output/window extent on recreation; zero extent means pause acquisition rather than building a 0×0 swapchain.
-- Pass the previous handle as `oldSwapchain` when creating a replacement. Recreate image-count-dependent image views, framebuffers, present semaphores and image-fence map.
-- Prefer `VK_EXT_swapchain_maintenance1` present fences when supported. Otherwise explicitly document the selected Vulkan 1.2-compatible semaphore/swapchain retirement strategy; do not assert that a frame fence alone makes present resources reusable.
 
 ## Keep the implementation small
 

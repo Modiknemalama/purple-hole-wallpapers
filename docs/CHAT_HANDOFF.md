@@ -24,12 +24,14 @@ Current implementation details:
 - One render-finished semaphore per swapchain image, indexed by the acquired image index.
 - Image-in-flight fence map.
 - Reset the frame fence only after a successful acquire, immediately before submit.
+- Uses a bounded 100 ms acquire timeout so the X11 event loop remains responsive while minimized or waiting for surface images.
 - Handles acquire/present OUT_OF_DATE and SUBOPTIMAL by marking the swapchain dirty.
 - Requeries capabilities/formats/present modes and creates a replacement with `oldSwapchain`.
 - Recreates image views, render pass, framebuffers, per-image semaphores and image-fence map.
 - Pauses when extent is zero and retries when a non-zero extent returns.
 - Xlib ConfigureNotify/RandR events request recreation.
 - Does not use device/queue idle in the steady-state loop; uses `vkDeviceWaitIdle` on recreation/shutdown only.
+- The recreation metric excludes the first swapchain creation.
 
 Known limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. The initial implementation uses `vkDeviceWaitIdle` as a controlled base-Vulkan retirement fallback. Khronos notes that WaitIdle does not formally prove that every presentation-engine operation has completed; implement an explicit maintenance1 present-fence path or a formally justified deferred-retirement strategy before treating lifetime handling as final. Per-frame fences are not a substitute for present-completion tracking.
 

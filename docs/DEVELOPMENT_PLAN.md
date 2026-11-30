@@ -49,7 +49,7 @@ bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
 git status --short --branch
 ```
 
-The live command continuously clears/presents a dark-purple image for 30 seconds. It prints presented-frame count, swapchain recreation count and final extent. Run with Nemo Desktop active; no desktop restart is expected.
+The live command continuously clears/presents a dark-purple image for 30 seconds. It prints presented-frame count, swapchain recreation count (excluding initial creation) and final extent. Run with Nemo Desktop active; no desktop restart is expected.
 
 After the continuous run succeeds, test a real display resize while the harness runs (using Cinnamon Display settings). The terminal should log an X11 resize/RandR event and a successful swapchain recreation with the new extent, then continue presenting. Restore the original resolution afterwards. Do not change the EWMH window type/state for this test.
 
