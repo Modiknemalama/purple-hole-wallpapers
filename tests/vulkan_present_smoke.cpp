@@ -589,7 +589,7 @@ class PresentSmoke {
 
     VulkanContext& context_;
     VkSwapchainKHR swapchain_ = VK_NULL_HANDLE;
-    VkFormat surface_format_ = VK_FORMAT_UNDEFINED;
+    VkSurfaceFormatKHR surface_format_{VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
     VkExtent2D extent_{};
     std::vector<VkImage> swapchain_images_;
     std::vector<VkImageView> image_views_;
