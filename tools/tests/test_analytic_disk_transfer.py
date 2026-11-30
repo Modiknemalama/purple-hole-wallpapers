@@ -5,7 +5,7 @@ from pathlib import Path
 
 
 def load_sibling(name, filename):
-    path = Path(__file__).with_name(filename)
+    path = (Path(__file__).parent / filename).resolve()
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
