@@ -236,3 +236,20 @@ The transfer reference now accepts groups of ordered quadrature nodes, with a se
 - Directional source changes must not affect total optical depth or final transmittance.
 
 These are CPU reference tests, not a validation of the actual lens-bent trajectory or shader implementation. The transfer model still samples the radial profile at the current quadrature-node radius and assumes the direction correction is constant within each straight ray leg. No SPIR-V compilation, descriptor binding, Vulkan upload, GPU screenshot comparison or timing has been performed. The next acceptance step remains scene-level integration and deterministic visual A/B capture, not a claim that the analytic disk is already rendered by the native application.
+
+
+## 12. GLSL source and ordered transfer primitives
+
+The shared GLSL include now mirrors the CPU directional-source correction with `gargApplyDirectionalDiskSource()`. The caller supplies the two legacy tint values, `diskTint(r,0)` and `diskTint(r,toward)`; the helper applies the same cubic beaming factor, validates the dot-product domain and tint denominator, and preserves exact source values for `toward=0`. It returns a validity flag so a future Scene Render caller can reject an unsafe sample rather than divide by a near-zero channel.
+
+The include also now provides `gargAccumulateDiskSegment()`, which implements the ordered Beer–Lambert recurrence:
+
+[
+L_{i+1}=L_i+T_i S_i(1-e^{-Delta	au_i}),
+qquad
+T_{i+1}=T_i e^{-Delta	au_i}.
+]
+
+The function takes `transmittance` as an `inout` parameter. The Scene Render caller must keep that same variable alive across quadrature nodes, both annulus intervals, and both legs of a broken ray. It must not reset `T` between intervals or at the lens turn point.
+
+These are reusable shader primitives only. They are not called from an active Scene Render shader, are not compiled to SPIR-V, and have no Vulkan descriptor or LUT upload connection yet. The Python suite verifies the matching CPU equations; it does not compile or execute these GLSL functions. Before renderer integration, add a shader compile/validation step to CI and validate the final helper inside the actual Vulkan 1.2 fragment stage.
