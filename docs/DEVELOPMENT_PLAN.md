@@ -1,5 +1,30 @@
 # План разработки Purple Hole Wallpapers
 
+## 2026-11-30 verified baseline and next native platform slice
+
+The integration branch has been published and the user's local clone is tracking it. The user verified a fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`. This supersedes older paragraphs in this document that say the branch is unpublished.
+
+Environment evidence:
+- Linux Mint 22.3 (Ubuntu Noble base).
+- Xlib/XRandR/XInput2 pkg-config modules resolve; Vulkan headers and loader are installed.
+- Vulkan enumerates AMD Radeon RX 5600 XT (RADV NAVI10), and the instance exposes `VK_KHR_xlib_surface`.
+- glslang 15.1.0 and SPIRV-Tools 2025.1 are installed.
+- `xmake validate-shaders` passed; Python reference tests passed 12/12.
+- GitHub Actions run #2 passed static analysis, Python tests and analytic GLSL/SPIR-V validation.
+- Legacy `linux-wallpaperengine` baseline build is blocked by the absent Slang SDK header `slang-com-ptr.h`; do not install Slang just to preserve the obsolete runtime shader compiler.
+- Legacy `x11` plugin target built successfully, but remains a reference and does not own window creation or event loop.
+
+Next native slice:
+1. Add a dedicated `XlibPlatform` with RAII ownership of one `Display*` and one desktop `Window`.
+2. Select an explicitly named active XRandR monitor exactly; default to primary, fallback to first active only if the server reports no primary.
+3. Set EWMH desktop type/states before mapping; handle WM_DELETE_WINDOW, resize, pointer/button events and RandR geometry changes.
+4. Expose the native display/window handles for a later `VulkanContext`; Vulkan resources must be destroyed before `XlibPlatform::shutdown()`.
+5. Add display-independent tests for output selection and a CI build/run target for the Xlib module. Actual Cinnamon EWMH stacking and window behavior still require local workstation validation.
+6. Only after this slice is proven, create `VkSurfaceKHR`, select a queue family that supports both graphics and presentation, then add swapchain.
+
+Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wallpaper engine abstractions.
+
+
 Дата решения: 2026-11-29  
 Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.
 

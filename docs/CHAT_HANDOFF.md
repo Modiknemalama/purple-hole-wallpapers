@@ -1,5 +1,21 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
+## Verified checkpoint — 2026-11-30 (supersedes stale status notes above)
+
+- Published integration branch: `integration/upstream-azpepoze-dbc43d6`.
+- Current pre-Xlib implementation HEAD at handoff preparation: `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the user fast-forwarded the local branch to this commit.
+- User-confirmed local tree immediately after tests contained only generated `tools/__pycache__/` and `tools/tests/__pycache__/`; remove them before checking for further source changes. The next commit adds ignore rules for both.
+- Verified locally on Linux Mint 22.3 / Ubuntu Noble:
+  - `xmake validate-shaders` — passed; glslang 15.1.0 produced Vulkan 1.2 SPIR-V and spirv-val accepted it.
+  - `python3 -m unittest discover -s tools/tests -v` — 12/12 passed.
+  - Previous upstream baseline `linux-wallpaperengine` build is blocked by missing shader-Slang SDK header `slang-com-ptr.h`; X11 plugin target `x11` built successfully.
+  - Vulkan info detects AMD Radeon RX 5600 XT (RADV NAVI10), Vulkan 1.4.318 device support and `VK_KHR_xlib_surface`; project will request Vulkan 1.2.
+- GitHub Actions run [#2](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46485508335) for `2c75abd` passed: static analysis, Python math tests and analytic GLSL → SPIR-V validation.
+- Analytic disk helper compiles to an 18,896-byte SPIR-V module with Fragment `main`; explicit `spirv-val --target-env vulkan1.2` passed.
+- Native Xlib platform implementation is being introduced as a separate module. The X11 desktop plugin is still legacy/reference code; it is not the final window lifecycle.
+- No native Vulkan context, swapchain, Scene Render/Post renderer, actual desktop EWMH behavior, GPU validation-layer run, screenshot or performance benchmark has been completed.
+
+
 Read this file first in a new chat, then re-check the live GitHub repository and the user's local branch before making changes.
 
 ## Project goal

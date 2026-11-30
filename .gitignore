@@ -28,6 +28,10 @@ tmp/
 # Executables
 linux-wallpaperengine
 
+# Python bytecode
+__pycache__/
+*.py[cod]
+
 # IDEs and Editors
 .vscode/
 .vs/
