@@ -165,6 +165,7 @@ Remote branch check performed while preparing this documentation update (2026-11
 - `analytic_disk.glsl` has not been compiled to SPIR-V, and no Vulkan descriptor/image format integration exists yet.
 - No screenshot A/B, GPU timing or RX 5600 XT runtime validation has been performed for the analytic path.
 - The user's local `integration/upstream-azpepoze-dbc43d6` branch and its uncommitted edits are still not published to GitHub. Preserve them; do not reset, rebase or overwrite them.
+- From the latest user-provided local status, uncommitted edits include `docs/ANALYTIC_LENSING_DISK.md`, `scene/shaders/singularity/analytic_disk.glsl`, and `tools/tests/test_analytic_disk_math.py`. PR #2 intentionally leaves `ANALYTIC_LENSING_DISK.md` unchanged but also modifies the GLSL helper and analytic-disk tests. Reconcile those two overlapping files by diff before merging/cherry-picking; do not blindly overwrite the local versions.
 
 ### Next source-level task
 
