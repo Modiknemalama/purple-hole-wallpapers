@@ -1,11 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-repo_root="$(cd -- "$(dirname -- "\${BASH_SOURCE[0]}")/.." && pwd)"
-build_dir="$(mktemp -d "\${TMPDIR:-/tmp}/purple-hole-xlib-tests.XXXXXX")"
+repo_root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
+
+tmp_root=/tmp
+if printenv TMPDIR >/dev/null 2>&1; then
+  candidate="$(printenv TMPDIR)"
+  if [[ -n "$candidate" ]]; then
+    tmp_root="$candidate"
+  fi
+fi
+build_dir="$(mktemp -d "$tmp_root/purple-hole-xlib-tests.XXXXXX")"
 trap 'rm -rf "$build_dir"' EXIT
 
-cxx="\${CXX:-c++}"
+cxx=c++
+if printenv CXX >/dev/null 2>&1; then
+  candidate="$(printenv CXX)"
+  if [[ -n "$candidate" ]]; then
+    cxx="$candidate"
+  fi
+fi
 
 "$cxx" -std=c++20 -Wall -Wextra -Wpedantic \
   -I"$repo_root/src" \
@@ -24,11 +38,16 @@ cxx="\${CXX:-c++}"
 "$build_dir/xlib_platform_tests"
 echo "Xlib window smoke harness: compiled (live X11 test is opt-in)."
 
-case "\${1:-}" in
+mode=
+if (($# > 0)); then
+  mode="$1"
+  shift
+fi
+
+case "$mode" in
   "")
     ;;
   --window-smoke)
-    shift
     if (($# == 0)); then
       echo "Usage: bash tools/test_xlib_platform.sh --window-smoke --seconds 5 [--output HDMI-A-0]" >&2
       exit 2
@@ -39,7 +58,7 @@ case "\${1:-}" in
     "$build_dir/xlib_window_smoke" "$@"
     ;;
   *)
-    echo "Unknown option: $1" >&2
+    echo "Unknown option: $mode" >&2
     echo "Usage: bash tools/test_xlib_platform.sh [--window-smoke --seconds 5 [--output HDMI-A-0]]" >&2
     exit 2
     ;;

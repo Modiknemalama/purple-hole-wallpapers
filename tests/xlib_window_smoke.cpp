@@ -7,6 +7,7 @@
 #include <chrono>
 #include <iostream>
 #include <string>
+#include <system_error>
 #include <thread>
 
 namespace {
@@ -196,7 +197,7 @@ int main(int argc, char** argv) {
         root_x == platform.output().x && root_y == platform.output().y &&
         geometry_width == static_cast<unsigned int>(platform.output().width) &&
         geometry_height == static_cast<unsigned int>(platform.output().height);
-    std::cout << (geometry_matches ? "[OK]   " : "[WARN] ")
+    std::cout << (geometry_matches ? "[OK]   " : "[FAIL] ")
               << "window geometry: ";
     if (geometry_available) {
         std::cout << root_x << ',' << root_y << ' '
