@@ -1,5 +1,7 @@
 import math
 import struct
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -166,6 +168,37 @@ class DiskMaterialLutTests(unittest.TestCase):
                     abs(actual - expected) / max(abs(expected), 1.0e-5),
                     0.02,
                 )
+
+    def test_cli_writes_readable_binary_profile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "nested" / "disk_material.g1d"
+            result = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--output", str(output),
+                    "--count", "16",
+                    "--angles", "8",
+                    "--phases", "4",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            self.assertTrue(output.is_file())
+            self.assertIn("wrote ", result.stdout)
+            self.assertIn("all finite: True", result.stdout)
+
+            raw = output.read_bytes()
+            self.assertEqual(len(raw), LUT.HEADER_SIZE + 16 * 4 * 4)
+            magic, version, count, angles, phases = struct.unpack_from(
+                "<8sIIII", raw
+            )
+            self.assertEqual(
+                (magic, version, count, angles, phases),
+                (LUT.MAGIC, LUT.VERSION, 16, 8, 4),
+            )
+            payload = struct.unpack_from("<64f", raw, LUT.HEADER_SIZE)
+            self.assertTrue(all(math.isfinite(value) for value in payload))
 
     def test_float32_profile_payload_stays_finite_near_dark_outer_edge(self):
         entries, _, _ = LUT.generate_profile(
