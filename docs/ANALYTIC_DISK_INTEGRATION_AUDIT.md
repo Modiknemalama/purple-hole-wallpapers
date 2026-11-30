@@ -84,29 +84,51 @@ Keep the volumetric core density smooth and band-limited. Treat high-frequency g
 - It uses a reference scale height to define the transformed coordinate, then corrects for local `H(r)` at the nodes. More adversarial tests are needed around sharp H variation and the clipping boundary.
 - It omits animated procedural overlays from the core error test by design.
 - The independent reference uses double-precision Python math; GLSL `float32` must be checked for underflow, overflow, cancellation and threshold behavior.
-This result does **not** validate the animated `pnoise`/`pfbm` density field or oblique rays. It is also only a radial-envelope quadrature result: two-point Gauss-Legendre is not a drop-in replacement for `gargGaussianColumnDensity()`, whose erf integral assumes piecewise-constant density and scale height. The combined algorithm must preserve the vertical Gaussian treatment while accounting for changing radial coefficients. Those requirements need separate CPU convergence cases (radial, grazing, near-vertical, and both sides of the annulus). If band boundaries are used in GLSL, find their intersections analytically and preserve front-to-back order; do not introduce a data-dependent unbounded loop.
+## 6. Source-function calibration for a volume derived from the old surface
 
-Start with a CPU reference test that compares candidate fixed schemes (uniform 2/4/8/16 subdivisions and boundary-aware two-point quadrature) against a high-resolution numerical reference over representative radial, grazing and near-vertical rays. Select the smallest bounded scheme that meets the chosen radiance/optical-depth tolerance. Do not pick a subdivision count from visual intuition alone.
+The old plane-crossing compositor uses `col += ds.rgb * T` and `T *= 1-ds.a`. Thus `ds.rgb` is the desired surface radiance contribution for a normal mid-plane crossing, while `ds.a` is the desired normal-incidence opacity. A volumetric model can be calibrated to match that baseline without treating the surface RGB as an unpremultiplied source function.
 
-The number of annulus intervals is already bounded at two per straight ray leg. The subsegment/quadrature count must also have a strict small upper bound, so per-pixel cost remains predictable. This is bounded analytic/quadrature integration, not the old `uSteps` gravity/volume raymarch.
+Let `D_core(r,φ,t)` be the **smoothed** core density, after removing high-frequency surface detail and decorative overlays. For the vertical Gaussian profile
 
-## 5. Avoid double-counting the disk
+\[
+\\rho(y)=D_{\\mathrm{core}}\\exp(-1.4y^2/H^2),
+\]
 
-The legacy main loop renders the disk in two distinct ways:
+the normal-incidence column is
 
-- A volumetric branch inside the raymarch loop (`uThick > 0.01`) adds emission and extinction along each step.
-- A separate mid-plane crossing calls `diskSample(hp, ro, genv, gseg)`, adds `ds.rgb`, and attenuates by `1-ds.a`.
+\[
+C_\\perp=D_{\\mathrm{core}}H\\sqrt{\\pi/1.4}.
+\]
 
-The active material sets `uThick=0.01`, so the strict `> 0.01` volumetric branch is disabled; the visible core disk comes from `diskSample()` at the plane crossing. The user's decision was to keep the old volume branch disabled because it produced artifacts.
+To match the old plane alpha at a chosen reference state, define
 
-When the analytic 3D core is introduced, do not keep both the full analytic volume and the old full `diskSample()` core crossing. That would render the same core twice and make opacity/emission depend on whether the bent path crosses the mid-plane. Split the old surface routine into reusable pieces:
+\[
+A_\\perp=\\operatorname{clamp}(2.2D_{\\mathrm{core}},0,0.95),
+\\qquad \\tau_\\perp=-\\ln(1-A_\\perp),
+\\qquad \\kappa=\\tau_\\perp/C_\\perp.
+\]
 
-- **Core material fields:** radial/azimuthal density pattern, heat, tint, beaming and any local emissivity needed by the volume model.
-- **Separate overlays:** meteors, arc accents, holographic sweep and glitch-only decorations, if they are still wanted as thin/surface effects.
+Then choose the source function
 
-Use one representation for the core disk. Preserve the decorative overlays separately only when they are not duplicated by the volume source.
+\[
+S= L_{\\mathrm{surface}}/A_\\perp,
+\\qquad j=\\kappa S,
+\]
 
-## 6. Source-function caution
+where `L_surface` is the core-only RGB contribution extracted from `diskSample()` (not arcs, holograms, glitch chroma or meteors). The vertical emergent contribution is then `S*(1-exp(-tau_perp)) = L_surface` by construction. Guard the `D_core→0` limit analytically or use a small epsilon; do not divide by zero. This is a proposed material-matching calibration, not a claim that the original surface shader was physically volumetric.
+
+For each ordered quadrature node with path weight `w_i`, evaluate `rho_i`, `kappa_i` and `S_i` from the same material state, then form `delta_tau_i = kappa_i * rho_i * w_i`. Composite
+
+\[
+\\Delta L_i=T_iS_i(1-e^{-\\Delta\\tau_i}),
+\\qquad T_{i+1}=T_i e^{-\\Delta\\tau_i}.
+\]
+
+Use one `T` across every node, every annulus interval, and both legs of the broken ray. Do not reset transmittance at the second leg. A CPU regression now checks that reversing two colored segments changes radiance but leaves total transmittance invariant.
+
+**Important ordering detail:** for the steep-path transform `x=sqrt(1.4)y/H_ref`, ascending `x` maps to ascending path distance only when `d_y>0`. For `d_y<0`, the transformed quadrature nodes must be visited in reverse order when accumulating radiance. Column density alone is order-independent; emitted radiance is not.
+
+## 7. Source-function caution
 
 `diskSample()` returns an RGB contribution and a separate alpha, but its RGB is not a plain unpremultiplied surface color: several emission terms are already scaled by density, while arcs and meteor contributions have their own scaling. Do not blindly pass `ds.rgb` as the source function `S` to `gargIntegratedDiskRadiance()`.
 
@@ -114,13 +136,13 @@ The old disabled volume branch also has its own relation between emission and ex
 
 `gargIntegratedDiskRadiance(sourceRadiance, opacity)` only multiplies its arguments; it does not carry transmittance between subsegments. The Scene Render caller must own and update `T` across every ordered interval and both bent-ray legs.
 
-## 7. Scale-height decision
+## 8. Scale-height decision
 
 The old volume helper used `H = (0.10 + r * 0.035) * uThick`. With the current `uThick=0.01`, this is only about 0.002–0.005 scene units across the disk and that branch is disabled anyway. Do not copy that effective value into the new analytic disk.
 
 Keep the new scale height independent of `uThick`. Use the old expression only as a shape reference (`H0 + H1*r`), then calibrate new `H0`, `H1` and opacity against controlled renders. The analytic integration should not inherit the old threshold or old ray-step behavior.
 
-## 8. Next implementation order
+## 9. Next implementation order
 
 1. Review and accept the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`.
 2. Refine the Gaussian-coordinate CPU column reference: adversarial ray corpus, procedural-noise isolation, float32 error checks and a documented worst-case sample bound.
