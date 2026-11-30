@@ -1,0 +1,191 @@
+#include "app/graphics/vulkan/vulkan_context.h"
+#include "app/graphics/vulkan/vulkan_presenter.h"
+#include "app/platform/x11_platform/xlib_platform.h"
+
+#include <charconv>
+#include <chrono>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <system_error>
+#include <thread>
+
+namespace {
+
+using gargantua::graphics::VulkanContext;
+using gargantua::graphics::VulkanPresenter;
+using gargantua::platform::Event;
+using gargantua::platform::EventType;
+using gargantua::platform::XlibPlatform;
+
+struct Options {
+    unsigned int seconds = 0;
+    std::string output_name;
+    bool help = false;
+};
+
+void printUsage(const char* executable) {
+    std::cout << "Usage: " << executable << " --seconds 1..300 [--output XRANDR_OUTPUT]\n"
+                 "Creates an X11 desktop window and continuously presents a dark-purple Vulkan clear.\n"
+                 "The test exercises two frame slots and swapchain recreation on X11 resize events.\n"
+                 "Use only in an X11 session. The window covers the selected output while running.\n";
+}
+
+bool parseOptions(int argc, char** argv, Options& options) {
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--help" || argument == "-h") {
+            options.help = true;
+            return true;
+        }
+        if (argument == "--seconds") {
+            if (++i >= argc) {
+                std::cerr << "Missing value for --seconds.\n";
+                return false;
+            }
+            const std::string value = argv[i];
+            unsigned int seconds = 0;
+            const auto result = std::from_chars(value.data(), value.data() + value.size(), seconds);
+            if (result.ec != std::errc{} || result.ptr != value.data() + value.size() ||
+                seconds < 1 || seconds > 300) {
+                std::cerr << "--seconds must be an integer from 1 through 300.\n";
+                return false;
+            }
+            options.seconds = seconds;
+            continue;
+        }
+        if (argument == "--output") {
+            if (++i >= argc || argv[i][0] == '\0') {
+                std::cerr << "Missing value for --output.\n";
+                return false;
+            }
+            options.output_name = argv[i];
+            continue;
+        }
+        std::cerr << "Unknown argument: " << argument << '\n';
+        return false;
+    }
+    if (options.seconds == 0) {
+        std::cerr << "An explicit --seconds value is required.\n";
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    Options options;
+    if (!parseOptions(argc, argv, options)) {
+        printUsage(argv[0]);
+        return 2;
+    }
+    if (options.help) {
+        printUsage(argv[0]);
+        return 0;
+    }
+
+    XlibPlatform platform;
+    XlibPlatform::Config platform_config;
+    platform_config.output_name = options.output_name;
+    platform_config.window_title = "GARGANTUA-Delta9 Vulkan continuous frame-loop smoke test (purple)";
+    std::string error;
+    if (!platform.initialize(platform_config, error)) {
+        std::cerr << "[FAIL] XlibPlatform::initialize: " << error << '\n';
+        return 1;
+    }
+
+    VulkanContext vulkan;
+    VulkanContext::Config vulkan_config;
+    vulkan_config.enable_validation = true;
+    if (!vulkan.initialize(platform.display(), platform.window(), vulkan_config, error)) {
+        std::cerr << "[FAIL] VulkanContext::initialize: " << error << '\n';
+        vulkan.shutdown();
+        platform.shutdown();
+        return 1;
+    }
+
+    VulkanPresenter presenter;
+    if (!presenter.initialize(vulkan, static_cast<std::uint32_t>(platform.width()),
+                              static_cast<std::uint32_t>(platform.height()), error)) {
+        std::cerr << "[FAIL] VulkanPresenter::initialize: " << error << '\n';
+        presenter.shutdown();
+        vulkan.shutdown();
+        platform.shutdown();
+        return 1;
+    }
+
+    const auto& properties = vulkan.physicalDeviceProperties();
+    std::cout << "X11 display: " << DisplayString(platform.display()) << '\n';
+    std::cout << "Selected output: " << platform.output().name << " at "
+              << platform.output().x << ',' << platform.output().y << ' '
+              << platform.output().width << 'x' << platform.output().height << '\n';
+    std::cout << "Vulkan device: " << properties.deviceName << '\n';
+    std::cout << "Device API version: " << VK_VERSION_MAJOR(properties.apiVersion) << '.'
+              << VK_VERSION_MINOR(properties.apiVersion) << '.'
+              << VK_VERSION_PATCH(properties.apiVersion) << '\n';
+    std::cout << "Frames in flight: " << VulkanPresenter::kFramesInFlight << '\n';
+    std::cout << "Present wait semaphores: one per swapchain image\n";
+    if (vulkan.validationEnabled()) {
+        std::cout << "[OK]   VK_LAYER_KHRONOS_validation enabled\n";
+    } else {
+        std::cout << "[INFO] VK_LAYER_KHRONOS_validation unavailable or disabled\n";
+    }
+
+    std::cout << "Continuously presenting for " << options.seconds
+              << " second(s); expected color is dark purple.\n";
+
+    const auto stop_at = std::chrono::steady_clock::now() + std::chrono::seconds(options.seconds);
+    bool output_unavailable = false;
+    bool failed = false;
+    std::uint64_t resize_events = 0;
+
+    while (std::chrono::steady_clock::now() < stop_at && !platform.closeRequested()) {
+        Event event;
+        while (platform.pollEvent(event)) {
+            if (event.type == EventType::Resized) {
+                ++resize_events;
+                std::cout << "[X11] Window resized to " << event.width << 'x' << event.height << '\n';
+                presenter.notifyResize("X11 ConfigureNotify");
+            } else if (event.type == EventType::OutputChanged) {
+                ++resize_events;
+                std::cout << "[X11] Output geometry changed to " << event.width << 'x'
+                          << event.height << '\n';
+                presenter.notifyResize("XRandR output change");
+            } else if (event.type == EventType::OutputUnavailable) {
+                output_unavailable = true;
+                std::cerr << "[FAIL] Selected output unavailable: " << platform.lastError() << '\n';
+                break;
+            } else if (event.type == EventType::CloseRequested) {
+                break;
+            }
+        }
+        if (output_unavailable || platform.closeRequested()) break;
+
+        bool presented = false;
+        if (!presenter.drawFrame(static_cast<std::uint32_t>(platform.width()),
+                                 static_cast<std::uint32_t>(platform.height()),
+                                 presented, error)) {
+            std::cerr << "[FAIL] VulkanPresenter::drawFrame: " << error << '\n';
+            failed = true;
+            break;
+        }
+        if (!presented || presenter.paused()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+
+    std::cout << "Presented frames: " << presenter.presentedFrameCount() << '\n';
+    std::cout << "Swapchain recreations: " << presenter.swapchainRecreationCount() << '\n';
+    std::cout << "X11 resize/output events: " << resize_events << '\n';
+    std::cout << "Final swapchain extent: " << presenter.extent().width << 'x'
+              << presenter.extent().height << '\n';
+
+    presenter.shutdown();
+    vulkan.shutdown();
+    platform.shutdown();
+
+    if (output_unavailable || failed) return 1;
+    std::cout << "Vulkan continuous frame-loop smoke test: passed.\n";
+    return 0;
+}
