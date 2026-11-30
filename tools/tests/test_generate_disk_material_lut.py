@@ -15,6 +15,12 @@ LUT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LUT)
 
 
+BINARY_SPEC = importlib.util.spec_from_file_location(
+    "lut_binary", Path(__file__).parents[1] / "lut_binary.py"
+)
+BINARY = importlib.util.module_from_spec(BINARY_SPEC)
+BINARY_SPEC.loader.exec_module(BINARY)
+
 class DiskMaterialLutTests(unittest.TestCase):
     def test_normal_incidence_profile_reconstructs_mean_alpha_and_radiance(self):
         entries, alphas, radiances = LUT.generate_profile(
@@ -199,6 +205,12 @@ class DiskMaterialLutTests(unittest.TestCase):
             )
             payload = struct.unpack_from("<64f", raw, LUT.HEADER_SIZE)
             self.assertTrue(all(math.isfinite(value) for value in payload))
+            decoded = BINARY.decode_disk_material_lut(raw)
+            self.assertEqual(decoded["version"], 1)
+            self.assertEqual(decoded["count"], 16)
+            self.assertEqual(decoded["angle_samples"], 8)
+            self.assertEqual(decoded["phase_samples"], 4)
+            self.assertEqual(len(decoded["entries"]), 16)
 
     def test_float32_profile_payload_stays_finite_near_dark_outer_edge(self):
         entries, _, _ = LUT.generate_profile(
