@@ -622,3 +622,35 @@ task("sandbox")
         print("--> Launching sandbox...")
         os.exec("bin/debug/linux-wallpaperengine --sandbox")
     end)
+
+
+-- Compile the analytic Scene Render helper against Vulkan GLSL 450 and validate its SPIR-V.
+-- This smoke fixture checks shader syntax/interfaces only; it is not the final runtime shader.
+task("validate-shaders")
+    set_menu {
+        usage = "xmake validate-shaders",
+        description = "Compile the analytic disk GLSL smoke fixture and validate Vulkan 1.2 SPIR-V"
+    }
+    on_run(function ()
+        local find_tool = import("lib.detect.find_tool")
+        local glslang = find_tool("glslangValidator")
+        local spirv_val = find_tool("spirv-val")
+        if not glslang then raise("glslangValidator not found; install glslang-tools") end
+        if not spirv_val then raise("spirv-val not found; install spirv-tools") end
+
+        local root = os.projectdir()
+        local source = path.join(root, "tools/tests/shaders/analytic_disk_compile.frag")
+        local include_dir = path.join(root, "scene/shaders/singularity")
+        local output_dir = path.join(root, "build/shader-validation")
+        local output = path.join(output_dir, "analytic_disk_compile.spv")
+        os.mkdir(output_dir)
+
+        print("--> Compiling analytic disk GLSL for Vulkan 1.2...")
+        os.vrunv(glslang.program, {
+            "-V", "--target-env", "vulkan1.2", "-S", "frag",
+            "-I" .. include_dir, "-o", output, source
+        })
+        print("--> Validating generated SPIR-V...")
+        os.vrunv(spirv_val.program, {"--target-env", "vulkan1.2", output})
+        print("Analytic disk GLSL and Vulkan 1.2 SPIR-V validation passed.")
+    end)

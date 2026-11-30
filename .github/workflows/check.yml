@@ -2,7 +2,7 @@ name: check
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, "integration/**"]
   pull_request:
 
 permissions:
@@ -24,9 +24,13 @@ jobs:
       - name: Install tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cppcheck
+          sudo apt-get install -y cppcheck glslang-tools spirv-tools
       - uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest
       - name: Static analysis
         run: xmake check
+      - name: Python reference math tests
+        run: python3 -m unittest discover -s tools/tests -v
+      - name: Compile analytic GLSL and validate SPIR-V
+        run: xmake validate-shaders
