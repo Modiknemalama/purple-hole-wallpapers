@@ -245,4 +245,11 @@ This is newer than the initial repository snapshot in this prompt.
 
 ### Required next action
 
-Native C++/Vulkan integration is blocked by source availability, not by the LUT algorithm. Do not invent C++ class/file names or create a standalone demo. Wait until the existing local integration branch is published/provided; then re-check its live HEAD, ancestry, tree and uncommitted changes before making any source edit. Do not request the RX 5600 XT test until the native application builds, loads both LUTs and uses them in its Scene Render.
+The native C++ source tree already exists in the user's local integration branch; the limitation is that this chat's GitHub-only view cannot inspect that local ref yet. Do not describe the project as lacking C++ source, re-import upstream or create a standalone demo. Obtain the exact committed integration tree through a normal non-force branch push or git bundle, then inspect its live HEAD, ancestry, tree and local changes before editing. Do not request the RX 5600 XT test until the native application builds, loads both LUTs and uses them in its Scene Render.
+
+
+## 10. Critical correction: the source tree is already local
+
+The user clarified that the imported AzPepoze C++20/xmake source tree is present in ~/src/purple-hole-wallpapers on integration/upstream-azpepoze-dbc43d6 (497 imported files). The initial source import merge is b2cc18f...; a later local merge is reported as 58efff8, titled Merge analytic lensing and disk thickness prototype. The latter is a short prefix and needs its full SHA from the local repository.
+
+The absence of this ref in GitHub is a session access limitation, not project source absence. ~/src/linux-wallpaperengine is a separate checkout and must not be used as a substitute. See docs/NATIVE_RUNTIME_SOURCE_MAP.md for the real pinned-upstream paths and migration boundaries. Do not create a replacement runtime or repeat the import.

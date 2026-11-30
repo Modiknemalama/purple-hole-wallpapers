@@ -75,3 +75,12 @@ The local target branch contains 497 upstream files added, no target files modif
 3. Attempt a baseline build of the imported pinned upstream before renderer replacement, if feasible. Record tool versions, exact commands and all failures.
 4. Complete source-level dependency mapping: target source inclusion, includes, symbols, call sites, plugin registration, asset paths, test targets and dynamic dependencies.
 5. Keep baseline build, native Vulkan renderer, shader optimization and dependency removal as separate commits.
+
+
+## Later local analytic integration — user clarification (2026-11-30)
+
+The initial import merge above (b2cc18f...) is not the latest known state of the local integration branch. The user reports that the imported tree was subsequently merged with the analytic lensing/disk prototype; the last known local merge prefix is 58efff8, message Merge analytic lensing and disk thickness prototype. This later merge remains local and was not independently fetched during this session. Obtain its full SHA and exact branch HEAD from the local repository before treating its tree/diff as verified.
+
+The absence of src/ and xmake.lua from the six published documentation/prototype branches does not mean the user project lacks those files. The existing imported source tree must be used; do not re-import upstream or create a separate runtime. The other checkout at ~/src/linux-wallpaperengine is not interchangeable with ~/src/purple-hole-wallpapers.
+
+A pinned-upstream source map is maintained in docs/NATIVE_RUNTIME_SOURCE_MAP.md. It identifies candidate code paths but does not replace inspection of the exact local merged tree.
