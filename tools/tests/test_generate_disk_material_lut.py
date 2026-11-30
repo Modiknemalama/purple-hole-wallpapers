@@ -3,6 +3,7 @@ import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import importlib.util
 
@@ -48,6 +49,43 @@ class DiskMaterialLutTests(unittest.TestCase):
         first = LUT.generate_profile(**args)
         second = LUT.generate_profile(**args)
         self.assertEqual(first, second)
+
+    def test_directional_source_matches_legacy_beaming_and_tint_ratio(self):
+        radius = 7.25
+        source = (0.17, 0.23, 0.41)
+        tint_zero = LUT.disk_tint(
+            radius, 0.0, LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT, LUT.DEFAULT_COLOR_MIX
+        )
+        for toward in (-1.0, -0.4, 0.0, 0.35, 1.0):
+            tint_directional = LUT.disk_tint(
+                radius, toward, LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT,
+                LUT.DEFAULT_COLOR_MIX
+            )
+            expected = tuple(
+                source[channel] * LUT.beam_factor(toward)
+                * tint_directional[channel] / tint_zero[channel]
+                for channel in range(3)
+            )
+            actual = LUT.apply_directional_source(source, radius, toward)
+            for value, reference in zip(actual, expected):
+                self.assertAlmostEqual(value, reference, places=14)
+        self.assertEqual(
+            LUT.apply_directional_source(source, radius, 0.0), source
+        )
+
+    def test_directional_source_rejects_invalid_dot_products_and_tint(self):
+        source = (0.2, 0.3, 0.4)
+        for toward in (float("nan"), float("inf"), -1.01, 1.01):
+            with self.subTest(toward=toward):
+                with self.assertRaises(ValueError):
+                    LUT.apply_directional_source(source, 7.0, toward)
+
+        with mock.patch.object(LUT, "disk_tint", return_value=(0.0, 1.0, 1.0)):
+            with self.assertRaisesRegex(ValueError, "near-zero"):
+                LUT.apply_directional_source(source, 7.0, 0.5)
+
+        with self.assertRaises(ValueError):
+            LUT.apply_directional_source((float("nan"), 0.3, 0.4), 7.0, 0.0)
 
     def test_sampler_clamps_and_interpolates(self):
         entries = [
