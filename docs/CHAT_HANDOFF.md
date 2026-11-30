@@ -2,8 +2,18 @@
 
 ## Verified checkpoint — 2026-11-30 (supersedes stale status notes above)
 
+## Native Xlib implementation checkpoint — 2026-11-30
+
+The native platform foundation was added in commit `cd3042dd9b04dc7a40bcc9241e7deb9d7b76fdf9`:
+- `src/app/platform/x11_platform/xlib_platform.h/.cpp`: one owned Xlib `Display*` and desktop `Window`, exact explicit-output selection, primary-output default, EWMH desktop type/states set before map, WM_DELETE_WINDOW, resize/pointer/button event translation, XRandR monitor-change handling, root-pointer coordinates and display/window accessors for the future Vulkan context.
+- `tests/xlib_platform_test.cpp`: display-independent monitor selection tests.
+- `xmake.lua` keeps the legacy app packages global, so attempting `xmake build xlib_platform_tests` triggered resolution of unrelated Sokol/QuickJS/miniaudio packages and failed before compiling the new source. This was an incorrect test invocation, not a C++ compiler diagnostic. The test is being switched to `tools/test_xlib_platform.sh`, which compiles only the two Xlib test/source files using the system C++ compiler and `-lX11 -lXrandr`.
+- CI already passed cppcheck, all 12 Python tests and analytic GLSL/SPIR-V. The initial Xlib CI step failed at xmake package resolution and therefore did **not** compile or run the Xlib code.
+- Actual X11 desktop behavior (Cinnamon stacking, mapping, monitor hotplug and window close) still requires a local DISPLAY session test. No Vulkan surface or swapchain exists yet.
+
+
 - Published integration branch: `integration/upstream-azpepoze-dbc43d6`.
-- Current pre-Xlib implementation HEAD at handoff preparation: `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the user fast-forwarded the local branch to this commit.
+- User-confirmed local HEAD before the native Xlib work: `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; native Xlib implementation was then added on top of it in `cd3042dd9b04dc7a40bcc9241e7deb9d7b76fdf9`.
 - User-confirmed local tree immediately after tests contained only generated `tools/__pycache__/` and `tools/tests/__pycache__/`; remove them before checking for further source changes. The next commit adds ignore rules for both.
 - Verified locally on Linux Mint 22.3 / Ubuntu Noble:
   - `xmake validate-shaders` — passed; glslang 15.1.0 produced Vulkan 1.2 SPIR-V and spirv-val accepted it.
@@ -43,10 +53,10 @@ User-confirmed local integration:
 - User verified `git merge-base HEAD dbc43d6447609a8845817fe0d5fb5bc473bee625` returns the pinned upstream SHA.
 - Import commit staged 497 added files, 0 modified and 0 deleted target files. Required project docs, scene files, upstream `src/app/main.cpp`, `xmake.lua`, `LICENSE` and `.gitmodules` were present. No unresolved conflicts or staged deletions.
 - README conflict was resolved in favor of the target README.
-- Local merge commit has NOT been pushed. Do not claim it exists on GitHub until branch/commit is fetched remotely.
+- The integration branch is published on GitHub. Its imported upstream merge commit is reachable from `integration/upstream-azpepoze-dbc43d6`; public `main` remains a separate branch.
 - Public remote `main` was checked on 2026-11-29 at `1051921bcd5eba3c98f37eebea020ad4b6ee693d`. It contains docs and scene assets, but no imported upstream `src/`, `xmake.lua` or full `third_party/` tree. Re-check the live branch before work.
 - Last observed local status had three accidental untracked files (`-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`). The user was instructed to remove only these files, but no post-removal status was supplied. Verify before further local edits.
-- Do not push the local integration branch without explicit approval.
+- Keep changes on the integration branch and use normal fast-forward pulls/pushes; never force-push or overwrite a branch that has moved.
 
 ## Source and provenance
 

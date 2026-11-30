@@ -29,6 +29,7 @@ struct PointerPosition {
 };
 
 enum class EventType {
+    None,
     CloseRequested,
     Exposed,
     Resized,
@@ -42,7 +43,7 @@ enum class EventType {
 };
 
 struct Event {
-    EventType type = EventType::Exposed;
+    EventType type = EventType::None;
     int x = 0;
     int y = 0;
     int width = 0;

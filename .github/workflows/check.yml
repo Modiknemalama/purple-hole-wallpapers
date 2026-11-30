@@ -34,7 +34,5 @@ jobs:
         run: python3 -m unittest discover -s tools/tests -v
       - name: Compile analytic GLSL and validate SPIR-V
         run: xmake validate-shaders
-      - name: Build and run native Xlib platform tests
-        run: |
-          xmake build xlib_platform_tests
-          xmake run xlib_platform_tests
+      - name: Compile and run native Xlib platform tests
+        run: bash tools/test_xlib_platform.sh

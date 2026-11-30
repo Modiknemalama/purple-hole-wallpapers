@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <vector>
+#include <utility>
 
 #include <unistd.h>
 
@@ -247,6 +248,7 @@ bool XlibPlatform::refreshOutputGeometry(Event& event) {
 }
 
 bool XlibPlatform::pollEvent(Event& event) {
+    event = {};
     if (!display_ || window_ == None) return false;
 
     while (XPending(display_) > 0) {

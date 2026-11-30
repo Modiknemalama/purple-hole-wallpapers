@@ -30,7 +30,7 @@ Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wal
 
 ## 1. Границы проекта
 
-Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Ветка не опубликована; remote main пока не содержит этот merge. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения baseline не менять математику в рамках чистого API-порта. Отдельный визуальный рефакторинг линзирования и диска явно одобрен пользователем и ведётся отдельным этапом.
+Полный upstream source import уже выполнен в локальной ветке `integration/upstream-azpepoze-dbc43d6` и зафиксирован merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Integration branch опубликована на GitHub; remote main остаётся отдельной веткой и не является интеграционной. Следующий этап — проверить чистоту локального дерева, воспроизвести upstream baseline build и закончить dependency map. Через xwininfo подтверждено отдельное окно старого renderer геометрией 1920×1080, но успешный PNG capture через import -window пока не подтверждён. Предоставленное ранее изображение 1919×1041 — визуальный reference, а не native baseline. Stage 0 открыт: точная команда запуска, фактический build commit, runtime log, FPS и проверенный PNG ещё не собраны. До воспроизведения baseline не менять математику в рамках чистого API-порта. Отдельный визуальный рефакторинг линзирования и диска явно одобрен пользователем и ведётся отдельным этапом.
 
 Это форк кодовой базы linux-wallpaperengine, а не независимый проект и не launcher-обёртка. Цель — получить прослеживаемую upstream историю и сохранить сцену, полезные X11/utility компоненты и проверенную логику; graphics abstraction Sokol сознательно заменяется небольшим native Vulkan renderer. Ветка/репозиторий должны содержать весь необходимый runtime и собираться самостоятельно.
 
@@ -68,7 +68,7 @@ Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wal
 
 Порядок работы:
 
-1. В локальной ветке `integration/upstream-azpepoze-dbc43d6` upstream history уже присоединена настоящим merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Второй родитель — закреплённый upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`; `git merge-base` у пользователя подтвердил этот SHA. Локальная ветка не опубликована. Сохранять GPL-3.0, copyright notices и provenance.
+1. В локальной ветке `integration/upstream-azpepoze-dbc43d6` upstream history уже присоединена настоящим merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`. Второй родитель — закреплённый upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`; `git merge-base` у пользователя подтвердил этот SHA. Интеграционная ветка опубликована на GitHub. Сохранять GPL-3.0, copyright notices и provenance.
 2. Перенести scene-specific изменения из Gargantua-Delta9 PR #1: camera limits, HDR named render target, recursive X11 window lookup и launcher behavior. Не считать PR полным деревом исходников: в нём изменено только 7 файлов.
 3. Собрать и запустить форк без зависимости от внешнего бинарника upstream.
 4. Построить dependency map для main target, runtime subsystems, plugins, assets, build options и platform backends.
@@ -286,7 +286,7 @@ Post shader уже выполняет gamma encoding. Выбрать совме�
 
 - закреплён upstream remote и commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`;
 - полный upstream source tree добавлен в локальную историю merge-коммитом `b2cc18fec415a054c7aced032fa503cf2ba583a8`;
-- локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована;
+- ветка `integration/upstream-azpepoze-dbc43d6` опубликована на GitHub;
 - scene-specific изменения PR #1 ещё нужно сверить/перенести отдельными commits;
 - не делать Sokol обязательным build target итогового приложения.
 
@@ -388,12 +388,12 @@ Source import acceptance criteria выполнены локально. Baseline 
 
 Пользователь выполнил импорт в отдельном локальном clone `~/src/purple-hole-wallpapers`. Merge-коммит `b2cc18fec415a054c7aced032fa503cf2ba583a8` имеет родителей `f1e5faa80600da4e162cfe0508ecb5c210dad42c` и `dbc43d6447609a8845817fe0d5fb5bc473bee625`. Проверка `git merge-base` вернула точный upstream SHA. В staged delta было 497 added, 0 modified, 0 deleted; обязательные target docs/scene и upstream `src/app/main.cpp`, `xmake.lua`, `LICENSE`, `.gitmodules` присутствовали. Единственный конфликт README разрешён в пользу target. Import stage завершён локально.
 
-Локальная ветка `integration/upstream-azpepoze-dbc43d6` пока не опубликована. GitHub remote main не содержит import merge. Не заявлять, что upstream source tree уже присутствует на remote main, пока ветка не опубликована и не проверена.
+Ветка `integration/upstream-azpepoze-dbc43d6` опубликована на GitHub. Remote `main` остаётся отдельной веткой; наличие импортированного upstream tree подтверждено именно в integration branch, не в `main`.
 
 ## Фактический статус разработки
 
 - Source import: выполнен и проверен пользователем локально.
-- Baseline build импортированного upstream: не запускался/не подтверждён.
+- Baseline build импортированного upstream запускался, но заблокирован отсутствующим shader-Slang SDK header `slang-com-ptr.h`; X11 plugin target `x11` отдельно собрался успешно.
 - Native Vulkan renderer: не реализован.
 - Сборка и запуск целевого приложения: не проверены.
 - Native PNG capture, GPU timings и FPS baseline: не подтверждены.
