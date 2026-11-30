@@ -1,4 +1,5 @@
 import math
+import random
 import unittest
 
 
@@ -491,6 +492,81 @@ class AnalyticDiskMathTests(unittest.TestCase):
             )
             relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
             self.assertLess(relative_error, 5.0e-3)
+    def test_gaussian_coordinate_quadrature_matches_smooth_profile_reference(self):
+        raw_cases = (
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.025)),
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.08)),
+            ((-6.0, 0.0, 0.8), (0.0, 0.0, -1.0)),
+            ((-10.8, 5.0, 0.6), (1.0, 0.0, -0.04)),
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.2)),
+            ((-10.8, 0.0, 0.5), (1.0, 0.0, -0.5)),
+            ((-10.8, 0.0, 0.5), (0.2, 0.0, -1.0)),
+        )
+        for position, direction in raw_cases:
+            length = math.sqrt(sum(component * component for component in direction))
+            direction = tuple(component / length for component in direction)
+            intervals = annulus_intervals(
+                position[:2], direction[:2], 30.0, 2.9, 10.8
+            )
+            reference = reference_disk_column_profile(
+                position, direction, intervals, steps=8000
+            )
+            approximation, sample_count = gaussian_coordinate_disk_column(
+                position, direction, intervals
+            )
+            relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
+            self.assertLess(relative_error, 5.0e-3)
+            self.assertLessEqual(sample_count, 64)
+
+    def test_gaussian_coordinate_quadrature_covers_camera_like_rays(self):
+        rng = random.Random(44)
+        checked = 0
+        for _ in range(24):
+            impact = rng.uniform(0.0, 10.6)
+            height = rng.uniform(-1.2, 1.2)
+            vertical = rng.uniform(-0.45, 0.45)
+            tangential = rng.uniform(-0.18, 0.18)
+            direction = (1.0, tangential, vertical)
+            length = math.sqrt(sum(component * component for component in direction))
+            direction = tuple(component / length for component in direction)
+            position = (-24.0, impact, height)
+            intervals = annulus_intervals(
+                position[:2], direction[:2], 55.0, 2.9, 10.8
+            )
+            if not intervals:
+                continue
+            reference = reference_disk_column_profile(
+                position, direction, intervals, steps=3000
+            )
+            if reference < 1.0e-4:
+                continue
+            approximation, sample_count = gaussian_coordinate_disk_column(
+                position, direction, intervals
+            )
+            relative_error = abs(approximation - reference) / reference
+            self.assertLess(relative_error, 1.0e-3)
+            self.assertLessEqual(sample_count, 64)
+            checked += 1
+        self.assertGreaterEqual(checked, 12)
+
+    def test_high_frequency_procedural_density_is_not_resolved_by_core_quadrature(self):
+        position = (-10.8, 0.0, 0.5)
+        raw_direction = (1.0, 0.0, -0.2)
+        length = math.sqrt(sum(component * component for component in raw_direction))
+        direction = tuple(component / length for component in raw_direction)
+        intervals = annulus_intervals(
+            position[:2], direction[:2], 30.0, 2.9, 10.8
+        )
+        reference = reference_disk_column_profile(
+            position, direction, intervals, procedural_phase=0.23, steps=5000
+        )
+        approximation, _ = gaussian_coordinate_disk_column(
+            position, direction, intervals, procedural_phase=0.23
+        )
+        relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
+        # This is intentional: it prevents treating the smooth-core quadrature
+        # as validated for the animated pnoise/pfbm detail field.
+        self.assertGreater(relative_error, 0.015)
 
 if __name__ == "__main__":
     unittest.main()
