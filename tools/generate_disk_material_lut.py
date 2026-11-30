@@ -121,6 +121,34 @@ def disk_tint(radius: float, toward: float, rin: float, rout: float,
             base[2] + 0.20 * toward)
 
 
+def beam_factor(toward: float) -> float:
+    """Legacy diskSample() Doppler/beaming multiplier."""
+    value = min(2.2, max(0.25, 1.0 + 0.6 * toward))
+    return value ** 3.0
+
+
+def apply_directional_source(
+    source: tuple[float, float, float], radius: float, toward: float,
+    rin: float = DEFAULT_RIN, rout: float = DEFAULT_ROUT,
+    color_mix: float = DEFAULT_COLOR_MIX
+) -> tuple[float, float, float]:
+    """Apply legacy beamF(toward)*diskTint(r,toward)/diskTint(r,0).
+
+    The LUT source is calibrated at toward=0. This ratio reproduces the
+    legacy base material's directional tint and beaming without sampling
+    procedural density again. It intentionally does not modify extinction.
+    """
+    tint_zero = disk_tint(radius, 0.0, rin, rout, color_mix)
+    tint_directional = disk_tint(radius, toward, rin, rout, color_mix)
+    if any(abs(value) < 1.0e-8 for value in tint_zero):
+        raise ValueError("base tint contains a near-zero channel")
+    beam = beam_factor(toward)
+    return tuple(
+        source[channel] * beam * tint_directional[channel] / tint_zero[channel]
+        for channel in range(3)
+    )
+
+
 def edge_profile(radius: float, rin: float, rout: float) -> float:
     return smoothstep(rin, rin + 0.45, radius) * (
         1.0 - smoothstep(rout * 0.62, rout, radius)
