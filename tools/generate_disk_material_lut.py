@@ -21,8 +21,8 @@ VERSION = 1
 HEADER_FORMAT = "<8sIIII8d"
 HEADER_SIZE = struct.calcsize(HEADER_FORMAT)
 DEFAULT_COUNT = 128
-DEFAULT_ANGLE_SAMPLES = 64
-DEFAULT_PHASE_SAMPLES = 32
+DEFAULT_ANGLE_SAMPLES = 128
+DEFAULT_PHASE_SAMPLES = 64
 DEFAULT_SEED = 7.3
 DEFAULT_COLOR_MIX = 0.08
 DEFAULT_RIN = 2.9
@@ -227,8 +227,24 @@ def generate_profile(
     return entries, alphas, radiances
 
 
-def encode_profile(
+def interpolate_profile(
     entries: list[tuple[float, float, float, float]],
+    radius: float, rin: float, rout: float
+) -> tuple[float, float, float, float]:
+    """Manual linear interpolation matching the planned GLSL LUT sampler."""
+    if len(entries) < 2 or rout <= rin:
+        raise ValueError("profile requires at least two entries and rout>rin")
+    u = min(1.0, max(0.0, (radius - rin) / (rout - rin)))
+    texel = u * (len(entries) - 1)
+    i0 = int(math.floor(texel))
+    i1 = min(i0 + 1, len(entries) - 1)
+    fraction = texel - i0
+    return tuple(
+        mix(a, b, fraction) for a, b in zip(entries[i0], entries[i1])
+    )
+
+
+def encode_profile(    entries: list[tuple[float, float, float, float]],
     angle_samples: int, phase_samples: int, seed: float, color_mix: float,
     rin: float, rout: float, height_base: float, height_slope: float,
     alpha_scale: float, max_alpha: float
