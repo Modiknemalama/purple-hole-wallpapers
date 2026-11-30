@@ -261,3 +261,15 @@ This checkpoint supersedes the older run-#42 observation in section 9.
 - No RX 5600 XT test is justified yet.
 
 **Continue:** obtain the exact committed local integration tree via a normal non-force branch push or git bundle. Then inspect its HEAD, both parents/ancestry, working-tree changes and overlap with PR #2 before implementing the C++20 LUT reader in the existing application. Do not re-import upstream or create a separate demo runtime. Keep the two-pass Scene Render → HDR RGBA16F → Post path and keep the old volume raymarch disabled.
+
+
+## 12. Latest source and CI checkpoint — 2026-11-30
+
+- Generator hardening commit: `fccb4193ee30bdeea95e58770bb15cddcbce2a3a`; it rejects non-finite seed, color mix, radius, scale-height and alpha parameters before sampling/writing.
+- Regression tests were added in `f71f1f4931950595f770947cd213caa4fa60b1ca4`; `9f4d1f30bd310d96d51be985f7156a795b619f08` only removes trailing whitespace from that test file.
+- GitHub Actions [run #55](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46471927967) completed successfully on the tested source/test revision: 48 Python tests passed in 11.046 s; the Vulkan 1.2 analytic include fixture compiled and passed SPIR-V validation.
+- This remains CPU/reference + helper-compile CI. It does not validate native C++, the real Scene Render, Vulkan image upload, descriptors or GPU output.
+- PR #2 remains open/draft. PR #3 remains open/draft. Do not merge either until local integration overlap is inspected.
+- The existing user-local C++ tree is still not published. Obtain the exact committed local branch using a normal non-force push or git bundle; then inspect full HEAD, ancestry, working-tree status and diff before editing.
+
+Next implementation boundary is unchanged: CPU-only C++20 LUT reader in the existing imported application; malformed-file tests; then 1D Vulkan LUT images/descriptors/upload; then the actual GLSL 450 Scene Render stage and two-pass HDR/Post integration. Do not build a parallel demo runtime, restore the old disk volume raymarch or request RX 5600 XT testing yet.
