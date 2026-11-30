@@ -145,3 +145,59 @@ Algorithm boundary: the 1D LUT stores total deflection angle versus impact param
 - Keep source import, baseline build, Vulkan renderer, shader optimization and dependency removal as separate commits.
 - Do not run destructive Git commands in `~/src/linux-wallpaperengine`; it contains user diagnostic changes.
 - Never claim unperformed builds, captures, benchmarks or tests.
+
+ 
+## Remote verification checkpoint — 2026-11-30
+
+This checkpoint supersedes older statements about the latest remote branch/CI observation.
+
+- Live GitHub currently exposes six branches: `main`, `work/analytic-lensing-disk-prototype`, `work/analytic-lensing-coordinate-fix`, `fix/analytic-disk-gaussian-direction`, `docs/github-first-agent-workflow`, and `docs/github-first-agent-workflow-prototype`.
+- Recursive trees were checked at the live HEAD of all six branches. None contains C/C++ source files (`.c/.cc/.cpp/.cxx/.h/.hh/.hpp/.hxx`) or a project build entry point (`xmake.lua`, `CMakeLists.txt`, or `Makefile`). The analytic branch contains the Python reference/generators, binary readers/tests, scene assets, GLSL helper and include fixture only.
+- No remote branch named `integration/upstream-azpepoze-dbc43d6` exists. The previously documented import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8` remains a user-reported local-only commit; it was not fetched or independently verified in this session.
+- At inspection time, PR #2 remained open/draft from `work/analytic-lensing-coordinate-fix` into `work/analytic-lensing-disk-prototype`. PR #3 remained open/draft; a follow-up live metadata read reports mergeable=true. PR #4 was closed without merge. No PR was merged.
+- Latest observed PR #2 Actions run was [#42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242), on head `717605ec1279aaa092112dd419061bbfb991c0da`. Its `unit-tests` job passed: 46 Python tests in 13.158 s, Vulkan 1.2 compilation of `tools/tests/shaders/analytic_disk_include_test.frag`, and `spirv-val --target-env vulkan1.2` validation. This is still only a helper-include fixture, not a native Scene Render compile or GPU test.
+- No C++ loader, Vulkan LUT image upload, descriptor wiring, native Scene Render entry point, application build, GPU run, screenshot A/B or timing was performed.
+
+### Immediate next gate
+
+Do not create a replacement renderer or guess the local C++ module layout. Resume native integration only after the user publishes or provides the existing `integration/upstream-azpepoze-dbc43d6` source tree. Then inspect its actual build target, renderer/resource ownership and shader pipeline, compare its ancestry/tree against the pinned upstream and target history, and resolve the integration diff before editing. Keep the old disk volume raymarch disabled.
+
+
+## 16. Critical correction: local C++ source exists (2026-11-30)
+
+The previous remote-only check was valid only for the six published remote branches. It did **not** establish that the user's project lacks C++ source. The user explicitly clarified that ~/src/purple-hole-wallpapers already contains the imported AzPepoze C++20/xmake tree (497 imported files) on integration/upstream-azpepoze-dbc43d6; the last known subsequent local merge is 58efff8 (Merge analytic lensing and disk thickness prototype). Do not import upstream again, create a demo runtime, or describe the project itself as source-blocked.
+
+This session cannot read that local-only ref yet. The pinned upstream commit dbc43d6447609a8845817fe0d5fb5bc473bee625 was independently inspected and confirms the real source layout. See docs/NATIVE_RUNTIME_SOURCE_MAP.md for exact upstream file paths and the Sokol/Slang versus Vulkan boundary. Those findings are a source map, not proof that the local merged files are byte-identical; inspect exact local HEAD and user edits when access is provided.
+
+The remaining blocker is only **source access for this session**. The next valid step is a normal non-force push of the existing integration branch as a new remote ref, or transfer of a git bundle containing the exact committed revision. Do not push on the user's behalf, force, or include uncommitted files by surprise. The separate ~/src/linux-wallpaperengine checkout is not an authoritative substitute.
+
+
+## 18. Native backend migration boundary — 2026-11-30
+
+The user clarified that the target is to preserve useful application, scene and CPU asset infrastructure while replacing the Sokol/Slang graphics path with a purpose-built Vulkan 1.2 backend. The upstream Vulkan GPU enumerator is not a renderer: it enumerates physical devices but creates no target VkDevice/queues/surface/swapchain/command buffers/pipelines. The X11 plugin works on a Sokol-created window; it is not the native Xlib window owner. Sokol types leak into EngineContext, Scene2DRuntime, image layers and AssetManager GPU upload. Slang compiles shader sources at runtime and is linked by xmake; target GLSL 450 must be compiled at build time.
+
+Preserve CLI/app policy, CPU update/time/input, scene math/camera/animation, pure parsing and only the CPU asset decode required by the fixed scene. Replace Sokol window/frame/presentation and graphics resources with Xlib + direct Vulkan. Split CPU decode from Vulkan upload. Do not port the generic 2D layer/effect renderer wholesale. The detailed file-by-file dependency and ownership map is docs/NATIVE_BACKEND_MIGRATION_MAP.md; it supersedes broad assumptions in older source-map notes.
+
+
+## Latest live verification — 2026-11-30 (Actions #51)
+
+This checkpoint supersedes the older run-#42 observation above.
+
+- PR #2 remains open and draft: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/2
+- At the start of this checkpoint its head was `af9e4223ed091aa1a09143fa2414de84cab57e30` on `work/analytic-lensing-coordinate-fix`.
+- GitHub Actions run [#51](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46469689085) for that exact head succeeded: 46 Python tests, Vulkan 1.2 compilation of `tools/tests/shaders/analytic_disk_include_test.frag`, and `spirv-val --target-env vulkan1.2`.
+- Run #51 validates the Python reference/generators/readers and the helper-include fixture only. It does not compile the imported C++ application, compile a real Scene Render entry point, upload the LUTs, or execute on a GPU.
+- PR #3 remains open and draft: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/3, head `66547c0380949f8df8e6094c9336998f9a1eb67f`.
+- The six published branches remain `main`, `work/analytic-lensing-disk-prototype`, `work/analytic-lensing-coordinate-fix`, `fix/analytic-disk-gaussian-direction`, `docs/github-first-agent-workflow`, and `docs/github-first-agent-workflow-prototype`. The user's existing local `integration/upstream-azpepoze-dbc43d6` is still not published; this is a source-access limitation for this session, not absence of the local C++ project.
+- No PR was merged. Do not merge either draft until overlap with the user's local integration tree has been inspected.
+
+**Next action:** obtain safe read access to the exact committed local integration tree (normal non-force branch push or git bundle), then inspect full HEAD, ancestry, status and diff before C++ edits. Do not create a replacement renderer, re-import upstream, or request RX 5600 XT testing before the actual application builds and samples both LUTs.
+
+
+## Latest LUT generator hardening — 2026-11-30
+
+- `tools/generate_disk_material_lut.py` now rejects non-finite scalar material parameters before profile sampling or file creation.
+- New tests cover NaN/Inf across seed, color mix, radius, scale height and alpha parameters; the CLI regression confirms `--color-mix nan` fails without writing an output file.
+- Actions run [#55](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46471927967) passed 48 Python tests in 11.046 s, the Vulkan 1.2 helper include compile and SPIR-V validation. Tested code/test revision: `f71f1f4931950595f770947cd213caa4fa60b1ca4`; the later `9f4d1f30bd310d96d51be985f7156a795b619f08` commit is whitespace-only.
+- PR #2 remains open/draft and unmerged. Its current head before this handoff refresh is `9f4d1f30bd310d96d51be985f7156a795b619f08`.
+- None of this advances native integration: the C++20 LUT reader, Vulkan upload/descriptors, real Scene Render entry point and GPU validation remain pending until the existing local integration source tree is made accessible.

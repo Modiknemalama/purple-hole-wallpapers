@@ -1,0 +1,45 @@
+name: Python tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - work/analytic-lensing-disk-prototype
+    paths:
+      - "tools/**"
+      - "scene/shaders/singularity/analytic_disk.glsl"
+      - ".github/workflows/python-tests.yml"
+  push:
+    branches:
+      - work/analytic-lensing-coordinate-fix
+      - work/analytic-lensing-disk-prototype
+    paths:
+      - "tools/**"
+      - "scene/shaders/singularity/analytic_disk.glsl"
+      - ".github/workflows/python-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Run CPU reference and generator tests
+        run: python -m unittest discover -s tools/tests -p "test_*.py" -v
+      - name: Install GLSL and SPIR-V validators
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y glslang-tools spirv-tools
+      - name: Compile and validate analytic disk include
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Iscene/shaders/singularity tools/tests/shaders/analytic_disk_include_test.frag -o "$RUNNER_TEMP/analytic_disk_include_test.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/analytic_disk_include_test.spv"

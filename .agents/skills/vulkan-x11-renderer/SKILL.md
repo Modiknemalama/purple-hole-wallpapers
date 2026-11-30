@@ -82,3 +82,15 @@ A fixed renderer is easier to audit with explicit Vulkan objects and a small set
 - Preserve the two-pass renderer and the separate post pass.
 - Keep the old raymarch shader as an A/B reference until the analytic path is integrated and visually checked.
 - See docs/ANALYTIC_LENSING_DISK.md for the algorithm and its 1D-LUT accuracy limits.
+
+
+## Reuse boundaries from the imported upstream
+
+Do not mistake these existing components for a ready native Vulkan backend:
+
+- `GpuDeviceManager` creates an enumeration instance and lists physical devices/identity. It does not create a device, queues, Xlib surface, swapchain, command buffers, synchronization, descriptors or pipelines. Physical-device handles belong to their enumerating instance; integrate selection into the target-owned VulkanContext instead of running a second manager instance.
+- The upstream X11 plugin finds and modifies a Sokol-created window. Reuse monitor geometry, XRandR and EWMH logic only; target Xlib owns Display, Window, event loop and surface creation.
+- `surface.*`, `render.*`, `renderer_t`, `Scene2DRuntime` and frame submission are Sokol-dependent. Replace these with explicit Vulkan owners rather than adapting Sokol handles.
+- Preserve app update/time/input separately from the GPU frame. A native frame should wait the slot fence, acquire, record Scene Render to the slot's HDR RGBA16F target, record Post sampling that same image, submit with explicit semaphores/fence, then present.
+- CPU scene/asset data must not own Vulkan handles. Split CPU decoding from GPU upload, and keep LUT images device-lifetime while HDR targets remain per frame slot.
+- Read `docs/NATIVE_BACKEND_MIGRATION_MAP.md` before editing the imported runtime.
