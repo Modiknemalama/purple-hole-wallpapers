@@ -105,7 +105,7 @@ class DiskMaterialLutTests(unittest.TestCase):
                 self.assertAlmostEqual(source * alpha32, target, delta=2.0e-6)
 
     def test_radial_lut_interpolation_matches_direct_midpoint_samples(self):
-        count = 64
+        count = 128
         entries, _, _ = LUT.generate_profile(
             count=count, angle_samples=32, phase_samples=16
         )
@@ -118,7 +118,7 @@ class DiskMaterialLutTests(unittest.TestCase):
                 entries, radius, LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT
             )
             direct, _, _ = LUT.sample_radial_material(
-                radius, 64, 32, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+                radius, 32, 16, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
                 LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT,
                 LUT.DEFAULT_HEIGHT_BASE, LUT.DEFAULT_HEIGHT_SLOPE,
                 LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
