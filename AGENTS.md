@@ -13,6 +13,7 @@ This repository is preparing a single-scene Linux wallpaper renderer fork for GA
 - docs/CHAT_HANDOFF.md for current verified state and next task.
 - docs/DEVELOPMENT_PLAN.md for architecture decisions and acceptance criteria.
 - docs/DEPENDENCY_AUDIT.md before removing or replacing dependencies.
+- docs/NATIVE_BACKEND_MIGRATION_MAP.md for the actual app/scene/X11/Vulkan/Sokol/Slang dependency boundaries.
 - docs/REFERENCE_INDEX.md and docs/KNOWLEDGE_BASE.md for technical sources.
 - Load only the relevant .agents/skills/*/SKILL.md for the subsystem being changed.
 
@@ -60,3 +61,8 @@ This repository is preparing a single-scene Linux wallpaper renderer fork for GA
 - The user reports a later local merge 58efff8 (Merge analytic lensing and disk thickness prototype). Treat this short prefix as user-reported until the exact local HEAD/full SHA is fetched.
 - ~/src/linux-wallpaperengine is a distinct checkout. Never assume it matches ~/src/purple-hole-wallpapers.
 - Read docs/NATIVE_RUNTIME_SOURCE_MAP.md before native changes. Work in the existing imported runtime; do not create a parallel demo or re-import upstream.
+
+
+## Native backend distinction
+
+The imported graphics subsystem is Sokol App/GFX plus runtime Slang, not an already implemented native Vulkan renderer. The Vulkan GPU enumerator only discovers physical devices; it does not own the target device, queues, surface, swapchain, command buffers or pipelines. Preserve useful app/scene/CPU-asset logic and replace the graphics/window lifecycle with the dedicated Vulkan/Xlib backend. Read docs/NATIVE_BACKEND_MIGRATION_MAP.md before implementation.

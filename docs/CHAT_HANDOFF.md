@@ -170,3 +170,10 @@ The previous remote-only check was valid only for the six published remote branc
 This session cannot read that local-only ref yet. The pinned upstream commit dbc43d6447609a8845817fe0d5fb5bc473bee625 was independently inspected and confirms the real source layout. See docs/NATIVE_RUNTIME_SOURCE_MAP.md for exact upstream file paths and the Sokol/Slang versus Vulkan boundary. Those findings are a source map, not proof that the local merged files are byte-identical; inspect exact local HEAD and user edits when access is provided.
 
 The remaining blocker is only **source access for this session**. The next valid step is a normal non-force push of the existing integration branch as a new remote ref, or transfer of a git bundle containing the exact committed revision. Do not push on the user's behalf, force, or include uncommitted files by surprise. The separate ~/src/linux-wallpaperengine checkout is not an authoritative substitute.
+
+
+## 18. Native backend migration boundary — 2026-11-30
+
+The user clarified that the target is to preserve useful application, scene and CPU asset infrastructure while replacing the Sokol/Slang graphics path with a purpose-built Vulkan 1.2 backend. The upstream Vulkan GPU enumerator is not a renderer: it enumerates physical devices but creates no target VkDevice/queues/surface/swapchain/command buffers/pipelines. The X11 plugin works on a Sokol-created window; it is not the native Xlib window owner. Sokol types leak into EngineContext, Scene2DRuntime, image layers and AssetManager GPU upload. Slang compiles shader sources at runtime and is linked by xmake; target GLSL 450 must be compiled at build time.
+
+Preserve CLI/app policy, CPU update/time/input, scene math/camera/animation, pure parsing and only the CPU asset decode required by the fixed scene. Replace Sokol window/frame/presentation and graphics resources with Xlib + direct Vulkan. Split CPU decode from Vulkan upload. Do not port the generic 2D layer/effect renderer wholesale. The detailed file-by-file dependency and ownership map is docs/NATIVE_BACKEND_MIGRATION_MAP.md; it supersedes broad assumptions in older source-map notes.

@@ -35,24 +35,11 @@
 - После проверенного source/test commit da58599808fad23c9291ae4b60f3e7ff6d8d650f в PR #2 были добавлены только документационные изменения. Повторно проверь текущую историю и CI.
 - PR #2 и #3 **не слиты**. Не сливай их автоматически и не меняй base branch без анализа.
 
-Важнейшее: реальная C++/Vulkan integration branch пользователя пока не опубликована на GitHub.
+Пользователь подтвердил, что локальная кодовая база ~/src/purple-hole-wallpapers уже содержит 497 импортированных файлов upstream C++20/xmake на ветке integration/upstream-azpepoze-dbc43d6. Первоначальный import merge — b2cc18f..., а последний известный пользовательский merge — 58efff8 (Merge analytic lensing and disk thickness prototype). Получи полный SHA/HEAD из точного локального checkout после безопасного доступа.
 
-Пользователь подтвердил локальную ветку:
+Шесть опубликованных GitHub branches не содержат imported src/ и xmake.lua, но это ограничение remote visibility, НЕ отсутствие C++ в проекте. ~/src/linux-wallpaperengine — отдельный checkout с пользовательскими диагностическими изменениями; не считай его копией.
 
-- Repo: ~/src/purple-hole-wallpapers
-- Branch: integration/upstream-azpepoze-dbc43d6
-- Import merge: b2cc18fec415a054c7aced032fa503cf2ba583a8
-- Общая upstream база привязана к AzPepoze/linux-wallpaperengine commit dbc43d6447609a8845817fe0d5fb5bc473bee625.
-- На последнем известном локальном статусе незакоммиченные правки были в:
-  - docs/ANALYTIC_LENSING_DISK.md
-  - scene/shaders/singularity/analytic_disk.glsl
-  - tools/tests/test_analytic_disk_math.py
-
-Второй checkout ~/src/linux-wallpaperengine содержит пользовательские диагностические изменения. Не выполняй в нём destructive Git-команды.
-
-Удалённая prototype-ветка PR #2 пока содержит Python tools, scene shader reference и docs, но не полный C++ upstream runtime. Не делай вид, что C++ loader уже встроен. Не создавай отсоединённое «новое приложение» или искусственную замену настоящего native renderer только ради возможности продолжить работу.
-
-Если C++ source branch всё ещё не опубликована, продолжай только те source-level задачи, для которых достаточно имеющихся исходников, и чётко обозначай границу. Когда интеграция действительно потребует native C++ файлов, запроси у пользователя публикацию/предоставление нужной ветки или небольшого набора файлов. Не запрашивай огромные terminal dumps.
+См. docs/NATIVE_BACKEND_MIGRATION_MAP.md: он отделяет полезную app/scene/CPU asset инфраструктуру от заменяемого Sokol/Slang графического контура. Не импортируй upstream заново и не создавай параллельный renderer. Точный локальный merged tree и uncommitted changes ещё должны быть прочитаны до source edits.
 
 ## 3. Состояние аналитического lensing/disk прототипа
 
@@ -253,3 +240,10 @@ The native C++ source tree already exists in the user's local integration branch
 The user clarified that the imported AzPepoze C++20/xmake source tree is present in ~/src/purple-hole-wallpapers on integration/upstream-azpepoze-dbc43d6 (497 imported files). The initial source import merge is b2cc18f...; a later local merge is reported as 58efff8, titled Merge analytic lensing and disk thickness prototype. The latter is a short prefix and needs its full SHA from the local repository.
 
 The absence of this ref in GitHub is a session access limitation, not project source absence. ~/src/linux-wallpaperengine is a separate checkout and must not be used as a substitute. See docs/NATIVE_RUNTIME_SOURCE_MAP.md for the real pinned-upstream paths and migration boundaries. Do not create a replacement runtime or repeat the import.
+
+
+## 11. Backend reuse/replacement — обязательное уточнение
+
+Сохраняем полезные CLI/app policy, CPU update/time/input, scene math/camera/animation, pure parsing и необходимые CPU asset decoders. Заменяем Sokol App window lifecycle и Sokol GFX resources/passes на Xlib + собственный Vulkan 1.2 context/device/queues/swapchain/command buffers/synchronization/render targets. X11 plugin — лишь набор вспомогательных XRandR/EWMH/pointer операций вокруг уже существующего Sokol окна. GpuDeviceManager только перечисляет physical devices через отдельный VkInstance; это не renderer. Scene2DRuntime/Layer/ImageLayer и AssetManager содержат Sokol handles, поэтому их нельзя считать backend-neutral. Slang используется для runtime shader compilation; целевой путь — GLSL 450 → SPIR-V at build time.
+
+Полная карта: docs/NATIVE_BACKEND_MIGRATION_MAP.md. Первый code этап после доступа к точному local tree: baseline/ancestry check, затем CPU-only C++ LUT reader и tests в существующем xmake project. Не переходить к RX 5600 XT до working native app с LUT sampling.
