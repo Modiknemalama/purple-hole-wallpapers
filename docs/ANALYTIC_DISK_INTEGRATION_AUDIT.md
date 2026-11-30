@@ -154,26 +154,26 @@ The latter is more consistent with the direction of a lensed photon, but it can 
 The offline profile already stores the calibrated pair `K(r)` and `S0(r)`. Do not re-derive a second density/opacity factor from a global mean `D_core` in the shader. For the vertical Gaussian
 
 \[
-g(r,y)=\\exp(-1.4y^2/H(r)^2),
+g(r,y)=\exp(-1.4y^2/H(r)^2),
 \]
 
 the profile generator defines
 
 \[
-K(r)=\\frac{-\\ln(1-A_\\perp(r))}{H(r)\\sqrt{\\pi/1.4}},
-\\qquad S_0(r)=\\frac{L_{\\mathrm{surface,avg}}(r)}{A_\\perp(r)}.
+K(r)=\frac{-\ln(1-A_\perp(r))}{H(r)\sqrt{\pi/1.4}},
+\qquad S_0(r)=\frac{L_{\mathrm{surface,avg}}(r)}{A_\perp(r)}.
 \]
 
 Here `A_perp(r)` is the azimuth/phase average of the **per-sample clamped surface alpha**, not `clamp(2.2*mean_density,0,0.95)`. `K` is effective extinction per unit path after removing the unit Gaussian column, and `S0` is the mean core source radiance. The normal-incidence optical depth is
 
 \[
-\\tau_\\perp(r)=K(r)H(r)\\sqrt{\\pi/1.4}=-\\ln(1-A_\\perp(r)).
+\tau_\perp(r)=K(r)H(r)\sqrt{\pi/1.4}=-\ln(1-A_\perp(r)).
 \]
 
 Thus a vertical pass through the complete Gaussian has emergent radiance
 
 \[
-L_\\perp(r)=S_0(r)(1-e^{-\\tau_\\perp(r)})=L_{\\mathrm{surface,avg}}(r).
+L_\perp(r)=S_0(r)(1-e^{-\tau_\perp(r)})=L_{\mathrm{surface,avg}}(r).
 \]
 
 This equality is the LUT's calibration invariant and is covered by `test_normal_incidence_profile_reconstructs_mean_alpha_and_radiance()` plus the float32 payload round-trip checks. It is an averaged material match, not a physical derivation of the original artist-authored surface shader.
@@ -181,9 +181,9 @@ This equality is the LUT's calibration invariant and is covered by `test_normal_
 At each ordered quadrature node, the CPU transfer reference uses the effective Gaussian path weight `w_i` returned by `gaussian_coordinate_quadrature_nodes()` and samples the radial profile:
 
 \[
-\\Delta\\tau_i=K(r_i)w_i,
-\\qquad \\Delta L_i=T_iS_0(r_i)(1-e^{-\\Delta\\tau_i}),
-\\qquad T_{i+1}=T_ie^{-\\Delta\\tau_i}.
+\Delta\tau_i=K(r_i)w_i,
+\qquad \Delta L_i=T_iS_0(r_i)(1-e^{-\Delta\tau_i}),
+\qquad T_{i+1}=T_ie^{-\Delta\tau_i}.
 \]
 
 The node weight already integrates the vertical Gaussian shape; do not multiply by another `exp(-1.4*y*y/H*H)` in the transfer stage. The profile interpolator and the geometry quadrature must use the same radius convention.
