@@ -57,6 +57,49 @@ class DiskMaterialLutTests(unittest.TestCase):
         first = LUT.generate_profile(**args)
         second = LUT.generate_profile(**args)
         self.assertEqual(first, second)
+    
+    def test_generation_rejects_nonfinite_material_parameters(self):
+        invalid_parameters = (
+            ("seed", float("nan")),
+            ("seed", float("inf")),
+            ("color_mix", float("nan")),
+            ("color_mix", float("inf")),
+            ("rout", float("inf")),
+            ("height_base", float("inf")),
+            ("height_slope", float("nan")),
+            ("alpha_scale", float("inf")),
+            ("max_alpha", float("nan")),
+        )
+        for name, value in invalid_parameters:
+            with self.subTest(parameter=name, value=value):
+                with self.assertRaisesRegex(
+                    ValueError, "all material parameters must be finite"
+                ):
+                    LUT.generate_profile(
+                        count=16, angle_samples=8, phase_samples=4,
+                        **{name: value}
+                    )
+
+    def test_cli_rejects_nonfinite_color_mix_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "disk_material.g1d"
+            result = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT),
+                    "--output", str(output),
+                    "--count", "16",
+                    "--angles", "8",
+                    "--phases", "4",
+                    "--color-mix", "nan",
+                ],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("all material parameters must be finite", result.stderr)
+            self.assertFalse(output.exists())
+
 
     def test_directional_source_matches_legacy_beaming_and_tint_ratio(self):
         radius = 7.25
