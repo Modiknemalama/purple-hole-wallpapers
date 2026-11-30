@@ -145,26 +145,35 @@ def sample_radial_material(
     alpha_sum = 0.0
     radiance_sum = [0.0, 0.0, 0.0]
 
-    for angle_index in range(angle_samples):
-        angle = 2.0 * math.pi * (angle_index + 0.5) / angle_samples
-        px = radius * math.cos(angle)
-        pz = radius * math.sin(angle)
-        for phase_index in range(phase_samples):
-            phase = (phase_index + 0.5) / phase_samples
-            time_z = phase * 4.0
-            a0 = 2.0 * math.pi * phase * lower_band
-            a1 = 2.0 * math.pi * phase * (lower_band + 1.0)
+    # Precompute angle and phase transforms. The groove noise depends only on
+    # radius and phase, so it is also evaluated once per phase, not per angle.
+    angle_directions = [
+        (math.cos(2.0 * math.pi * (i + 0.5) / angle_samples),
+         math.sin(2.0 * math.pi * (i + 0.5) / angle_samples))
+        for i in range(angle_samples)
+    ]
+    phase_data = []
+    for phase_index in range(phase_samples):
+        phase = (phase_index + 0.5) / phase_samples
+        time_z = phase * 4.0
+        a0 = 2.0 * math.pi * phase * lower_band
+        a1 = 2.0 * math.pi * phase * (lower_band + 1.0)
+        phase_data.append((
+            time_z, math.cos(a0), math.sin(a0),
+            math.cos(a1), math.sin(a1),
+            pnoise((radius * 9.0, 0.37, time_z), 4.0, seed),
+        ))
 
-            def rotate(x: float, z: float, a: float) -> tuple[float, float]:
-                c, s = math.cos(a), math.sin(a)
-                return c * x - s * z, s * x + c * z
-
-            q0 = rotate(px, pz, -a0)
-            q1 = rotate(px, pz, -a1)
+    for time_z, c0, s0, c1, s1, grooves in phase_data:
+        for cos_angle, sin_angle in angle_directions:
+            px = radius * cos_angle
+            pz = radius * sin_angle
+            # rotate(hp.xz, -a0/-a1), expanded to avoid per-sample trig calls.
+            q0 = (c0 * px + s0 * pz, -s0 * px + c0 * pz)
+            q1 = (c1 * px + s1 * pz, -s1 * px + c1 * pz)
             d0 = pfbm((q0[0] * 1.35, q0[1] * 1.35, time_z), 4.0, seed)
             d1 = pfbm((q1[0] * 1.35, q1[1] * 1.35, time_z), 4.0, seed)
             swirl = mix(d0, d1, blend)
-            grooves = pnoise((radius * 9.0, 0.37, time_z), 4.0, seed)
             density = edge * (0.35 + 1.3 * max(swirl, 0.0) ** 1.6) * (
                 0.55 + 0.45 * grooves
             )
@@ -192,7 +201,6 @@ def sample_radial_material(
     )
     source = tuple(value / mean_alpha for value in mean_radiance)
     return (effective_extinction, source[0], source[1], source[2]), mean_alpha, mean_radiance
-
 
 def generate_profile(
     count: int = DEFAULT_COUNT, angle_samples: int = DEFAULT_ANGLE_SAMPLES,
@@ -244,7 +252,8 @@ def interpolate_profile(
     )
 
 
-def encode_profile(    entries: list[tuple[float, float, float, float]],
+def encode_profile(
+    entries: list[tuple[float, float, float, float]],
     angle_samples: int, phase_samples: int, seed: float, color_mix: float,
     rin: float, rout: float, height_base: float, height_slope: float,
     alpha_scale: float, max_alpha: float
