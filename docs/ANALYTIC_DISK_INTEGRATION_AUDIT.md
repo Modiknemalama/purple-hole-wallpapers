@@ -135,6 +135,10 @@ The `S0` values above include only the base `diskTint*density*heat*0.85` term; t
 
 A compact offline LUT can store four float channels per radial sample: `R=K(r)`, `G=S0.r`, `B=S0.g`, `A=S0.b`. `K` already includes the radial mean-density scale and extinction coefficient; runtime extinction is simply `K(r)*exp(-1.4*y*y/(H(r)*H(r)))`. The source LUT is sampled at the same quadrature radius. Directional beaming/tint can be applied as `beamF(toward) * diskTint(r,toward)/diskTint(r,0)` to the base core source, preserving the old first-term angular behavior without re-running `pnoise`/`pfbm` at each node. The current file payload is little-endian RGBA float32; `VK_FORMAT_R32G32B32A32_SFLOAT` is the direct upload candidate. `VK_FORMAT_R16G16B16A16_SFLOAT` is also possible after explicit float32-to-float16 conversion. Validate sampled-image format support on the target GPU before adoption.
 
+The offline implementation is `tools/generate_disk_material_lut.py`. Its version-1 binary header is `<8sIIII8d>` (88 bytes): magic `GARG1DMT`, version, radial entry count, angle sample count, phase sample count, seed, color mix, inner/outer radii, scale-height base/slope, alpha scale and maximum alpha. The payload is four little-endian float32 channels per radial entry. With defaults (128 entries, 128 angles, 64 phases), the file is 2136 bytes. No generated LUT asset is committed yet.
+
+`scene/shaders/singularity/analytic_disk.glsl` now has `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for this `{K,S0.r,S0.g,S0.b}` layout. It is an uncompiled helper only; descriptor setup, upload/conversion and actual shader use are still pending.
+
 The sample above is a source-level CPU experiment, not yet a checked-in generator or unit test. Before creating the profile asset, increase angular/phase samples, quantify convergence of `A_perp`, `S0` and `K`, handle the dark outer edge without dividing by zero, and compare the profile against deterministic old-shader captures.
 
 ### Direction used for Doppler/beaming
