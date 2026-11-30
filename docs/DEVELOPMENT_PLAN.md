@@ -404,3 +404,12 @@ Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not alloc
 Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Ветка-прототип: work/analytic-lensing-disk-prototype. Прототип пока не подключён к runtime. 1D LUT не содержит полной траектории r(phi); если A/B покажет недостаточную точность дальней стороны диска, рассмотреть 2D trajectory LUT, но не runtime raymarching.
 
 Приоритет следующей интеграции: проверить локальную integration branch и baseline, затем подключить helper/LUT в Vulkan GLSL 450 Scene Render pass. Не менять старый shader до готовности A/B-сравнения.
+
+
+## Local native source access correction — 2026-11-30
+
+The imported C++20/xmake source base already exists in the user's local purple-hole-wallpapers integration branch. The user reports 497 imported files and a subsequent analytic-prototype merge 58efff8 (Merge analytic lensing and disk thickness prototype). The earlier b2cc18f... reference is the original source-import merge. These are separate milestones; the exact full SHA/current local HEAD and working-tree status still require a fresh read from that checkout.
+
+Do not treat the absence of integration/upstream-azpepoze-dbc43d6 in GitHub's published refs as absence of project source. It means this chat's GitHub-only view cannot yet inspect the exact imported/merged version. Do not re-import upstream and do not substitute ~/src/linux-wallpaperengine, which is a separate checkout. The pinned-upstream code map is docs/NATIVE_RUNTIME_SOURCE_MAP.md.
+
+The actionable order is: obtain safe read access to the existing integration branch; compare its exact tree/diff with the source map; implement the CPU C++ LUT reader and malformed-file tests in its existing build/test structure; wire 1D LUT images into the actual Vulkan renderer; add the real GLSL 450 Scene Render while preserving the separate HDR/Post pass. Keep the old disk volume raymarch disabled. No RX 5600 XT test until the native app builds, runs and samples both LUTs.

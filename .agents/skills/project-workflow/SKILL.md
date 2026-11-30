@@ -47,3 +47,8 @@ Update docs/CHAT_HANDOFF.md whenever architecture decisions, project stage, test
 - one clear next task.
 
 Do not turn the handoff into a full design document. Keep detailed architecture in DEVELOPMENT_PLAN.md.
+
+
+## Local-only imported source trees
+
+A remote branch listing is not a full inventory of the user's project. If the handoff identifies a local integration branch with imported upstream C++ source, treat it as existing but not yet accessible until independently fetched. Do not conclude that source is absent, re-import upstream, or scaffold a replacement runtime. The sibling checkout may be a separate repository and is not an authority. Use a normal branch push or user-provided git bundle to obtain the exact committed tree, then inspect HEAD, ancestry, status and diff before editing.
