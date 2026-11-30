@@ -3,7 +3,7 @@
 ## Current verified checkpoint — 2026-11-30
 
 - Integration branch: `integration/upstream-azpepoze-dbc43d6`.
-- Current remote HEAD: `5582f548aa12a313af51d33d5706467893f623a3` (`Avoid Xlib None macro collision in event enum`). The user's last confirmed local HEAD is `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the native Xlib commits still need to be pulled locally.
+- Native Xlib implementation commit: `5582f548aa12a313af51d33d5706467893f623a3` (`Avoid Xlib None macro collision in event enum`), followed by a documentation-only handoff update. The user's last confirmed local HEAD is `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the native Xlib commits still need to be pulled locally.
 - Source import ancestry remains intact: import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`, with pinned upstream parent `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
 - New native platform files:
   - `src/app/platform/x11_platform/xlib_platform.h/.cpp`: RAII ownership of one `Display*` and one desktop `Window`; exact explicit output selection; primary-output default and first-active fallback only if the server reports no primary; EWMH desktop type/states set before mapping; WM_DELETE_WINDOW; resize, motion, enter/leave and button event translation; RandR monitor-change handling; root pointer coordinates; Display/Window accessors for the future Vulkan context.

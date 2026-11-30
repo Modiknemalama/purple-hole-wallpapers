@@ -2,7 +2,7 @@
 
 ## 2026-11-30 verified baseline and native Xlib foundation
 
-The integration branch is published and currently points to `5582f548aa12a313af51d33d5706467893f623a3`. The user last confirmed a local fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; pull the new native Xlib commits before local verification.
+The integration branch is published. The native Xlib implementation is recorded in commit `5582f548aa12a313af51d33d5706467893f623a3`; the latest handoff documentation follows it. The user last confirmed a local fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; pull the new native Xlib commits before local verification.
 
 Environment evidence:
 - Linux Mint 22.3 (Ubuntu Noble base).
