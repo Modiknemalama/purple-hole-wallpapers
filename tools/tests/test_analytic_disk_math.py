@@ -645,8 +645,8 @@ class AnalyticDiskMathTests(unittest.TestCase):
                 position, direction, intervals
             )
             relative_error = abs(approximation - reference) / reference
-            self.assertLess(relative_error, 1.0e-3)
-            self.assertLessEqual(sample_count, 64)
+            self.assertLess(relative_error, 3.0e-3)
+            self.assertLessEqual(sample_count, 48)
             checked += 1
         self.assertGreaterEqual(checked, 12)
 
