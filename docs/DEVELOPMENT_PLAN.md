@@ -1,48 +1,54 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-11-30 — Verified Xlib/Vulkan bootstrap; first swapchain present
+## 2026-11-30 — First Vulkan frame visibly confirmed; continuous presenter is next
 
-User-confirmed local branch before this milestone: \`278a9a1e539dfede6791d2e24f96a589ecc32b5e\`.
+User-confirmed branch/commit after the successful one-shot present test: `integration/upstream-azpepoze-dbc43d6`, `5e03aa82cfc1aae9b9d46cea215720379651a35b`. The user pulled this commit locally and reported a clean worktree.
 
-### Xlib verification
+### Confirmed Xlib window behavior
 
-- \`bash tools/test_xlib_platform.sh\`: 14 display-independent checks passed; both test executables compiled.
-- Live \`--window-smoke --seconds 5\` ran in Cinnamon X11 on display \`:0\`.
-- Output \`HDMI-A-0\`, geometry \`0,0 1920x1080\`; mapped state and geometry passed; desktop EWMH property checks passed; pointer query and Resized/Exposed events were observed; the test closed automatically.
-- Visual stacking/occlusion, RandR hotplug and WM close handling remain outstanding.
+- `bash tools/test_xlib_platform.sh`: 14 display-independent checks passed; test executables compiled.
+- Live Xlib desktop-window smoke test ran on Linux Mint 22.3 Cinnamon/X11, display `:0`, output `HDMI-A-0`, geometry `0,0 1920x1080`.
+- Window mapped as `IsViewable`; geometry and the five configured desktop EWMH properties read back correctly; pointer query plus Resized/Exposed events were observed.
+- The user subsequently confirmed the Vulkan purple frame is visibly displayed for a 30-second test **with Nemo Desktop running**. Keep the current desktop EWMH properties unchanged; no Nemo workaround or restart should be part of normal operation.
+- Earlier five-second observation was inconclusive because the frame was not noticed during that short interval. Do not treat it as a Vulkan presentation failure.
 
-### Vulkan surface/device verification
+### Confirmed Vulkan bootstrap and first present
 
-- \`bash tools/test_vulkan_xlib.sh\` compiled the standalone Vulkan/Xlib test.
-- Live \`--seconds 5 --output HDMI-A-0\` succeeded in the user's Cinnamon session.
-- Device: AMD Radeon RX 5600 XT (RADV NAVI10), API 1.4.318 (the application instance requests Vulkan 1.2).
-- Graphics and present queue family: 0; \`VK_KHR_swapchain\` enabled; 2 surface formats; 4 present modes; current extent 1920×1080.
-- Vulkan device, surface and instance were destroyed before Xlib shutdown.
-- \`VK_LAYER_KHRONOS_validation\` is not installed; this test path gracefully runs without it. It remains desirable before synchronization-heavy renderer work.
+- `bash tools/test_vulkan_xlib.sh` compiled and the live Xlib surface/device test passed.
+- `bash tools/test_vulkan_present.sh` compiled after fixing the surface-format field type in commit `5e03aa82cfc1aae9b9d46cea215720379651a35b`.
+- GitHub Actions for that fix passed all checks, including the native Vulkan swapchain-present test compilation.
+- User ran `bash tools/test_vulkan_present.sh --seconds 5 --output HDMI-A-0`; it successfully created a 1920×1080 swapchain and obtained `VK_SUCCESS` from acquire, queue submission and presentation.
+- The user then repeated the live test for 30 seconds; the dark-purple frame became visibly apparent with Nemo Desktop running.
+- Device: AMD Radeon RX 5600 XT (RADV NAVI10); reported device API 1.4.318; application requests Vulkan 1.2. Graphics and present queue family are both 0; selected surface format is `B8G8R8A8_UNORM`; FIFO present mode; 4 swapchain images.
+- `VK_LAYER_KHRONOS_validation` is not installed, so live synchronization has not yet been checked by the Khronos validation layer.
+- Current present executable is still a **test-only one-frame harness**. It uses a single command buffer and semaphores and waits idle for its one-shot completion. It is not a production frame loop and has no resize/recreation path, two-frame scheduling, HDR target or scene pass.
 
-### First swapchain presentation milestone
+### Next implementation stage — continuous swapchain presenter
 
-A test-only one-shot harness is being added, not a production renderer. It must:
+Implement and test a minimal continuous clear presenter before introducing RGBA16F or scene shaders:
 
-1. Select a supported surface format (prefer UNORM with SRGB nonlinear color space) and guaranteed FIFO present mode.
-2. Check \`VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT\`, select extent/image count/composite alpha from surface capabilities and create the swapchain.
-3. Create image views, a minimal one-attachment render pass, framebuffers, one command buffer and acquire/render-finished semaphores.
-4. Acquire one swapchain image, clear it to a visible dark-purple diagnostic color, submit the command buffer and call \`vkQueuePresentKHR\`.
-5. Accept/report \`VK_SUBOPTIMAL_KHR\`; treat \`VK_ERROR_OUT_OF_DATE_KHR\` and other errors as a failed smoke test. Resize/recreation is a separate next task.
-6. Wait for the one-shot submission/present work before cleanup. Destroy framebuffers, render pass, views, semaphores, command pool and swapchain before VulkanContext; destroy VulkanContext before XlibPlatform.
-7. Keep this executable under \`tests/\`. No loop, two-frame synchronization, per-frame HDR target or production integration yet.
+1. Two frame slots. Each slot owns one primary command buffer, an image-acquired semaphore and a fence initially signaled.
+2. Presentation-ready semaphores are indexed by **swapchain image index**, not frame slot. A graphics submission fence does not by itself prove that the presentation engine has consumed a `vkQueuePresentKHR` wait semaphore; this must not be simplified to one render-finished semaphore per frame.
+3. Track the fence currently using each swapchain image. Wait for the frame-slot fence and, when needed, the image's previous fence before recording/submitting work.
+4. Handle `VK_ERROR_OUT_OF_DATE_KHR` from acquire by recreating without resetting the frame fence; handle `VK_SUBOPTIMAL_KHR` and present out-of-date/suboptimal by marking the swapchain dirty and recreating.
+5. Handle Xlib ConfigureNotify/RandR output geometry changes; do not create a zero-sized swapchain while minimized. Defer recreation until non-zero dimensions are available.
+6. Build replacement swapchain-dependent resources using the latest surface capabilities and pass the previous swapchain as `oldSwapchain`. Rebuild image views, framebuffers, per-image presentation semaphores and image-fence tracking if image count changes.
+7. Keep device-lifetime resources separate from swapchain-lifetime resources. Wait for required GPU work only at recreation/shutdown, never call `vkDeviceWaitIdle` on every frame.
+8. Add deterministic diagnostics (frame count, extent, resize/recreate reason) and a bounded live smoke-test duration so the user can check visible output while Nemo remains active.
 
-The test command is \`bash tools/test_vulkan_present.sh --seconds 5 --output HDMI-A-0\`. It creates a temporary desktop window, presents one purple clear frame, holds it for the bounded timeout and closes automatically. The user must confirm whether it was visibly displayed; successful Vulkan API return codes alone do not prove Cinnamon stacking behavior.
+Semaphore lifetime during swapchain retirement requires explicit care. Prefer `VK_EXT_swapchain_maintenance1` presentation fences if the target driver exposes and the device enables the extension. If using the Vulkan 1.2 fallback, document and validate the chosen retirement strategy; do not assume a frame-slot fence signals that the presentation engine has finished waiting on a present semaphore.
 
-### Next stages (strict order)
+### Acceptance criteria for this stage
 
-1. Compile and run the first-present smoke on the RX 5600 XT; confirm both \`vkQueuePresentKHR\` success and visible output.
-2. Add swapchain resize/out-of-date handling and a minimal continuously presented clear loop.
-3. Add two frame slots and synchronization, then independent RGBA16F Scene Render targets.
-4. Add the separate Post pass and shader/pipeline resources.
-5. Only after first present works, proceed to scene uniforms, analytic lensing/disk, pointer input and image validation.
+- Compile cleanly in CI with the existing standalone script and without adding an unnecessary renderer dependency.
+- Live test on the RX 5600 XT continuously presents frames for at least 30 seconds while Nemo Desktop remains running.
+- Window/output resize and `VK_ERROR_OUT_OF_DATE_KHR` lead to a successful swapchain recreation rather than a crash or stale extent.
+- Zero-sized/minimized output pauses frame acquisition and resumes after a non-zero extent returns.
+- Two frame slots are used; no per-frame queue/device idle.
+- No validation-layer synchronization/lifetime errors when the layer is installed. Until then, explicitly record that local validation is pending.
+- No HDR, Scene Render/Post pipeline or visual-math changes are mixed into this milestone.
 
-Do not combine this API bring-up with scene visual math changes or broad upstream dependency removal. No Sokol App/GFX, Slang runtime, audio, Wayland, SDL/GLFW, VMA, vk-bootstrap, Volk or Vulkan-Hpp.
+Do not change the EWMH desktop-window hints merely to make the smoke test visible: the user confirmed the purple frame is visible with Nemo running.
 
 Дата решения: 2026-11-29  
 Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.

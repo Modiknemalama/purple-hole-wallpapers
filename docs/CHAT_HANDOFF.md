@@ -2,36 +2,38 @@
 
 ## Current verified checkpoint — 2026-11-30
 
-- Integration branch: \`integration/upstream-azpepoze-dbc43d6\`.
-- User-confirmed local HEAD: \`278a9a1e539dfede6791d2e24f96a589ecc32b5e\`. Later assistant commits still need to be pulled locally.
-- Source import ancestry remains intact: import merge \`b2cc18fec415a054c7aced032fa503cf2ba583a8\`, with pinned upstream parent \`dbc43d6447609a8845817fe0d5fb5bc473bee625\`.
-- Native Xlib implementation: \`src/app/platform/x11_platform/xlib_platform.h/.cpp\`; it owns one Display/Window, selects a RandR output, sets desktop EWMH properties before mapping, translates events and exposes borrowed handles for Vulkan.
-- User-confirmed Xlib verification:
-  - \`bash tools/test_xlib_platform.sh\`: 14 unit checks, 0 failures; test and smoke executables compiled.
-  - Live \`--window-smoke --seconds 5\` ran on Cinnamon/X11 display \`:0\`, output \`HDMI-A-0\`, geometry \`1920x1080\`, mapped state \`IsViewable\`, all five EWMH property checks passed, pointer coordinates were returned and Resized/Exposed events were observed; automatic shutdown passed.
-  - This does not yet prove visible stacking/occlusion, RandR hotplug/removal or WM close handling.
-- Native Vulkan bootstrap is implemented in \`src/app/graphics/vulkan/vulkan_context.h/.cpp\`. It borrows the Xlib handles, requests Vulkan 1.2, creates the Xlib surface and device, requires \`VK_KHR_swapchain\`, queries surface formats/present modes and selects compatible graphics/present queues.
-- User-confirmed Vulkan bootstrap:
-  - \`bash tools/test_vulkan_xlib.sh\`: compiled successfully.
-  - \`bash tools/test_vulkan_xlib.sh --seconds 5 --output HDMI-A-0\`: live success on \`:0\`, selected AMD Radeon RX 5600 XT (RADV NAVI10), device API 1.4.318, graphics/present queue family 0, \`VK_KHR_swapchain\` enabled, 2 surface formats, 4 present modes and surface extent 1920x1080.
-  - Vulkan objects were destroyed before Xlib shutdown; command returned success and Git status was clean.
-  - \`VK_LAYER_KHRONOS_validation\` is absent; the smoke test intentionally supports running without it.
-- CI [run #9](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491625297) passed the Xlib and shader/python tests. CI for the Vulkan bootstrap commit compiled \`tools/test_vulkan_xlib.sh\` successfully; it does not create a live X11 surface.
-- Legacy \`linux-wallpaperengine\` baseline build remains blocked by missing shader-Slang SDK header \`slang-com-ptr.h\`; do not install Slang for the target runtime.
+- Current integration branch: `integration/upstream-azpepoze-dbc43d6`.
+- Last user-confirmed local commit: `5e03aa82cfc1aae9b9d46cea215720379651a35b` (`Fix Vulkan surface format type in present smoke test`); local `git status --short --branch` was clean and aligned with origin.
+- Source import ancestry remains intact: merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`; pinned upstream parent `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
+- Xlib tests: 14 checks passed. Live window check on Linux Mint 22.3 Cinnamon/X11, display `:0`, output `HDMI-A-0`, 1920×1080; mapped state, geometry and desktop EWMH property readback passed.
+- Vulkan bootstrap: AMD Radeon RX 5600 XT (RADV NAVI10), device API 1.4.318; app requests Vulkan 1.2; compatible graphics/present queue family 0; `VK_KHR_swapchain` enabled.
+- One-shot present test: compile and live run succeeded; `vkAcquireNextImageKHR`, `vkQueueSubmit`, and `vkQueuePresentKHR` all succeeded. Surface format `B8G8R8A8_UNORM`, FIFO, 4 images, 1920×1080.
+- User visually confirmed the dark-purple frame during a 30-second test **with Nemo Desktop running**. Five seconds was too short for reliable visual observation. Do not change EWMH hints or require stopping Nemo.
+- GitHub Actions for `5e03aa82` passed, including compilation of the present harness.
+- `VK_LAYER_KHRONOS_validation` is not installed on the user's system; synchronization validation is pending.
+- Legacy upstream baseline still has the known missing Slang SDK header `slang-com-ptr.h`; do not install Slang for the target runtime.
 
 ## Current implementation milestone
 
-A separate test-only one-frame swapchain smoke test is being added. It creates a swapchain for the borrowed Xlib surface, obtains one image, clears it in a traditional Vulkan render pass to a dark-purple diagnostic color, submits with an acquire semaphore, and calls \`vkQueuePresentKHR\`. It waits for the one-shot queue work and destroys all swapchain resources before destroying VulkanContext and XlibPlatform. It does not introduce a production frame loop, frame slots, HDR image or scene shader.
+The first real visible Vulkan frame has been confirmed on the target AMD GPU and Cinnamon desktop. The current implementation remains a test-only, one-shot harness in `tests/vulkan_present_smoke.cpp`; it presents one purple clear, then holds the window for a bounded timeout. It has no production frame loop, resize handling, swapchain recreation, two-frame scheduler, RGBA16F target or scene shaders.
 
-Next local verification after pulling the new commit:
-\`\`\`bash
-cd ~/src/purple-hole-wallpapers
-git pull --ff-only
-bash tools/test_vulkan_present.sh
-bash tools/test_vulkan_present.sh --seconds 5 --output HDMI-A-0
-git status --short --branch
-\`\`\`
-The second command temporarily displays a solid dark-purple frame over the selected output for up to five seconds, then closes the window. Please report both the terminal output and whether the purple frame was actually visible.
+The current Xlib desktop window and EWMH properties are sufficient: the user confirmed the Vulkan frame is visible while Nemo Desktop is active. Preserve the existing `_NET_WM_WINDOW_TYPE_DESKTOP`, BELOW/STICKY/SKIP_TASKBAR/SKIP_PAGER behavior unless later evidence demonstrates a real stacking defect.
+
+## Next task — continuous swapchain presenter
+
+Implement a minimal reusable native Vulkan presenter and a test driver:
+
+- Two frame slots, each with a command buffer, image-acquired semaphore and initially-signaled fence.
+- One render-finished/present-wait semaphore per swapchain image (not per frame slot), because frame fences do not prove that the presentation engine has consumed its wait semaphore.
+- Per-swapchain-image tracking of the most recent graphics fence.
+- Acquire/submit/present without `vkQueueWaitIdle` or `vkDeviceWaitIdle` in the steady-state frame loop.
+- Handle acquire/present `VK_ERROR_OUT_OF_DATE_KHR` and `VK_SUBOPTIMAL_KHR`; use Xlib resize and RandR output events to mark the swapchain dirty.
+- Pause while the selected output has a zero extent; resume/recreate when a non-zero extent returns.
+- Create a replacement swapchain using `oldSwapchain`; rebuild image-count-dependent resources and reset image-fence tracking.
+- Keep device-lifetime state separate from swapchain-lifetime resources.
+- Make the live harness run for 30 seconds by default/explicit option and log frames, extent and recreation events.
+- Use `VK_EXT_swapchain_maintenance1` presentation fences if present and enabled. Without it, document a Vulkan 1.2-compatible retirement fallback and validate semaphore/swapchain lifetime carefully.
+- Keep this stage limited to clear/present. Do not add HDR or Scene Render/Post pipelines yet.
 
 ## Project goal
 
