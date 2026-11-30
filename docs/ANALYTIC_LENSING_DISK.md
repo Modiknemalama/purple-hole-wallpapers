@@ -1,7 +1,7 @@
 # Analytic lensing and accretion-disk prototype
 
 Status: prototype specification and standalone helpers; not wired into the renderer yet.
-Target branch: \`work/analytic-lensing-disk-prototype\`.
+Target branch: `integration/upstream-azpepoze-dbc43d6` (prototype integrated at merge commit `58efff8`).
 
 ## Decision
 
@@ -73,10 +73,10 @@ For a locally constant \(D\) and \(H\) over a straight segment, with \(y(s)=y_0+
 
 \[
 C = D\frac{\sigma\sqrt{\pi/2}}{|d_y|}
-\left[
+\left|
 \operatorname{erf}\left(\frac{y_1}{\sqrt{2}\sigma}\right)
 -\operatorname{erf}\left(\frac{y_0}{\sqrt{2}\sigma}\right)
-\right].
+\right|.
 \]
 
 For nearly horizontal or extremely short segments, use the stable limit \(C\approx D\,e^{-1.4y_m^2/H^2}\Delta s\). The helper \`scene/shaders/singularity/analytic_disk.glsl\` implements this integral using a fast erf approximation.
@@ -137,6 +137,6 @@ The first implementation should use one core disk layer. Add atmosphere/filament
 
 ## 6. Current verification
 
-The standalone LUT generator was exercised with the default 2048-entry configuration. The output was 8264 bytes (72-byte header + 8192-byte float32 payload); all values were finite. Eleven Python unit tests passed across LUT and analytic-disk reference tests, including a 1000-point LUT interpolation sweep with maximum error below 0.001 rad, annulus interval cases, Gaussian integration against numerical quadrature, and finite/converged deflection checks (512 vs 2048 quadrature steps differed by less than 1e-7 radians for the tested impacts).
+The standalone LUT generator was exercised with the default 2048-entry configuration. The output was 8264 bytes (72-byte header + 8192-byte float32 payload); all values were finite. Twelve Python unit tests passed across LUT and analytic-disk reference tests, including a 1000-point LUT interpolation sweep with maximum error below 0.001 rad, annulus interval cases, Gaussian integration against numerical quadrature, and finite/converged deflection checks (512 vs 2048 quadrature steps differed by less than 1e-7 radians for the tested impacts).
 
 The GLSL helper has not yet been compiled: \`glslangValidator\` and \`spirv-val\` were not available in the current editing environment. It is an include fragment without its own \`#version\` or entry point and must be compiled through the eventual Vulkan GLSL 450 scene shader.

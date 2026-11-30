@@ -244,8 +244,11 @@ float gargGaussianColumnDensity(
     // exp(-1.4*y^2/H^2) == exp(-y^2/(2*sigma^2)), sigma=H/sqrt(2.8).
     float sigma = H * inversesqrt(2.8);
     float invSqrtTwoSigma = 1.0 / (GARG_SQRT_TWO * sigma);
-    float erfDelta = gargErf(y1 * invSqrtTwoSigma)
-                   - gargErf(y0 * invSqrtTwoSigma);
+    // The column integral must remain positive for either ray direction.
+    float erfDelta = abs(
+        gargErf(y1 * invSqrtTwoSigma)
+      - gargErf(y0 * invSqrtTwoSigma)
+    );
     float integral = sigma * GARG_SQRT_PI_OVER_TWO * erfDelta / dy;
     return radialDensity * max(integral, 0.0);
 }

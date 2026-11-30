@@ -45,10 +45,12 @@ def gaussian_column(y0, direction_y, ds, height, density):
     if abs(direction_y) * ds < h * 1.0e-3:
         return density * math.exp(-1.4 * y_mid * y_mid / (h * h)) * ds
     sigma = h / math.sqrt(2.8)
+    erf_delta = abs(
+        math.erf(y1 / (math.sqrt(2.0) * sigma))
+        - math.erf(y0 / (math.sqrt(2.0) * sigma))
+    )
     integral = (sigma * math.sqrt(math.pi / 2.0)
-                * (math.erf(y1 / (math.sqrt(2.0) * sigma))
-                   - math.erf(y0 / (math.sqrt(2.0) * sigma)))
-                / abs(direction_y))
+                * erf_delta / abs(direction_y))
     return density * max(integral, 0.0)
 
 
@@ -84,6 +86,12 @@ class AnalyticDiskMathTests(unittest.TestCase):
             numeric += weight * density * math.exp(-1.4 * y * y / (height * height))
         numeric *= step / 3.0
         self.assertAlmostEqual(analytic, numeric, delta=1.0e-8)
+
+    def test_gaussian_integral_is_positive_for_negative_vertical_direction(self):
+        upward = gaussian_column(-0.8, 0.37, 3.4, 0.6, 0.73)
+        downward = gaussian_column(0.8, -0.37, 3.4, 0.6, 0.73)
+        self.assertGreater(downward, 0.0)
+        self.assertAlmostEqual(downward, upward, delta=1.0e-12)
 
     def test_horizontal_limit_is_stable(self):
         y, ds, height, density = 0.4, 3.0, 0.8, 0.5
