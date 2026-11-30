@@ -1,30 +1,24 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Verified checkpoint — 2026-11-30 (supersedes stale status notes above)
+## Current verified checkpoint — 2026-11-30
 
-## Native Xlib implementation checkpoint — 2026-11-30
-
-The native platform foundation was added in commit `cd3042dd9b04dc7a40bcc9241e7deb9d7b76fdf9`:
-- `src/app/platform/x11_platform/xlib_platform.h/.cpp`: one owned Xlib `Display*` and desktop `Window`, exact explicit-output selection, primary-output default, EWMH desktop type/states set before map, WM_DELETE_WINDOW, resize/pointer/button event translation, XRandR monitor-change handling, root-pointer coordinates and display/window accessors for the future Vulkan context.
-- `tests/xlib_platform_test.cpp`: display-independent monitor selection tests.
-- `xmake.lua` keeps the legacy app packages global, so attempting `xmake build xlib_platform_tests` triggered resolution of unrelated Sokol/QuickJS/miniaudio packages and failed before compiling the new source. This was an incorrect test invocation, not a C++ compiler diagnostic. The test is being switched to `tools/test_xlib_platform.sh`, which compiles only the two Xlib test/source files using the system C++ compiler and `-lX11 -lXrandr`.
-- CI already passed cppcheck, all 12 Python tests and analytic GLSL/SPIR-V. The initial Xlib CI step failed at xmake package resolution and therefore did **not** compile or run the Xlib code.
-- Actual X11 desktop behavior (Cinnamon stacking, mapping, monitor hotplug and window close) still requires a local DISPLAY session test. No Vulkan surface or swapchain exists yet.
-
-
-- Published integration branch: `integration/upstream-azpepoze-dbc43d6`.
-- User-confirmed local HEAD before the native Xlib work: `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; native Xlib implementation was then added on top of it in `cd3042dd9b04dc7a40bcc9241e7deb9d7b76fdf9`.
-- User-confirmed local tree immediately after tests contained only generated `tools/__pycache__/` and `tools/tests/__pycache__/`; remove them before checking for further source changes. The next commit adds ignore rules for both.
-- Verified locally on Linux Mint 22.3 / Ubuntu Noble:
-  - `xmake validate-shaders` — passed; glslang 15.1.0 produced Vulkan 1.2 SPIR-V and spirv-val accepted it.
-  - `python3 -m unittest discover -s tools/tests -v` — 12/12 passed.
-  - Previous upstream baseline `linux-wallpaperengine` build is blocked by missing shader-Slang SDK header `slang-com-ptr.h`; X11 plugin target `x11` built successfully.
-  - Vulkan info detects AMD Radeon RX 5600 XT (RADV NAVI10), Vulkan 1.4.318 device support and `VK_KHR_xlib_surface`; project will request Vulkan 1.2.
-- GitHub Actions run [#2](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46485508335) for `2c75abd` passed: static analysis, Python math tests and analytic GLSL → SPIR-V validation.
-- Analytic disk helper compiles to an 18,896-byte SPIR-V module with Fragment `main`; explicit `spirv-val --target-env vulkan1.2` passed.
-- Native Xlib platform implementation is being introduced as a separate module. The X11 desktop plugin is still legacy/reference code; it is not the final window lifecycle.
-- No native Vulkan context, swapchain, Scene Render/Post renderer, actual desktop EWMH behavior, GPU validation-layer run, screenshot or performance benchmark has been completed.
-
+- Integration branch: `integration/upstream-azpepoze-dbc43d6`.
+- Current remote HEAD: `5582f548aa12a313af51d33d5706467893f623a3` (`Avoid Xlib None macro collision in event enum`). The user's last confirmed local HEAD is `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the native Xlib commits still need to be pulled locally.
+- Source import ancestry remains intact: import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`, with pinned upstream parent `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
+- New native platform files:
+  - `src/app/platform/x11_platform/xlib_platform.h/.cpp`: RAII ownership of one `Display*` and one desktop `Window`; exact explicit output selection; primary-output default and first-active fallback only if the server reports no primary; EWMH desktop type/states set before mapping; WM_DELETE_WINDOW; resize, motion, enter/leave and button event translation; RandR monitor-change handling; root pointer coordinates; Display/Window accessors for the future Vulkan context.
+  - `tests/xlib_platform_test.cpp`: display-independent output-selection tests.
+  - `tools/test_xlib_platform.sh`: compiles only the Xlib module and tests with the system C++ compiler, `-lX11` and `-lXrandr`; no legacy xmake package resolution.
+- The first attempt to build this test as an xmake target triggered the old project's global Sokol/QuickJS/miniaudio dependencies before compilation. That target was removed; the standalone script is now the supported test path.
+- Verified CI [run #5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed:
+  - cppcheck;
+  - 12 Python reference tests;
+  - analytic GLSL → SPIR-V and Vulkan 1.2 validation;
+  - native Xlib C++ compile plus **14 checks, 0 failures**.
+- User-confirmed local checks on Linux Mint 22.3: `xmake validate-shaders` passed, Python tests passed 12/12, Vulkan reports AMD Radeon RX 5600 XT (RADV NAVI10) and `VK_KHR_xlib_surface`.
+- Legacy `linux-wallpaperengine` baseline build remains blocked by missing shader-Slang SDK header `slang-com-ptr.h`; legacy X11 plugin target `x11` did build. Do not install Slang for the final architecture.
+- `.gitignore` now ignores `__pycache__/` and `*.py[cod]`.
+- **Not yet verified:** actual Cinnamon EWMH stacking/mapping, RandR hotplug behavior, WM close handling in a live X11 session; no `VkSurfaceKHR`, Vulkan device, swapchain, native Scene Render/Post, GPU validation-layer run, screenshot or performance benchmark exists yet.
 
 Read this file first in a new chat, then re-check the live GitHub repository and the user's local branch before making changes.
 
@@ -55,7 +49,7 @@ User-confirmed local integration:
 - README conflict was resolved in favor of the target README.
 - The integration branch is published on GitHub. Its imported upstream merge commit is reachable from `integration/upstream-azpepoze-dbc43d6`; public `main` remains a separate branch.
 - Public remote `main` was checked on 2026-11-29 at `1051921bcd5eba3c98f37eebea020ad4b6ee693d`. It contains docs and scene assets, but no imported upstream `src/`, `xmake.lua` or full `third_party/` tree. Re-check the live branch before work.
-- Last observed local status had three accidental untracked files (`-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`). The user was instructed to remove only these files, but no post-removal status was supplied. Verify before further local edits.
+- Python cache directories are ignored by `.gitignore`; verify the live local status before making source changes.
 - Keep changes on the integration branch and use normal fast-forward pulls/pushes; never force-push or overwrite a branch that has moved.
 
 ## Source and provenance

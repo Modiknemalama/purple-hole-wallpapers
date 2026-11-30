@@ -1,26 +1,34 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-11-30 verified baseline and next native platform slice
+## 2026-11-30 verified baseline and native Xlib foundation
 
-The integration branch has been published and the user's local clone is tracking it. The user verified a fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`. This supersedes older paragraphs in this document that say the branch is unpublished.
+The integration branch is published and currently points to `5582f548aa12a313af51d33d5706467893f623a3`. The user last confirmed a local fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; pull the new native Xlib commits before local verification.
 
 Environment evidence:
 - Linux Mint 22.3 (Ubuntu Noble base).
 - Xlib/XRandR/XInput2 pkg-config modules resolve; Vulkan headers and loader are installed.
-- Vulkan enumerates AMD Radeon RX 5600 XT (RADV NAVI10), and the instance exposes `VK_KHR_xlib_surface`.
+- Vulkan enumerates AMD Radeon RX 5600 XT (RADV NAVI10), and the instance exposes `VK_KHR_xlib_surface`; project target remains Vulkan 1.2.
 - glslang 15.1.0 and SPIRV-Tools 2025.1 are installed.
 - `xmake validate-shaders` passed; Python reference tests passed 12/12.
-- GitHub Actions run #2 passed static analysis, Python tests and analytic GLSL/SPIR-V validation.
 - Legacy `linux-wallpaperengine` baseline build is blocked by the absent Slang SDK header `slang-com-ptr.h`; do not install Slang just to preserve the obsolete runtime shader compiler.
-- Legacy `x11` plugin target built successfully, but remains a reference and does not own window creation or event loop.
+- Legacy `x11` plugin target built successfully, but remains reference code only.
 
-Next native slice:
-1. Add a dedicated `XlibPlatform` with RAII ownership of one `Display*` and one desktop `Window`.
-2. Select an explicitly named active XRandR monitor exactly; default to primary, fallback to first active only if the server reports no primary.
-3. Set EWMH desktop type/states before mapping; handle WM_DELETE_WINDOW, resize, pointer/button events and RandR geometry changes.
-4. Expose the native display/window handles for a later `VulkanContext`; Vulkan resources must be destroyed before `XlibPlatform::shutdown()`.
-5. Add display-independent tests for output selection and a CI build/run target for the Xlib module. Actual Cinnamon EWMH stacking and window behavior still require local workstation validation.
-6. Only after this slice is proven, create `VkSurfaceKHR`, select a queue family that supports both graphics and presentation, then add swapchain.
+Native Xlib foundation:
+- Added `XlibPlatform` with owned Xlib connection/window, XRandR output selection and hotplug updates, EWMH desktop properties, WM_DELETE_WINDOW, resize/pointer/button event translation, and root-pointer coordinates.
+- Added display-independent tests for explicit output selection, primary fallback, no-primary fallback, unknown output and empty output list.
+- The test runs via `bash tools/test_xlib_platform.sh`, not through xmake, because root-level legacy package declarations caused xmake to resolve unused Sokol/QuickJS/miniaudio dependencies.
+- GitHub Actions run [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, and native Xlib compilation/tests (14 checks, 0 failures).
+
+Acceptance boundary:
+- The CI Xlib tests do not require `DISPLAY` and do not test a real window.
+- Cinnamon EWMH stacking, window mapping, monitor hotplug and WM_DELETE handling remain unverified on the user's desktop.
+- No Vulkan instance/surface/device/swapchain or native renderer has been implemented yet.
+
+Next tasks:
+1. User fast-forwards local integration branch and runs `bash tools/test_xlib_platform.sh`.
+2. Build a minimal native runtime entry that owns `XlibPlatform` and provides a time-bounded/manual window smoke path; verify EWMH stacking and RandR behavior on Cinnamon X11. Keep this as a test harness, not a second production runtime.
+3. Add `VulkanContext` using the same Display/Window: instance with `VK_KHR_surface` + `VK_KHR_xlib_surface`, create `VkSurfaceKHR`, select one GPU and a queue family supporting both graphics and present, then create the swapchain.
+4. Only after present works, add frame-slot synchronization, HDR RGBA16F Scene Render target and separate Post pass.
 
 Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wallpaper engine abstractions.
 
