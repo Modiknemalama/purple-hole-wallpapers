@@ -621,8 +621,11 @@ class AnalyticDiskMathTests(unittest.TestCase):
         checked = 0
         for _ in range(24):
             impact = rng.uniform(0.0, 10.6)
-            height = rng.uniform(-1.2, 1.2)
-            vertical = rng.uniform(-0.45, 0.45)
+            vertical = rng.uniform(-0.25, 0.25)
+            # Correlate camera height with pitch so the ray reaches the disk
+            # plane near its closest approach instead of mostly missing it.
+            plane_offset = rng.uniform(-0.4, 0.4)
+            height = -24.0 * vertical + plane_offset
             tangential = rng.uniform(-0.18, 0.18)
             direction = (1.0, tangential, vertical)
             length = math.sqrt(sum(component * component for component in direction))
