@@ -62,6 +62,31 @@ float gargSampleDeflectionLut(
     return mix(a, b, f);
 }
 
+// Radial material profile format: R=effective Gaussian extinction K(r),
+// GBA=mean base source radiance S0.rgb. The profile is generated offline.
+// Manual interpolation avoids requiring a linear-filterable LUT format.
+vec4 gargSampleDiskMaterialLut(
+    sampler1D diskMaterialLut,
+    float radius,
+    float innerRadius,
+    float outerRadius)
+{
+    int count = textureSize(diskMaterialLut, 0);
+    if (count < 2 || outerRadius <= innerRadius)
+        return vec4(0.0);
+
+    float u = clamp(
+        (radius - innerRadius) / (outerRadius - innerRadius),
+        0.0, 1.0
+    );
+    float texel = u * float(count - 1);
+    int i0 = int(floor(texel));
+    int i1 = min(i0 + 1, count - 1);
+    float f = fract(texel);
+    vec4 a = texelFetch(diskMaterialLut, i0, 0);
+    vec4 b = texelFetch(diskMaterialLut, i1, 0);
+    return mix(a, b, f);
+}
 // Impact parameter measured by a static observer in Schwarzschild coordinates.
 // rayDirection must be normalized and point toward the black hole.
 float gargImpactParameter(vec3 observerPosition, vec3 rayDirection, float mass)
