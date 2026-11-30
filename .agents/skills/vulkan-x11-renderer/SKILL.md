@@ -66,16 +66,16 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 ## Current continuous-presenter checkpoint
 
 - One-shot dark-purple frame is user-confirmed visible on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
-- Continuous clear presenter exists in `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`; CI compile is green. Real GPU run and resize test are still pending.
+- Continuous clear presenter exists in `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`; the user ran it for 30 seconds: 1805 accepted present operations, final extent 1920×1080, no runtime failure. Explicit visual confirmation for the whole 30-second interval remains pending.
+- That run showed an initial ConfigureNotify at the unchanged 1920×1080 extent. Ignore same-extent notifications in the smoke harness to avoid pointless swapchain recreation; count only actual extent changes/zero extent.
 - It uses two frame slots and per-swapchain-image present-wait semaphores. Track image fences by acquired image index.
-- The frame fence is reset only after successful image acquisition and immediately before queue submission.
+- Reset the frame fence only after successful acquisition and immediately before submission.
 - Image acquisition uses a bounded 100 ms timeout so the X11 event loop can process minimize, resize and close events.
 - Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
-- Zero-sized extent pauses acquisition; Xlib ConfigureNotify/RandR events mark the swapchain dirty.
+- Zero-sized extent pauses acquisition; Xlib ConfigureNotify/RandR events mark the swapchain dirty only when the extent actually changes.
 - No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
 - `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
-- Recreation diagnostics exclude initial swapchain creation.
-- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until the user confirms the continuous loop and resize behavior on the target device.
+- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until genuine resize behavior and visual continuous output are confirmed on the target device.
 
 ## Keep the implementation small
 

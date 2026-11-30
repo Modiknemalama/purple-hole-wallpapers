@@ -3,37 +3,22 @@
 ## Current verified checkpoint — 2026-11-30
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User-confirmed local commit before latest docs/renderer commits: `5e03aa82cfc1aae9b9d46cea215720379651a35b`, clean and aligned with origin. New remote commits `84e9a44` (docs) and `e48c807` (continuous presenter) are not yet user-confirmed locally.
-- Source-import ancestry remains intact: merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`; pinned upstream `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
-- Target: Linux Mint 22.3 Cinnamon/X11, display `:0`, output `HDMI-A-0`, 1920×1080, AMD Radeon RX 5600 XT (RADV NAVI10); device reports API 1.4.318; app requests Vulkan 1.2.
-- Xlib checks: 14 display-independent tests passed; live desktop window geometry/EWMH/pointer/resize/expose checks passed.
-- One-shot Vulkan frame: acquire, submit and present succeeded; dark-purple frame visually confirmed by the user during a 30-second run **with Nemo Desktop running**.
-- `VK_LAYER_KHRONOS_validation` is absent on the target workstation.
-- GitHub Actions run [46501408609](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46501408609) passed all CI steps, including compilation of the continuous presenter harness.
+- User-confirmed local HEAD at latest pasted terminal output: `be9e7218f58415ffbf3ba3ca1f26056e54a3601b`; `git status --short --branch` clean and aligned with origin.
+- Environment: Linux Mint 22.3 Cinnamon/X11, display `:0`, HDMI-A-0 at 1920×1080, AMD Radeon RX 5600 XT (RADV NAVI10). Device reports Vulkan API 1.4.318; app requests Vulkan 1.2.
+- Xlib checks: 14 tests passed; live desktop window geometry/EWMH/pointer/resize/expose checks passed.
+- One-shot Vulkan frame: visible purple output previously confirmed with Nemo Desktop running.
+- Continuous loop run: 30 seconds, `Presented frames: 1805`, final extent 1920×1080, no errors, harness passed. This is ~60.2 successful present calls/s.
+- The same run showed one X11 ConfigureNotify with unchanged 1920×1080 dimensions. It was an initial/no-op configure notification, not a physical resize; the harness currently recreated swapchain unnecessarily. Follow-up patch changes the smoke harness to ignore same-extent notifications.
+- The pasted log does not explicitly say whether the purple frame stayed visually visible for all 30 seconds; retain that as an explicit user-confirmation point.
+- `VK_LAYER_KHRONOS_validation` is unavailable on the target workstation.
 
 ## Current implementation — continuous presenter
 
-Commit `e48c80764908298368f58ed8ad45b0f331449f9f` adds:
-
-- `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`: reusable clear-only swapchain presenter.
-- `tests/vulkan_frame_loop_smoke.cpp` and `tools/test_vulkan_frame_loop.sh`: opt-in live 30-second-capable harness.
-- CI compile step for the new test.
-
-Current implementation details:
-- Two frame slots, each with a command buffer, acquire semaphore and initially-signaled fence.
-- One render-finished semaphore per swapchain image, indexed by the acquired image index.
-- Image-in-flight fence map.
-- Reset the frame fence only after a successful acquire, immediately before submit.
-- Uses a bounded 100 ms acquire timeout so the X11 event loop remains responsive while minimized or waiting for surface images.
-- Handles acquire/present OUT_OF_DATE and SUBOPTIMAL by marking the swapchain dirty.
-- Requeries capabilities/formats/present modes and creates a replacement with `oldSwapchain`.
-- Recreates image views, render pass, framebuffers, per-image semaphores and image-fence map.
-- Pauses when extent is zero and retries when a non-zero extent returns.
-- Xlib ConfigureNotify/RandR events request recreation.
-- Does not use device/queue idle in the steady-state loop; uses `vkDeviceWaitIdle` on recreation/shutdown only.
-- The recreation metric excludes the first swapchain creation.
-
-Known limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. The initial implementation uses `vkDeviceWaitIdle` as a controlled base-Vulkan retirement fallback. Khronos notes that WaitIdle does not formally prove that every presentation-engine operation has completed; implement an explicit maintenance1 present-fence path or a formally justified deferred-retirement strategy before treating lifetime handling as final. Per-frame fences are not a substitute for present-completion tracking.
+- `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`: two frame slots, frame command buffers/acquire semaphores/fences, image-indexed present semaphores, image-in-flight fence map, swapchain recreation, zero-extent pause, bounded 100 ms acquire polling.
+- `tests/vulkan_frame_loop_smoke.cpp` and `tools/test_vulkan_frame_loop.sh`: 30-second-capable clear/present harness.
+- CI for initial presenter and subsequent timeout/metric correction passed.
+- No device/queue idle in steady-state frame loop. Controlled recreation/shutdown still uses `vkDeviceWaitIdle`.
+- Known lifetime limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled; device idle does not formally prove that every presentation-engine operation has completed. Resolve before production.
 
 ## Next local verification
 
@@ -45,7 +30,9 @@ bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
 git status --short --branch
 ```
 
-Run the live test with Nemo Desktop active. Confirm whether the purple frame remains continuously visible for the full duration and report frame count, recreation count and final extent. Then perform one real display-resolution change while the test runs and report the resize/recreation log.
+With no actual display/window resize, expect `Swapchain recreations: 0` after the no-op ConfigureNotify filter. Please confirm whether the purple image remains visually visible for the full 30 seconds.
+
+Then perform a real resolution change while a 60-second harness run is active. The log should show a changed extent and a swapchain recreation at that new extent; restore 1920×1080 afterwards. Do not stop Nemo or change EWMH desktop hints.
 
 ## Project goal
 

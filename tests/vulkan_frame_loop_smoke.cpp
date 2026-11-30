@@ -144,14 +144,32 @@ int main(int argc, char** argv) {
         Event event;
         while (platform.pollEvent(event)) {
             if (event.type == EventType::Resized) {
-                ++resize_events;
-                std::cout << "[X11] Window resized to " << event.width << 'x' << event.height << '\n';
-                presenter.notifyResize("X11 ConfigureNotify");
+                const bool extent_changed =
+                    event.width <= 0 || event.height <= 0 ||
+                    static_cast<std::uint32_t>(event.width) != presenter.extent().width ||
+                    static_cast<std::uint32_t>(event.height) != presenter.extent().height;
+                if (extent_changed) {
+                    ++resize_events;
+                    std::cout << "[X11] Window extent changed to " << event.width << 'x'
+                              << event.height << '\n';
+                    presenter.notifyResize("X11 ConfigureNotify");
+                } else {
+                    std::cout << "[X11] Ignoring no-op ConfigureNotify (extent unchanged: "
+                              << event.width << 'x' << event.height << ").\n";
+                }
             } else if (event.type == EventType::OutputChanged) {
-                ++resize_events;
+                const bool extent_changed =
+                    event.width <= 0 || event.height <= 0 ||
+                    static_cast<std::uint32_t>(event.width) != presenter.extent().width ||
+                    static_cast<std::uint32_t>(event.height) != presenter.extent().height;
                 std::cout << "[X11] Output geometry changed to " << event.width << 'x'
                           << event.height << '\n';
-                presenter.notifyResize("XRandR output change");
+                if (extent_changed) {
+                    ++resize_events;
+                    presenter.notifyResize("XRandR output extent change");
+                } else {
+                    std::cout << "[X11] Swapchain extent is unchanged; recreation is unnecessary.\n";
+                }
             } else if (event.type == EventType::OutputUnavailable) {
                 output_unavailable = true;
                 std::cerr << "[FAIL] Selected output unavailable: " << platform.lastError() << '\n';
