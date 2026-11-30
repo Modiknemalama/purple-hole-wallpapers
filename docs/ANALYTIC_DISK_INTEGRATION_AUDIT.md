@@ -75,7 +75,7 @@ Independent CPU comparisons against high-resolution Simpson references gave:
 - The checked-in tests enforce <0.3% on the filtered camera-like corpus, <=48 nodes, and <0.5% on the representative-ray set. They also verify ordered nodes for both signs of `d_y`.
 - Additional tests check exact-erf handling for a truly vertical path, monotonic node ordering for positive and negative `d_y`, positive quadrature weights, and front-to-back compositing order/transmittance.
 
-These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite passed in GitHub Actions on commit `37333925318e0477bc98101a667fead64c4f6a3e`: 32 tests passed in 16.288 s. This validates the CPU reference only, not GPU timings or a global worst-case bound.
+These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite passed in GitHub Actions on code commit `7e0e10fae118527e0e599741f9f0bb70f85ef022`: 32 tests passed in 10.701 s. This validates the CPU reference only, not GPU timings or a global worst-case bound. Later commits on this branch changed documentation only.
 
 ### Procedural-detail limitation
 
@@ -210,10 +210,10 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 
 ## 10. Next implementation order
 
-1. Review and accept the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`.
-2. Validate the existing radial material LUT against deterministic legacy-shader captures; add a tested directional beaming/tint correction and test the outer-edge low-alpha behavior.
-3. Keep the smooth volume core on the shared Gaussian-coordinate quadrature nodes. Split the old high-frequency swirl/grooves, cyan filaments, arcs, hologram, glitch chroma and meteors into separate thin overlays.
-4. Build a CPU reference that consumes the same ordered nodes for `delta_tau` and source radiance, carries transmittance across all intervals and both bent-ray legs, and reverses transformed nodes for `d_y<0`.
-5. Test the radial profile against deterministic old-shader reference renders; verify float32 behavior and only then port the LUT and quadrature into Vulkan GLSL 450 Scene Render.
+1. Review the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`; the current code tests pass, but the metric remains a thin-lens approximation.
+2. Validate the radial material profile against deterministic legacy-shader reference captures. Add the directional beaming/tint correction with explicit channel/zero guards, and test low-alpha behavior at the outer edge.
+3. Split the legacy `diskSample()` into smooth core material and thin overlays. The generator currently averages the base core term; the old cyan swirl highlight, arcs, hologram, glitch chroma and meteors must remain separate and must not affect core extinction.
+4. Extend `tools/tests/test_analytic_disk_transfer.py` beyond vertical normal-incidence and total-opacity checks: test nonuniform source color along a chord, both signs of `d_y`, both bent-ray legs, and transfer ordering with LUT-interpolated `K,S0`.
+5. Only after those CPU checks and image comparisons, port the LUT and quadrature into Vulkan GLSL 450 Scene Render; validate descriptor layout, image format/upload, shader compilation and float32 behavior.
 6. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
 Do not restore the old disk volume branch.
