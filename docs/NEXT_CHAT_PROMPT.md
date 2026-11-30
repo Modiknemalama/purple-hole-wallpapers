@@ -29,7 +29,7 @@
 
 - PR #2: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/2 — feat: calibrate analytic disk material and lensing math, head branch work/analytic-lensing-coordinate-fix, target work/analytic-lensing-disk-prototype, открыт и остаётся draft.
 - PR #3: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/3 — GitHub-first workflow documentation, branch docs/github-first-agent-workflow-prototype, открыт и остаётся draft.
-- Последний известный head PR #2: a09f0e545cfab97ef08bd26536117c3b2b141147. Сначала перепроверь актуальный head, не доверяй сохранённому SHA как текущему.
+- Последний известный head PR #2 после добавления этого prompt-файла: c5cc1a38b6455eac2aa8298b1127d32d7b62a58c. Сначала перепроверь актуальный head, не доверяй сохранённому SHA как текущему.
 - Последняя подтверждённая проверка: GitHub Actions run #34, 46 Python-тестов прошли за 17.917 с, затем glslangValidator -V --target-env vulkan1.2 скомпилировал тестовый wrapper для analytic GLSL include, а spirv-val --target-env vulkan1.2 принял SPIR-V:
   https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46460343283
 - После проверенного source/test commit da58599808fad23c9291ae4b60f3e7ff6d8d650f в PR #2 были добавлены только документационные изменения. Повторно проверь текущую историю и CI.
