@@ -286,3 +286,16 @@ No source implementation, native build, GPU validation, screenshot comparison or
 ## Native-source availability clarification — 2026-11-30
 
 Earlier statements that this remote prototype branch contains no C++ loader or Scene Render integration describe this branch's contents only. The user confirms that the actual project has an imported 497-file C++20/xmake source tree in a separate local integration branch, later merged with the analytic prototype (58efff8, user-reported short SHA). The local merged tree has not yet been fetched in this session. Do not interpret remote branch absence as project source absence; use docs/NATIVE_RUNTIME_SOURCE_MAP.md to prepare, then inspect the exact local integration HEAD before implementing.
+
+
+## 16. Generator parameter validation — 2026-11-30
+
+The offline material-profile generator now validates that every scalar material parameter is finite before doing the expensive azimuth/phase sampling or writing output: seed, color mix, inner/outer radius, scale-height base/slope, alpha scale and maximum alpha. This closes a real CLI edge case where `--color-mix nan` could otherwise propagate NaN into the generated float32 payload.
+
+Regression coverage:
+- NaN and infinity for seed/color mix;
+- infinite outer radius, height base and alpha scale;
+- NaN scale-height slope and maximum alpha;
+- an actual CLI invocation with `--color-mix nan`, which must fail and must not create the output file.
+
+GitHub Actions run [#55](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46471927967) passed all 48 Python tests in 11.046 s, compiled the Vulkan 1.2 helper-include fixture, and passed `spirv-val`. The tested source/test commit is `f71f1f4931950595f770947cd213caa4fa60b1ca4`; the following `9f4d1f30bd310d96d51be985f7156a795b619f08` commit only removed whitespace from the test file. This still does not represent a native C++ build or GPU execution.
