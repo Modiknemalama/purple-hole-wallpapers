@@ -52,3 +52,9 @@ This repository is preparing a single-scene Linux wallpaper renderer fork for GA
 - GLSL 450 conversion, SPIR-V, uniform blocks: .agents/skills/shader-porting/SKILL.md
 - Xlib, EWMH, XRandR, XInput2, desktop pause behavior: .agents/skills/x11-desktop-wallpaper/SKILL.md
 - Planning, repository changes, verification and handoff: .agents/skills/project-workflow/SKILL.md
+
+## Collaboration and diagnostics
+
+- Follow [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md): inspect GitHub first and use the user's workstation only for environment-dependent verification.
+- Do not ask the user to dump repository files or unrestricted logs that can be inspected through GitHub.
+- Keep requested terminal commands short and outputs narrowly bounded (normally 5–15 command lines).
