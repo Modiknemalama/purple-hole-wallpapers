@@ -177,3 +177,18 @@ The remaining blocker is only **source access for this session**. The next valid
 The user clarified that the target is to preserve useful application, scene and CPU asset infrastructure while replacing the Sokol/Slang graphics path with a purpose-built Vulkan 1.2 backend. The upstream Vulkan GPU enumerator is not a renderer: it enumerates physical devices but creates no target VkDevice/queues/surface/swapchain/command buffers/pipelines. The X11 plugin works on a Sokol-created window; it is not the native Xlib window owner. Sokol types leak into EngineContext, Scene2DRuntime, image layers and AssetManager GPU upload. Slang compiles shader sources at runtime and is linked by xmake; target GLSL 450 must be compiled at build time.
 
 Preserve CLI/app policy, CPU update/time/input, scene math/camera/animation, pure parsing and only the CPU asset decode required by the fixed scene. Replace Sokol window/frame/presentation and graphics resources with Xlib + direct Vulkan. Split CPU decode from Vulkan upload. Do not port the generic 2D layer/effect renderer wholesale. The detailed file-by-file dependency and ownership map is docs/NATIVE_BACKEND_MIGRATION_MAP.md; it supersedes broad assumptions in older source-map notes.
+
+
+## Latest live verification — 2026-11-30 (Actions #51)
+
+This checkpoint supersedes the older run-#42 observation above.
+
+- PR #2 remains open and draft: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/2
+- At the start of this checkpoint its head was `af9e4223ed091aa1a09143fa2414de84cab57e30` on `work/analytic-lensing-coordinate-fix`.
+- GitHub Actions run [#51](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46469689085) for that exact head succeeded: 46 Python tests, Vulkan 1.2 compilation of `tools/tests/shaders/analytic_disk_include_test.frag`, and `spirv-val --target-env vulkan1.2`.
+- Run #51 validates the Python reference/generators/readers and the helper-include fixture only. It does not compile the imported C++ application, compile a real Scene Render entry point, upload the LUTs, or execute on a GPU.
+- PR #3 remains open and draft: https://github.com/Modiknemalama/purple-hole-wallpapers/pull/3, head `66547c0380949f8df8e6094c9336998f9a1eb67f`.
+- The six published branches remain `main`, `work/analytic-lensing-disk-prototype`, `work/analytic-lensing-coordinate-fix`, `fix/analytic-disk-gaussian-direction`, `docs/github-first-agent-workflow`, and `docs/github-first-agent-workflow-prototype`. The user's existing local `integration/upstream-azpepoze-dbc43d6` is still not published; this is a source-access limitation for this session, not absence of the local C++ project.
+- No PR was merged. Do not merge either draft until overlap with the user's local integration tree has been inspected.
+
+**Next action:** obtain safe read access to the exact committed local integration tree (normal non-force branch push or git bundle), then inspect full HEAD, ancestry, status and diff before C++ edits. Do not create a replacement renderer, re-import upstream, or request RX 5600 XT testing before the actual application builds and samples both LUTs.
