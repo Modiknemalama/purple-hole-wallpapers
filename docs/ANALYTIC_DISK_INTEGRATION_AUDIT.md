@@ -129,6 +129,8 @@ K(r)=\frac{-\ln(1-A_\perp(r))}{H(r)\sqrt{\pi/1.4}}.
 
 Then the smooth-core extinction density is `K(r)*exp(-1.4*y*y/(H(r)*H(r)))`. The same profile stores `S0(r)=L_surface_avg(r)/A_perp(r)`. This construction matches the old **mean** normal-incidence alpha and radiance by design; it does not preserve the old instantaneous noise pattern. At runtime, apply the directional beaming/tint correction separately, using a defined `toward` direction.
 
+A compact offline LUT can store four float channels per radial sample: `R=K(r)`, `G=S0.r`, `B=S0.g`, `A=S0.b`. `K` already includes the radial mean-density scale and extinction coefficient; runtime extinction is simply `K(r)*exp(-1.4*y*y/(H(r)*H(r)))`. The source LUT is sampled at the same quadrature radius. Directional beaming/tint can be applied as `beamF(toward) * diskTint(r,toward)/diskTint(r,0)` to the base core source, preserving the old first-term angular behavior without re-running `pnoise`/`pfbm` at each node. A `VK_FORMAT_R16G16B16A16_SFLOAT` 1D texture is a candidate storage format; validate sampled-image format support on the target GPU before adoption.
+
 The sample above is a source-level CPU experiment, not yet a checked-in generator or unit test. Before creating the profile asset, increase angular/phase samples, quantify convergence of `A_perp`, `S0` and `K`, handle the dark outer edge without dividing by zero, and compare the profile against deterministic old-shader captures.
 
 ### Direction used for Doppler/beaming
@@ -200,9 +202,9 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 ## 10. Next implementation order
 
 1. Review and accept the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`.
-2. Refine the Gaussian-coordinate CPU column reference: adversarial ray corpus, procedural-noise isolation, float32 error checks and a documented worst-case sample bound.
-3. Split the legacy `diskSample()` into smooth core density/material fields and optional thin overlays. Keep the old core plane-crossing sample from double-counting the new volume core.
-4. Define a consistent emission/extinction/source-function model. Use the same quadrature nodes for optical depth and source radiance, and carry one transmittance value across both ordered broken-ray legs.
-5. Only then port the bounded candidate into the Vulkan GLSL 450 Scene Render shader and run shader/compiler validation.
+2. Add an offline CPU generator for the radial material profile (`K(r), S0(r)`) and convergence/normal-incidence calibration tests using the legacy shader's fixed seed and material settings.
+3. Keep the smooth volume core on the shared Gaussian-coordinate quadrature nodes. Split the old high-frequency swirl/grooves, cyan filaments, arcs, hologram, glitch chroma and meteors into separate thin overlays.
+4. Build a CPU reference that consumes the same ordered nodes for `delta_tau` and source radiance, carries transmittance across all intervals and both bent-ray legs, and reverses transformed nodes for `d_y<0`.
+5. Test the radial profile against deterministic old-shader reference renders; verify float32 behavior and only then port the LUT and quadrature into Vulkan GLSL 450 Scene Render.
 6. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
 Do not restore the old disk volume branch.
