@@ -211,10 +211,10 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 ## 10. Next implementation order
 
 1. Review the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`; the current code tests pass, but the metric remains a thin-lens approximation.
-2. Validate the radial material profile against deterministic legacy-shader reference captures. Add the directional beaming/tint correction with explicit channel/zero guards, and test low-alpha behavior at the outer edge.
+2. Compare the radial material profile against deterministic legacy-shader reference captures. Directional beaming/tint correction, channel guards and zero-direction identity are implemented and covered by CPU tests; still examine low-alpha behavior visually near the outer edge.
 3. Split the legacy `diskSample()` into smooth core material and thin overlays. The generator currently averages the base core term; the old cyan swirl highlight, arcs, hologram, glitch chroma and meteors must remain separate and must not affect core extinction.
-4. Extend `tools/tests/test_analytic_disk_transfer.py` beyond vertical normal-incidence and total-opacity checks: test nonuniform source color along a chord, both signs of `d_y`, both bent-ray legs, and transfer ordering with LUT-interpolated `K,S0`.
-5. Only after those CPU checks and image comparisons, port the LUT and quadrature into Vulkan GLSL 450 Scene Render; validate descriptor layout, image format/upload, shader compilation and float32 behavior.
+4. Extend the transfer reference with scene-derived nonuniform ray cases and compare actual near/far-side paths. CPU tests now cover both signs of `d_y`, radial LUT sampling over ordered nodes, and synthetic first/second broken-ray legs while carrying one transmittance; these are not yet a geometric validation of a lens-bent path.
+5. The shared GLSL include now has directional-source and front-to-back transfer primitives, and a Vulkan 1.2 wrapper fixture compiles and passes `spirv-val` in GitHub Actions. Next port LUT sampling and quadrature into the actual Vulkan GLSL 450 Scene Render; validate real descriptor layout, image format/upload and float32 behavior.
 6. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
 Do not restore the old disk volume branch.
 
@@ -235,7 +235,7 @@ The transfer reference now accepts groups of ordered quadrature nodes, with a se
 - A synthetic two-leg broken ray with different directional source corrections on each leg. Its combined result must equal the first leg plus the second leg attenuated by the first leg's remaining transmittance.
 - Directional source changes must not affect total optical depth or final transmittance.
 
-These are CPU reference tests, not a validation of the actual lens-bent trajectory or shader implementation. The transfer model still samples the radial profile at the current quadrature-node radius and assumes the direction correction is constant within each straight ray leg. No SPIR-V compilation, descriptor binding, Vulkan upload, GPU screenshot comparison or timing has been performed. The next acceptance step remains scene-level integration and deterministic visual A/B capture, not a claim that the analytic disk is already rendered by the native application.
+These are CPU reference tests, not a validation of the actual lens-bent trajectory or GPU behavior. The transfer model still samples the radial profile at each quadrature-node radius and assumes the direction correction is constant within each straight ray leg. A small Vulkan 1.2 fragment wrapper now includes the shared GLSL file and exercises its public helpers; GitHub Actions compiles it with `glslangValidator` and validates the resulting module with `spirv-val`. This verifies include syntax and SPIR-V validity for the helper fixture, but not integration into the real Scene Render, descriptor binding, Vulkan LUT upload, GPU screenshot comparison or timing.
 
 
 ## 12. GLSL source and ordered transfer primitives
@@ -252,4 +252,4 @@ T_{i+1}=T_i e^{-Delta	au_i}.
 
 The function takes `transmittance` as an `inout` parameter. The Scene Render caller must keep that same variable alive across quadrature nodes, both annulus intervals, and both legs of a broken ray. It must not reset `T` between intervals or at the lens turn point.
 
-These are reusable shader primitives only. They are not called from an active Scene Render shader, are not compiled to SPIR-V, and have no Vulkan descriptor or LUT upload connection yet. The Python suite verifies the matching CPU equations; it does not compile or execute these GLSL functions. Before renderer integration, add a shader compile/validation step to CI and validate the final helper inside the actual Vulkan 1.2 fragment stage.
+These are reusable shader primitives only. They are not called from an active Scene Render shader and have no Vulkan descriptor or LUT upload connection yet. The fixture `tools/tests/shaders/analytic_disk_include_test.frag` includes the shared file, calls the relevant functions and is compiled for Vulkan 1.2 in GitHub Actions; the resulting SPIR-V passes `spirv-val`. The workflow also runs the 36-test CPU suite. This is a compile-time contract test for the include, not a GPU execution test or proof of actual Scene Render integration. The real renderer stage, UBO/descriptor contract and runtime resource formats remain to be implemented and validated.
