@@ -75,7 +75,7 @@ Independent CPU comparisons against high-resolution Simpson references gave:
 - The checked-in tests enforce <0.3% on the filtered camera-like corpus, <=48 nodes, and <0.5% on the representative-ray set. They also verify ordered nodes for both signs of `d_y`.
 - Additional tests check exact-erf handling for a truly vertical path, monotonic node ordering for positive and negative `d_y`, positive quadrature weights, and front-to-back compositing order/transmittance.
 
-These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The first expanded baseline passed in GitHub Actions on code commit `7e0e10fae118527e0e599741f9f0bb70f85ef022`: 32 tests passed in 10.701 s. Later source changes added directional-source guards/tests, two-leg transfer tests, a CLI binary-writer smoke test and GLSL transfer helpers. Latest run [#26](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46458769757) passed 37 Python tests in 8.422 s and also compiled the Vulkan 1.2 GLSL wrapper and validated its SPIR-V. This validates CPU references, CLI serialization and GLSL compile-time structure only, not GPU timings, real Scene Render integration or a global worst-case quadrature bound.
+These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The first expanded baseline passed in GitHub Actions on code commit `7e0e10fae118527e0e599741f9f0bb70f85ef022`: 32 tests passed in 10.701 s. Later source changes added directional-source guards/tests, two-leg transfer tests, a CLI binary-writer smoke test, strict binary readers and GLSL transfer helpers. Latest run [#34](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46460343283) passed 46 Python tests in 17.917 s and also compiled the Vulkan 1.2 GLSL wrapper and validated its SPIR-V. This validates CPU references, binary format validation and GLSL compile-time structure only, not GPU timings, real Scene Render integration or a global worst-case quadrature bound.
 
 ### Procedural-detail limitation
 
@@ -137,7 +137,7 @@ A compact offline LUT can store four float channels per radial sample: `R=K(r)`,
 
 The offline implementation is `tools/generate_disk_material_lut.py`. Its version-1 binary header is `<8sIIII8d>` (88 bytes): magic `GARG1DMT`, version, radial entry count, angle sample count, phase sample count, seed, color mix, inner/outer radii, scale-height base/slope, alpha scale and maximum alpha. The payload is four little-endian float32 channels per radial entry. With defaults (128 entries, 128 angles, 64 phases), the file is 2136 bytes. A CLI smoke test now invokes the real script with a reduced sample count, verifies parent-directory creation, decodes the header and checks the float32 payload. No generated LUT asset is committed yet.
 
-`scene/shaders/singularity/analytic_disk.glsl` now has `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for this `{K,S0.r,S0.g,S0.b}` layout. It is an uncompiled helper only; descriptor setup, upload/conversion and actual shader use are still pending.
+`scene/shaders/singularity/analytic_disk.glsl` now has `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for this `{K,S0.r,S0.g,S0.b}` layout. The include is compiled through a Vulkan 1.2 test fixture in CI, but it is not yet included by the real Scene Render entry point; descriptor setup, upload/conversion and active shader use are still pending.
 
 The source-level material experiment is implemented by `tools/generate_disk_material_lut.py` and covered by `tools/tests/test_generate_disk_material_lut.py`. The tests verify normal-incidence reconstruction, deterministic averaging, radial interpolation, the binary serializer, float32 values near the dark outer edge, directional beaming/tint correction and the real CLI writer. The latest CLI test passed in GitHub Actions run [#26](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46458769757). No generated material asset has been committed, and the profile has not yet been compared with deterministic screenshots of the legacy shader.
 
@@ -210,14 +210,17 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 
 ## 10. Next implementation order
 
-1. Review the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`; the current code tests pass, but the metric remains a thin-lens approximation.
+1. Keep the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`; the numerical table is still a fixed-radius, fixed-`uLens` approximation.
 2. Compare the radial material profile against deterministic legacy-shader reference captures. Directional beaming/tint correction, channel guards and zero-direction identity are implemented and covered by CPU tests; still examine low-alpha behavior visually near the outer edge.
-3. Split the legacy `diskSample()` into smooth core material and thin overlays. The generator currently averages the base core term; the old cyan swirl highlight, arcs, hologram, glitch chroma and meteors must remain separate and must not affect core extinction.
-4. Extend the transfer reference with scene-derived nonuniform ray cases and compare actual near/far-side paths. CPU tests now cover both signs of `d_y`, radial LUT sampling over ordered nodes, and synthetic first/second broken-ray legs while carrying one transmittance; these are not yet a geometric validation of a lens-bent path.
-5. The shared GLSL include now has directional-source and front-to-back transfer primitives, and a Vulkan 1.2 wrapper fixture compiles and passes `spirv-val` in GitHub Actions. Next port LUT sampling and quadrature into the actual Vulkan GLSL 450 Scene Render; validate real descriptor layout, image format/upload and float32 behavior.
-6. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
-Do not restore the old disk volume branch.
+3. Split the legacy `diskSample()` into smooth core material and thin overlays. The generator averages the base core term; the old cyan swirl highlight, arcs, hologram, glitch chroma and meteors must remain separate and must not affect core extinction.
+4. Extend the transfer reference with scene-derived nonuniform ray cases and compare actual near/far-side paths. CPU tests cover both signs of `d_y`, radial LUT sampling over ordered nodes, and synthetic first/second broken-ray legs while carrying one transmittance; these are not yet a geometric validation of a lens-bent path.
+5. Use `docs/LUT_BINARY_FORMATS.md` and `tools/lut_binary.py` as the contract when writing the native C++ loader. Keep CPU validation before GPU allocation; reject malformed headers/payloads; verify runtime constants against the file metadata. Do this in the real native source tree, not as a disconnected replacement application.
+6. Port LUT sampling and quadrature into the actual Vulkan GLSL 450 Scene Render. Connect descriptor layout, one-time image upload and resource lifetime; validate the actual fragment entry point, not just the include fixture.
+7. Generate the production default assets only after their target asset path and loader are clear. Validate default generation time, binary sizes, header metadata and decoded samples; do not check in a generated binary without a clear runtime asset path.
+8. Compare normal-incidence opacity/radiance, long radial chords, grazing rays, near/far-side disk images and temporal overlay stability before changing the reference path.
+9. Only when the real Scene Render builds and runs, prepare the short RX 5600 XT hardware-validation procedure: Vulkan format support, validation layers, screenshot A/B, per-pass GPU timestamps and sustained frame pacing. Record those machine-specific results separately from GitHub CPU/compile CI.
 
+Do not restore the old disk volume branch.
 
 ## 11. Directional source correction and two-leg transfer tests
 
@@ -252,11 +255,20 @@ T_{i+1}=T_i e^{-Delta	au_i}.
 
 The function takes `transmittance` as an `inout` parameter. The Scene Render caller must keep that same variable alive across quadrature nodes, both annulus intervals, and both legs of a broken ray. It must not reset `T` between intervals or at the lens turn point.
 
-These are reusable shader primitives only. They are not called from an active Scene Render shader and have no Vulkan descriptor or LUT upload connection yet. The fixture `tools/tests/shaders/analytic_disk_include_test.frag` includes the shared file, calls the relevant functions and is compiled for Vulkan 1.2 in GitHub Actions; the resulting SPIR-V passes `spirv-val`. The workflow also runs the 37-test CPU suite, including a CLI smoke test for writing and decoding the generated profile. This is a compile-time contract test for the include, not a GPU execution test or proof of actual Scene Render integration. The real renderer stage, UBO/descriptor contract and runtime resource formats remain to be implemented and validated.
+These are reusable shader primitives only. They are not called from an active Scene Render shader and have no Vulkan descriptor or LUT upload connection yet. The fixture `tools/tests/shaders/analytic_disk_include_test.frag` includes the shared file, calls the relevant functions and is compiled for Vulkan 1.2 in GitHub Actions; the resulting SPIR-V passes `spirv-val`. The workflow also runs the 46-test CPU suite, including strict malformed-file checks for both formats and a CLI smoke test for writing and decoding the generated profile. This is a compile-time contract test for the include, not a GPU execution test or proof of actual Scene Render integration. The real renderer stage, UBO/descriptor contract and runtime resource formats remain to be implemented and validated.
 
 
 ## 13. CLI generation smoke test
 
 The CI suite now invokes the actual `generate_disk_material_lut.py` command line with a small test profile. The test verifies that the output parent directory is created, the file is written, the 88-byte `GARG1DMT` header reports the requested version and sample counts, the payload has the expected size, and every decoded float32 value is finite. This closes the gap between testing `encode_profile()` in isolation and testing the generator's actual file-writing path.
 
-GitHub Actions run [#26](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46458769757) passed all 37 Python tests and the Vulkan 1.2 GLSL/SPIR-V include fixture. The test profile is intentionally small; the full default 128×128×64 generator run, committing a production LUT binary, runtime upload and GPU sampling remain unverified.
+GitHub Actions run [#34](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46460343283) passed all 46 Python tests and the Vulkan 1.2 GLSL/SPIR-V include fixture. The strict readers reject malformed version-1 deflection and material files before any upload. The profile CLI test intentionally uses a reduced sample count; the full default 128×128×64 generator run, committing a production LUT binary, C++ loader, runtime upload and GPU sampling remain unverified.
+
+
+## 14. Versioned LUT binary readers and native upload contract
+
+The two binary files now have strict reference readers in `tools/lut_binary.py`, tested by `tools/tests/test_lut_binary.py`. The deflection format is `GARG1DLT` v1 with a 72-byte `<8sII7d>` header and one float32 angle sample per texel. The disk material format is `GARG1DMT` v1 with an 88-byte `<8sIIII8d>` header and RGBA float32 samples storing `{K,S0.r,S0.g,S0.b}`.
+
+The readers validate exact file length (including rejection of trailing bytes), magic/version, dimension minima, finite metadata, physical parameter domains and finite nonnegative payload channels. Tests mutate the files deliberately to cover invalid magic/version/counts, invalid domains, NaN/Inf, negative channels, truncated data and trailing bytes. The material CLI smoke test now decodes its own actual output through the strict reader.
+
+The full byte-offset table, index-to-impact/radius reconstruction, Vulkan format candidates and upload/lifetime constraints are documented in `docs/LUT_BINARY_FORMATS.md`. This is a CPU format contract only. There is still no C++ loader or Vulkan 1D image upload in the native application. The next C++ implementation must consume the entire file, validate it before GPU allocation, strip the header from the upload payload and query sampled/transfer-destination support for `VK_FORMAT_R32_SFLOAT` and `VK_FORMAT_R32G32B32A32_SFLOAT` 1D images. Preserve float32 in the first implementation.
