@@ -161,3 +161,12 @@ This checkpoint supersedes older statements about the latest remote branch/CI ob
 ### Immediate next gate
 
 Do not create a replacement renderer or guess the local C++ module layout. Resume native integration only after the user publishes or provides the existing `integration/upstream-azpepoze-dbc43d6` source tree. Then inspect its actual build target, renderer/resource ownership and shader pipeline, compare its ancestry/tree against the pinned upstream and target history, and resolve the integration diff before editing. Keep the old disk volume raymarch disabled.
+
+
+## 16. Critical correction: local C++ source exists (2026-11-30)
+
+The previous remote-only check was valid only for the six published remote branches. It did **not** establish that the user's project lacks C++ source. The user explicitly clarified that ~/src/purple-hole-wallpapers already contains the imported AzPepoze C++20/xmake tree (497 imported files) on integration/upstream-azpepoze-dbc43d6; the last known subsequent local merge is 58efff8 (Merge analytic lensing and disk thickness prototype). Do not import upstream again, create a demo runtime, or describe the project itself as source-blocked.
+
+This session cannot read that local-only ref yet. The pinned upstream commit dbc43d6447609a8845817fe0d5fb5bc473bee625 was independently inspected and confirms the real source layout. See docs/NATIVE_RUNTIME_SOURCE_MAP.md for exact upstream file paths and the Sokol/Slang versus Vulkan boundary. Those findings are a source map, not proof that the local merged files are byte-identical; inspect exact local HEAD and user edits when access is provided.
+
+The remaining blocker is only **source access for this session**. The next valid step is a normal non-force push of the existing integration branch as a new remote ref, or transfer of a git bundle containing the exact committed revision. Do not push on the user's behalf, force, or include uncommitted files by surprise. The separate ~/src/linux-wallpaperengine checkout is not an authoritative substitute.

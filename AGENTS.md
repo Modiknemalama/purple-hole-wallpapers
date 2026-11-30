@@ -52,3 +52,11 @@ This repository is preparing a single-scene Linux wallpaper renderer fork for GA
 - GLSL 450 conversion, SPIR-V, uniform blocks: .agents/skills/shader-porting/SKILL.md
 - Xlib, EWMH, XRandR, XInput2, desktop pause behavior: .agents/skills/x11-desktop-wallpaper/SKILL.md
 - Planning, repository changes, verification and handoff: .agents/skills/project-workflow/SKILL.md
+
+
+## Local integration source availability
+
+- Do not infer that the project lacks C++ source because published documentation/analytic branches do not contain src/. The user has an imported 497-file C++20/xmake source tree in the local purple-hole-wallpapers integration branch; the remote branch may simply not be published.
+- The user reports a later local merge 58efff8 (Merge analytic lensing and disk thickness prototype). Treat this short prefix as user-reported until the exact local HEAD/full SHA is fetched.
+- ~/src/linux-wallpaperengine is a distinct checkout. Never assume it matches ~/src/purple-hole-wallpapers.
+- Read docs/NATIVE_RUNTIME_SOURCE_MAP.md before native changes. Work in the existing imported runtime; do not create a parallel demo or re-import upstream.
