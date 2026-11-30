@@ -1,0 +1,113 @@
+import math
+import struct
+import tempfile
+import unittest
+from pathlib import Path
+
+import importlib.util
+
+SCRIPT = Path(__file__).parents[1] / "generate_disk_material_lut.py"
+SPEC = importlib.util.spec_from_file_location("generate_disk_material_lut", SCRIPT)
+LUT = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(LUT)
+
+
+class DiskMaterialLutTests(unittest.TestCase):
+    def test_normal_incidence_profile_reconstructs_mean_alpha_and_radiance(self):
+        entries, alphas, radiances = LUT.generate_profile(
+            count=16, angle_samples=16, phase_samples=8
+        )
+        for index in (3, 6, 9, 12):
+            radius = LUT.DEFAULT_RIN + (
+                LUT.DEFAULT_ROUT - LUT.DEFAULT_RIN
+            ) * index / (len(entries) - 1)
+            extinction, sr, sg, sb = entries[index]
+            height = LUT.DEFAULT_HEIGHT_BASE + LUT.DEFAULT_HEIGHT_SLOPE * radius
+            optical_depth = (
+                extinction * height * LUT.GARG_SQRT_PI_OVER_ONE_POINT_FOUR
+            )
+            reconstructed_alpha = 1.0 - math.exp(-optical_depth)
+            self.assertAlmostEqual(reconstructed_alpha, alphas[index], places=12)
+            for source, target in zip((sr, sg, sb), radiances[index]):
+                self.assertAlmostEqual(source * reconstructed_alpha, target, places=12)
+
+    def test_radial_endpoints_are_zero_and_all_values_are_finite(self):
+        entries, alphas, _ = LUT.generate_profile(
+            count=16, angle_samples=8, phase_samples=4
+        )
+        self.assertEqual(entries[0], (0.0, 0.0, 0.0, 0.0))
+        self.assertEqual(entries[-1], (0.0, 0.0, 0.0, 0.0))
+        self.assertEqual(alphas[0], 0.0)
+        self.assertEqual(alphas[-1], 0.0)
+        self.assertTrue(all(
+            math.isfinite(value) for entry in entries for value in entry
+        ))
+
+    def test_profile_generation_is_deterministic(self):
+        args = dict(count=16, angle_samples=12, phase_samples=6)
+        first = LUT.generate_profile(**args)
+        second = LUT.generate_profile(**args)
+        self.assertEqual(first, second)
+
+    def test_sampler_clamps_and_interpolates(self):
+        entries = [
+            (0.0, 0.0, 0.0, 0.0),
+            (2.0, 1.0, 2.0, 3.0),
+            (4.0, 2.0, 4.0, 6.0),
+        ]
+        self.assertEqual(LUT.interpolate_profile(entries, 2.0, 2.0, 4.0), entries[0])
+        self.assertEqual(LUT.interpolate_profile(entries, 4.0, 2.0, 4.0), entries[-1])
+        middle = LUT.interpolate_profile(entries, 3.0, 2.0, 4.0)
+        self.assertEqual(middle, (2.0, 1.0, 2.0, 3.0))
+
+    def test_binary_encoder_serializes_real_profile_entries(self):
+        entries, _, _ = LUT.generate_profile(
+            count=16, angle_samples=8, phase_samples=4
+        )
+        raw = LUT.encode_profile(
+            entries, 8, 4, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+            LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT,
+            LUT.DEFAULT_HEIGHT_BASE, LUT.DEFAULT_HEIGHT_SLOPE,
+            LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "disk_material.g1d"
+            out.write_bytes(raw)
+            saved = out.read_bytes()
+        self.assertEqual(len(saved), LUT.HEADER_SIZE + 16 * 4 * 4)
+        (magic, version, count, angles, phases, seed, color_mix,
+         rin, rout, h0, h1, alpha_scale, max_alpha) = struct.unpack_from(
+            LUT.HEADER_FORMAT, saved
+        )
+        self.assertEqual((magic, version, count, angles, phases),
+                         (LUT.MAGIC, LUT.VERSION, 16, 8, 4))
+        self.assertAlmostEqual(seed, LUT.DEFAULT_SEED)
+        self.assertAlmostEqual(color_mix, LUT.DEFAULT_COLOR_MIX)
+        self.assertAlmostEqual(rin, LUT.DEFAULT_RIN)
+        self.assertAlmostEqual(rout, LUT.DEFAULT_ROUT)
+        self.assertAlmostEqual(h0, LUT.DEFAULT_HEIGHT_BASE)
+        self.assertAlmostEqual(h1, LUT.DEFAULT_HEIGHT_SLOPE)
+        self.assertAlmostEqual(alpha_scale, LUT.DEFAULT_ALPHA_SCALE)
+        self.assertAlmostEqual(max_alpha, LUT.DEFAULT_MAX_ALPHA)
+        payload = struct.unpack_from("<64f", saved, LUT.HEADER_SIZE)
+        self.assertTrue(all(math.isfinite(value) for value in payload))
+
+    def test_profile_averaging_converges_with_more_angle_and_phase_samples(self):
+        radius = 9.0
+        low = LUT.sample_radial_material(
+            radius, 64, 32, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+            LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT, LUT.DEFAULT_HEIGHT_BASE,
+            LUT.DEFAULT_HEIGHT_SLOPE, LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
+        )
+        high = LUT.sample_radial_material(
+            radius, 128, 128, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+            LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT, LUT.DEFAULT_HEIGHT_BASE,
+            LUT.DEFAULT_HEIGHT_SLOPE, LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
+        )
+        self.assertLess(abs(low[1] - high[1]) / high[1], 0.02)
+        for a, b in zip(low[0], high[0]):
+            self.assertLess(abs(a - b) / max(abs(b), 1.0e-8), 0.02)
+
+
+if __name__ == "__main__":
+    unittest.main()
