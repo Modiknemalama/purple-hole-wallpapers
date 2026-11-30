@@ -413,3 +413,21 @@ The imported C++20/xmake source base already exists in the user's local purple-h
 Do not treat the absence of integration/upstream-azpepoze-dbc43d6 in GitHub's published refs as absence of project source. It means this chat's GitHub-only view cannot yet inspect the exact imported/merged version. Do not re-import upstream and do not substitute ~/src/linux-wallpaperengine, which is a separate checkout. The pinned-upstream code map is docs/NATIVE_RUNTIME_SOURCE_MAP.md.
 
 The actionable order is: obtain safe read access to the existing integration branch; compare its exact tree/diff with the source map; implement the CPU C++ LUT reader and malformed-file tests in its existing build/test structure; wire 1D LUT images into the actual Vulkan renderer; add the real GLSL 450 Scene Render while preserving the separate HDR/Post pass. Keep the old disk volume raymarch disabled. No RX 5600 XT test until the native app builds, runs and samples both LUTs.
+
+
+## Native source/backend boundary correction — 2026-11-30
+
+The project already has a local imported C++20/xmake source tree. The goal is to preserve useful application/scene/CPU-asset infrastructure while replacing the Sokol App/GFX and runtime Slang graphics path with a purpose-built Vulkan 1.2 backend. The upstream Vulkan GPU enumerator is not a renderer: it creates an enumeration instance and lists physical devices, but does not own the logical device, queues, Xlib surface, swapchain, command buffers, synchronization or pipelines.
+
+Use [NATIVE_BACKEND_MIGRATION_MAP.md](NATIVE_BACKEND_MIGRATION_MAP.md) as the current file-by-file map and [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) as the removal ledger.
+
+Migration boundaries:
+- Preserve CLI/config/logging/signals, useful CPU update/time/input orchestration, scene-specific math/camera/animation and required CPU asset providers/decoders.
+- Port app/window lifecycle away from `sokol_app`; native Xlib owns Display, Window, event loop and XRandR output selection. Existing x11 plugin functions are utility references, not a native window backend.
+- Replace `surface.*`, `render.*`, `renderer_t`, Sokol pass/resource handles and Sokol-dependent Scene2DRuntime render calls with direct Vulkan owners.
+- Split `AssetManager` CPU decoding from `sg_image` uploads; keep only asset formats the fixed scene needs.
+- Remove runtime Slang source compilation and compile GLSL 450 to SPIR-V at build time.
+- Do not port the generic 2D layer/effect framework wholesale. Extract the fixed-scene behavior into typed C++ SceneState only after checking the exact local merged source and scene callsites.
+- Keep the two-pass Scene Render → HDR RGBA16F → Post → Presentation path; old volume raymarch remains disabled; no audio.
+
+The exact local branch HEAD and working-tree diff still need to be fetched before any C++ edits. The next code stage after that source inspection is the CPU-only C++ LUT reader and malformed-file tests, followed by the real Xlib/Vulkan context and two-pass frame submission.

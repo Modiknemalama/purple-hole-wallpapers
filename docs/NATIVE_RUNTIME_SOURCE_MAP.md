@@ -1,5 +1,7 @@
 # Native runtime source map — GARGANTUA-Δ9
 
+> For the authoritative app/scene/X11/Vulkan/Sokol/Slang dependency split and migration order, see [NATIVE_BACKEND_MIGRATION_MAP.md](NATIVE_BACKEND_MIGRATION_MAP.md). This earlier map is retained as a concise source index.
+
 Статус: карта составлена по закреплённому upstream snapshot и удалённым scene/analytic assets. Она не заменяет проверку точного локального merge-коммита интеграционной ветки.
 
 ## Источники и границы достоверности

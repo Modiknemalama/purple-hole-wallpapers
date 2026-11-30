@@ -182,3 +182,34 @@ The scene script's `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not allocate/
 The shader inventory in this audit describes the current legacy raymarch/post source. The user has approved a separate visual refactor: the target first pass is Scene Render with a 1D deflection LUT and analytic disk integration. The old raymarch shader remains a reference and must not be re-enabled for disk thickness.
 
 This visual change does not authorize broad dependency removal or a build-system migration. Keep the Vulkan 1.2 + Xlib, xmake, build-time GLSL-to-SPIR-V and two-pass constraints. See docs/ANALYTIC_LENSING_DISK.md.
+
+## Native backend boundary and reuse map (2026-11-30)
+
+The detailed file-by-file dependency and ownership map is [NATIVE_BACKEND_MIGRATION_MAP.md](NATIVE_BACKEND_MIGRATION_MAP.md).
+
+Key corrections from the pinned source review:
+
+- `GpuDeviceManager` is **device discovery only**: it creates an enumeration `VkInstance` and discovers `VkPhysicalDevice` properties, but does not create the target `VkDevice`, queues, Xlib surface, swapchain, command buffers, synchronization, descriptors or render targets. The target must own one instance and perform enumeration/presentation selection through it; do not keep the old manager as a second independent Vulkan instance.
+- The upstream X11 plugin does not own the window or Vulkan surface. It opens a separate X connection, finds the already-created Sokol window by title, then applies EWMH/XRandR geometry/pointer operations. Retain useful Xlib/XRandR operations but move ownership of Display/Window/event loop into the target application.
+- `main.cpp` and `frame_loop.cpp` mix useful app/update orchestration with Sokol App/GFX callbacks and frame submission. Preserve/port the CPU orchestration; replace the window lifecycle and render/submit/present path.
+- Sokol types leak past the renderer into `surface.*`, `EngineContext`, `Scene2DRuntime`, `Layer`, `ImageLayer`, `SceneBuilder` and `AssetManager`. The generic 2D renderer cannot be treated as backend-neutral. Keep only scene/data logic that the fixed scene actually needs.
+- `AssetManager` combines reusable CPU path/decode/cache logic with `sg_image` creation/update and video/audio. Split CPU asset access from Vulkan upload only for retained assets.
+- Slang is a runtime shader compiler in this revision: `shader_backend.cpp` calls `compile_spirv_impl`; `shader_slang_compile.cpp` creates Slang sessions, loads/links shader modules and emits SPIR-V at runtime; xmake links `slang-compiler` and `slang-rt`. Replace it with build-time GLSL 450 compilation via glslang and validation via spirv-val; do not carry Slang into the target executable.
+
+### Target ownership graph
+
+```
+ApplicationController / SceneState / CPU AssetRepository
+                 |                 |
+              XlibHost        validated CPU LUT data
+                 |                 |
+            VkSurfaceKHR      staging upload
+                 |                 |
+              VulkanContext / device
+                 |
+      swapchain + FrameSlot[2] + command/sync
+                 |
+      Scene Render -> HDR RGBA16F -> Post -> present
+```
+
+No audio is ever retained. Video/FFmpeg/VA-API, QuickJS, Wayland, Qt/WebEngine, MPRIS and generic plugin/layer/effect runtime are removal candidates only after actual local callsites are checked. Conditional CPU dependencies include cJSON, LZ4, stb, linmath and pthread, depending on retained scene/asset code. This is an evidence-led migration plan, not a claim that packages have already been removed.

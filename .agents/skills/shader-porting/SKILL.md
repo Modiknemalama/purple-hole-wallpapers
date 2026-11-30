@@ -7,14 +7,14 @@ description: Port the four original GARGANTUA-Δ9 GLSL stages to Vulkan GLSL and
 
 ## Scope
 
-Only these stages belong to the initial renderer:
+The legacy shader files are references, not a mandate to keep the raymarch path active:
 
-- scene/shaders/singularity/raymarch.vert
-- scene/shaders/singularity/raymarch.frag
-- scene/shaders/singularity/post.vert
-- scene/shaders/singularity/post.frag
+- `scene/shaders/singularity/raymarch.vert/.frag` — legacy visual A/B reference only. Never restore its disabled disk volume branch.
+- `scene/shaders/singularity/post.vert/.frag` — candidate source for the separate target Post stage; preserve its visual mathematics unless explicitly changed.
+- `scene/shaders/singularity/analytic_disk.glsl` — helper include, not a fragment entry point.
+- The actual target Scene Render GLSL 450 fragment entry point must be added to the existing scene shader tree and compiled in CI; it must call the analytic helpers and sample both LUTs.
 
-Preserve shader mathematics. API-port and visual redesign are separate changes.
+Preserve useful shader mathematics, but do not port the generic Sokol/Slang shader transformation pipeline. API/backend work and visual calibration remain separate changes.
 
 ## Vulkan GLSL requirements
 
@@ -96,3 +96,13 @@ The user explicitly approved a visual refactor separate from the mechanical Vulk
 - scene/shaders/singularity/analytic_disk.glsl is a helper include, not a standalone shader stage. Compile it only through the eventual Vulkan GLSL 450 fragment shader.
 - Preserve the existing post-processing pass and linear HDR intermediate.
 - Do not claim exact geodesic tracing: the first LUT path is a thin-lens/broken-ray approximation. See docs/ANALYTIC_LENSING_DISK.md.
+
+
+## Direct GLSL/SPIR-V target — no runtime Slang
+
+The pinned upstream shader path rewrites source and invokes Slang through `shader_slang_compile.cpp` at runtime; xmake links `slang-compiler` and `slang-rt`. This is not the target pipeline. Build the actual Scene Render and Post GLSL 450 stages with `glslangValidator -V --target-env vulkan1.2`, validate with `spirv-val`, and make runtime load only the generated SPIR-V modules. Remove old Slang/Sokol conversion helpers after no target callsites remain.
+
+Suggested fixed-stage descriptor layout (finalize together with the actual UBO structs and checked-in shaders):
+- Scene Render: binding 0 scene UBO, binding 1 1D deflection LUT, binding 2 1D material LUT.
+- Post: binding 0 post UBO, binding 1 HDR Scene Render image.
+Use explicit descriptor set/binding declarations and verify C++ offsets against std140 with static_asserts.
