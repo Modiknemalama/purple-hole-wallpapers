@@ -57,7 +57,7 @@ class DiskMaterialLutTests(unittest.TestCase):
         first = LUT.generate_profile(**args)
         second = LUT.generate_profile(**args)
         self.assertEqual(first, second)
-    
+
     def test_generation_rejects_nonfinite_material_parameters(self):
         invalid_parameters = (
             ("seed", float("nan")),
