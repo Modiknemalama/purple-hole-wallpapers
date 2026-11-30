@@ -240,8 +240,8 @@ This is newer than the initial repository snapshot in this prompt.
 - The live remote has six branches: `main`, `work/analytic-lensing-disk-prototype`, `work/analytic-lensing-coordinate-fix`, `fix/analytic-disk-gaussian-direction`, `docs/github-first-agent-workflow`, and `docs/github-first-agent-workflow-prototype`.
 - All six current branch trees were inspected recursively. None contains C/C++ source files or a build entry point (`xmake.lua`, `CMakeLists.txt`, `Makefile`). The remote `integration/upstream-azpepoze-dbc43d6` branch is absent.
 - The known import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8` is still documented as local-only. Do not treat it as available source until that branch/commit is actually visible and fetched from GitHub or the user provides the source tree.
-- PR #2 is still open/draft on `work/analytic-lensing-coordinate-fix`; PR #3 is open/draft and currently non-mergeable; PR #4 is closed without merge. Do not merge any of them as part of this task.
-- Latest observed CI before this documentation checkpoint is [run #41](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46461825407): 46 Python tests passed in 16.800 s; the Vulkan 1.2 helper-include fixture compiled and passed SPIR-V validation. This does not compile a native Scene Render or execute on a GPU.
+- PR #2 is still open/draft on `work/analytic-lensing-coordinate-fix`; PR #3 is open/draft; a follow-up live metadata read reports mergeable=true; PR #4 is closed without merge. Do not merge any of them as part of this task.
+- Latest observed CI before this documentation checkpoint is [run #42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242): 46 Python tests passed in 13.158 s; the Vulkan 1.2 helper-include fixture compiled and passed SPIR-V validation. This does not compile a native Scene Render or execute on a GPU.
 
 ### Required next action
 
