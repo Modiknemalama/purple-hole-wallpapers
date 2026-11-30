@@ -1,6 +1,6 @@
 # Analytic lensing coordinate audit
 
-Status: source-level mathematical correction for the standalone LUT prototype. The current GitHub Actions suite passes 36 Python tests and compiles the shared analytic GLSL include through a Vulkan 1.2 fragment fixture; `spirv-val` accepts the result. Verified in run [#21](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46457639780) (12.906 s). This is not a GPU execution or native Scene Render test; no Vulkan descriptor/upload integration or screenshot A/B has been performed.
+Status: source-level mathematical correction for the standalone LUT prototype. The current GitHub Actions suite passes 37 Python tests, including a CLI binary-writer smoke test, and compiles the shared analytic GLSL include through a Vulkan 1.2 fragment fixture; `spirv-val` accepts the result. Verified in run [#26](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46458769757) (8.422 s for the CPU suite, followed by GLSL/SPIR-V validation). This is not a GPU execution or native Scene Render test; no Vulkan descriptor/upload integration or screenshot A/B has been performed.
 
 ## Scene values found in the legacy source
 
@@ -55,7 +55,7 @@ Using `M_eff=0.45`, `R_o=24`, `b_split=6.75`, `b_max=24.460618882`, 2048 entries
 - Maximum interpolation error in the independent spot-check: approximately `0.000138` radians.
 - At impact `b≈23.3827`, the old flat-reference formula gave approximately `0.1240` radians; the corrected same-local-angle reference gives approximately `0.0530` radians.
 
-These spot-checks supplement (but do not replace) the checked-in regression tests. The local-angle flat reference, tangent-domain maximum, quadrature convergence and LUT interpolation tests pass in GitHub Actions. The complete CPU suite now has 36 passing tests; the same workflow also compiles a wrapper that includes `analytic_disk.glsl` for Vulkan 1.2 and validates the resulting SPIR-V. The table remains a fixed-radius / fixed-uLens approximation and still needs visual comparison before the native Vulkan renderer can rely on it.
+These spot-checks supplement (but do not replace) the checked-in regression tests. The local-angle flat reference, tangent-domain maximum, quadrature convergence and LUT interpolation tests pass in GitHub Actions. The complete CPU suite now has 37 passing tests, including the disk-material CLI writer smoke test; the same workflow also compiles a wrapper that includes `analytic_disk.glsl` for Vulkan 1.2 and validates the resulting SPIR-V. The table remains a fixed-radius / fixed-uLens approximation and still needs visual comparison before the native Vulkan renderer can rely on it.
 
 ## Remaining compatibility checks
 
