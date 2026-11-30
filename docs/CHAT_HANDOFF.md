@@ -192,3 +192,12 @@ This checkpoint supersedes the older run-#42 observation above.
 - No PR was merged. Do not merge either draft until overlap with the user's local integration tree has been inspected.
 
 **Next action:** obtain safe read access to the exact committed local integration tree (normal non-force branch push or git bundle), then inspect full HEAD, ancestry, status and diff before C++ edits. Do not create a replacement renderer, re-import upstream, or request RX 5600 XT testing before the actual application builds and samples both LUTs.
+
+
+## Latest LUT generator hardening — 2026-11-30
+
+- `tools/generate_disk_material_lut.py` now rejects non-finite scalar material parameters before profile sampling or file creation.
+- New tests cover NaN/Inf across seed, color mix, radius, scale height and alpha parameters; the CLI regression confirms `--color-mix nan` fails without writing an output file.
+- Actions run [#55](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46471927967) passed 48 Python tests in 11.046 s, the Vulkan 1.2 helper include compile and SPIR-V validation. Tested code/test revision: `f71f1f4931950595f770947cd213caa4fa60b1ca4`; the later `9f4d1f30bd310d96d51be985f7156a795b619f08` commit is whitespace-only.
+- PR #2 remains open/draft and unmerged. Its current head before this handoff refresh is `9f4d1f30bd310d96d51be985f7156a795b619f08`.
+- None of this advances native integration: the C++20 LUT reader, Vulkan upload/descriptors, real Scene Render entry point and GPU validation remain pending until the existing local integration source tree is made accessible.
