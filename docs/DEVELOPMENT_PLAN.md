@@ -2,14 +2,14 @@
 
 ## 2026-11-30 — Live Xlib verification and Vulkan bootstrap
 
-User-confirmed local branch before this milestone: \`c5380ea2262bd126554ea885f0c53c63316f71dd\`.
+User-confirmed local branch before this milestone: `c5380ea2262bd126554ea885f0c53c63316f71dd`.
 
 ### Xlib acceptance evidence
 
-- \`bash tools/test_xlib_platform.sh\`: 14 display-independent checks passed; both the unit-test and live-window smoke executables compiled.
-- \`bash tools/test_xlib_platform.sh --window-smoke --seconds 5\`: ran in the user's Cinnamon X11 session on display \`:0\`.
-- Selected \`HDMI-A-0\` at \`0,0 1920x1080\`; XGetWindowAttributes reported \`IsViewable\`; translated geometry matched; \`_NET_WM_WINDOW_TYPE_DESKTOP\` and all four requested state atoms were read back.
-- Pointer query returned \`480,565 inside=yes\`; the event loop observed \`Resized 1920x1080\` and \`Exposed\`; the bounded timer closed the window automatically.
+- `bash tools/test_xlib_platform.sh`: 14 display-independent checks passed; both the unit-test and live-window smoke executables compiled.
+- `bash tools/test_xlib_platform.sh --window-smoke --seconds 5`: ran in the user's Cinnamon X11 session on display `:0`.
+- Selected `HDMI-A-0` at `0,0 1920x1080`; XGetWindowAttributes reported `IsViewable`; translated geometry matched; `_NET_WM_WINDOW_TYPE_DESKTOP` and all four requested state atoms were read back.
+- Pointer query returned `480,565 inside=yes`; the event loop observed `Resized 1920x1080` and `Exposed`; the bounded timer closed the window automatically.
 - Scope: confirms live mapping, geometry, property readback and event pumping. Visible stacking/occlusion, active-window pause behavior, WM_DELETE_WINDOW and RandR unplug/replug remain unverified.
 
 ### Native Vulkan bootstrap milestone
@@ -17,15 +17,15 @@ User-confirmed local branch before this milestone: \`c5380ea2262bd126554ea885f0c
 A narrow Vulkan/Xlib context is the next implementation boundary, not the full renderer. Acceptance criteria:
 
 1. Compile with system Vulkan headers/loader and existing XlibPlatform without invoking the legacy xmake package graph.
-2. Request Vulkan API 1.2; require \`VK_KHR_surface\` and \`VK_KHR_xlib_surface\`.
-3. Create \`VkSurfaceKHR\` from the exact Display/Window owned by XlibPlatform.
-4. Select only a Vulkan 1.2+ physical device advertising \`VK_KHR_swapchain\`, with non-empty surface formats/present modes and compatible graphics/present queues. Prefer one family supporting both; allow separate families as a fallback.
-5. Create one logical device with \`VK_KHR_swapchain\` enabled, retrieve both queues and log the selected GPU/API/queue families.
-6. Enable \`VK_LAYER_KHRONOS_validation\` and \`VK_EXT_debug_utils\` opportunistically when available; absence must not block startup or the test harness.
+2. Request Vulkan API 1.2; require `VK_KHR_surface` and `VK_KHR_xlib_surface`.
+3. Create `VkSurfaceKHR` from the exact Display/Window owned by XlibPlatform.
+4. Select only a Vulkan 1.2+ physical device advertising `VK_KHR_swapchain`, with non-empty surface formats/present modes and compatible graphics/present queues. Prefer one family supporting both; allow separate families as a fallback.
+5. Create one logical device with `VK_KHR_swapchain` enabled, retrieve both queues and log the selected GPU/API/queue families.
+6. Enable `VK_LAYER_KHRONOS_validation` and `VK_EXT_debug_utils` opportunistically when available; absence must not block startup or the test harness.
 7. Destroy the logical device, surface, debug messenger and instance before XlibPlatform destroys its window/display.
-8. Keep the executable under \`tests/\`; no production main/runtime or swapchain is introduced in this step.
+8. Keep the executable under `tests/`; no production main/runtime or swapchain is introduced in this step.
 
-The test-only smoke command is \`bash tools/test_vulkan_xlib.sh --seconds 5 --output HDMI-A-0\`. It compiles by default without opening a display; with arguments it opens the bounded temporary black desktop window, builds the Vulkan context, reports surface capabilities, then tears Vulkan down before Xlib.
+The test-only smoke command is `bash tools/test_vulkan_xlib.sh --seconds 5 --output HDMI-A-0`. It compiles by default without opening a display; with arguments it opens the bounded temporary black desktop window, builds the Vulkan context, reports surface capabilities, then tears Vulkan down before Xlib.
 
 ### Next stages (strict order)
 
