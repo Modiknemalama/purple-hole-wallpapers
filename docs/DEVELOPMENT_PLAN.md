@@ -1,40 +1,59 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-11-30 — Continuous present loop passed target-device run; true resize still pending
+## 2026-11-30 — Continuous Vulkan present loop verified on target workstation
 
-User-confirmed local branch/commit at the last supplied terminal output: `integration/upstream-azpepoze-dbc43d6`, `be9e7218f58415ffbf3ba3ca1f26056e54a3601b`; `git status --short --branch` was clean and aligned with origin.
+Последнее подтверждённое состояние локального репозитория по выводу пользователя:
+- Branch: `integration/upstream-azpepoze-dbc43d6`.
+- Pulled fast-forward: `be9e721..9b29bd6`; рабочая копия обновлена до `9b29bd65fb87f79d804c99d223f8aeff3904dc3c`.
+- Пользователь успешно запустил compile-only и live smoke tests после pull.
+- GitHub Actions для `9b29bd6`: run `46503349638`, conclusion `success`.
 
-### Previous milestones
+### Target workstation and already confirmed milestones
 
-- Xlib: 14 display-independent tests passed; the live window was `IsViewable`, geometry and desktop EWMH properties read back correctly, and pointer/resize/expose events were observed.
-- Vulkan bootstrap and one-shot presentation: passed on AMD Radeon RX 5600 XT (RADV NAVI10); purple frame visually confirmed during a 30-second test with Nemo Desktop running.
-- Current monitor: HDMI-A-0, 1920×1080; device reports API 1.4.318; app requests Vulkan 1.2.
+- Linux Mint 22.3 Cinnamon/X11, display `:0`, output HDMI-A-0 at 1920×1080.
+- AMD Radeon RX 5600 XT (RADV NAVI10); Vulkan API reported by driver: 1.4.318; application requests Vulkan 1.2.
+- Xlib: 14 display-independent tests passed; live window geometry/EWMH/pointer/resize/expose checks passed.
+- Vulkan bootstrap and one-shot present passed. A dark-purple frame was previously visually confirmed on the desktop with Nemo Desktop running. This does **not** by itself prove uninterrupted visibility for the full continuous test intervals.
+- `VK_LAYER_KHRONOS_validation` is not installed/enabled on the target workstation.
 
-### Continuous presenter — user-run result
+### Continuous presenter — latest user-run results
 
-The user pulled `be9e721` and ran:
+The user ran:
 
 ```bash
+git pull --ff-only
 bash tools/test_vulkan_frame_loop.sh
 bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
+bash tools/test_vulkan_frame_loop.sh --seconds 60 --output HDMI-A-0
 ```
 
-Observed:
-- Compile-only harness succeeded.
-- Swapchain created at 1920×1080, 4 images, `B8G8R8A8_UNORM`, FIFO.
-- AMD Radeon RX 5600 XT (RADV NAVI10); two frame slots; per-swapchain-image present semaphores.
-- `Presented frames: 1805` over 30 seconds (~60.2 accepted present operations per second).
-- `Swapchain recreations: 1`.
-- One `X11 ConfigureNotify` reported 1920×1080, exactly equal to the initial swapchain extent. This was the initial map/configure event, **not an actual monitor/window resize**. The first implementation treated it as a resize and unnecessarily recreated the swapchain at the same extent.
-- Final extent stayed 1920×1080; harness exited with `Vulkan continuous frame-loop smoke test: passed`; Git working tree was clean.
+Compile-only harness succeeded. Both live runs created a 1920×1080 swapchain with 4 images, `B8G8R8A8_UNORM`, FIFO; device was AMD Radeon RX 5600 XT (RADV NAVI10), with two frame slots and one present-wait semaphore per swapchain image.
 
-The console confirms repeated successful acquire/submit/present for 30 seconds. The user's pasted output does not explicitly state whether the purple image remained visually visible for the entire interval; keep visual continuity confirmation pending unless separately confirmed.
+| Run | Accepted present operations | Approx. rate |
+|---|---:|---:|
+| 30 seconds | 1804 | 60.13/s |
+| 60 seconds | 3605 | 60.08/s |
 
-### Follow-up correction
+For both runs:
+- `X11 Ignoring no-op ConfigureNotify (extent unchanged: 1920x1080)` was logged.
+- `Swapchain recreations: 0`.
+- `X11 resize/output events: 0`.
+- `Final swapchain extent: 1920x1080`.
+- `Vulkan continuous frame-loop smoke test: passed`.
 
-The smoke harness is being updated to compare ConfigureNotify/RandR dimensions with the presenter's current swapchain extent. Same-size initial notifications will be logged and ignored; only actual extent changes or zero dimensions will mark the swapchain dirty. This makes the recreation counter useful for the next physical resize test.
+This confirms that the updated harness no longer treats the initial same-extent ConfigureNotify as a real resize and that the clear/present loop continued for 60 seconds without a reported runtime failure. The ~60 accepted present operations/s is consistent with the selected FIFO presentation mode; it is **not** a performance measurement of the final scene renderer.
 
-### Current implementation and known limitation
+The user's pasted logs do not explicitly confirm that the purple frame remained visually visible for every second of the 30- and 60-second intervals. Keep uninterrupted visual confirmation pending.
+
+### What these runs do not test
+
+No actual size change occurred: there were zero resize/output events and zero swapchain recreations. Therefore the following remain unverified on the target device:
+- handling of a real X11/RandR output geometry change;
+- recreation at a different extent;
+- return to 1920×1080 after changing resolution;
+- presentation/resource lifetime behavior during repeated recreation.
+
+### Current implementation and known synchronization limitation
 
 - `VulkanPresenter` uses two frame slots, one image-acquired semaphore and fence per slot, and one render-finished semaphore per swapchain image.
 - Tracks the most recent graphics fence associated with each acquired swapchain image.
@@ -42,19 +61,18 @@ The smoke harness is being updated to compare ConfigureNotify/RandR dimensions w
 - Uses 100 ms bounded image acquisition to keep the X11 event loop responsive.
 - Handles OUT_OF_DATE/SUBOPTIMAL and recreates using `oldSwapchain`; pauses for zero extent.
 - No queue/device idle call in the steady-state frame loop. `vkDeviceWaitIdle` remains in recreation/shutdown fallback.
-- `VK_EXT/KHR_swapchain_maintenance1` presentation fences are not enabled. The current retirement fallback remains a known limitation; do not treat it as formally proving that presentation-engine operations are complete.
-- `VK_LAYER_KHRONOS_validation` is absent on the target workstation.
+- `VK_EXT/KHR_swapchain_maintenance1` presentation fences are not enabled. The current retirement fallback is a known limitation; do not treat `vkDeviceWaitIdle` as a formal signal that all presentation-engine operations have completed.
+- Validation layers are unavailable on the target workstation; synchronization/lifetime validation has not yet been performed there.
 
-### Next local checks
+### Next verification sequence
 
-1. Pull the follow-up that ignores no-op ConfigureNotify events.
-2. Run the 30-second continuous harness again; with no real geometry change expect `Swapchain recreations: 0`.
-3. Confirm the purple output remains visually present during the whole run.
-4. While a separate 60-second run is active, change the display resolution in Cinnamon Display settings, observe a genuine non-zero geometry change and confirm successful recreation at the new extent. Restore 1920×1080 afterwards.
-5. Install/enable validation layers only after checking the package available for the target Linux Mint release; run synchronization/lifetime validation before moving on.
-6. Resolve explicit present-resource retirement using swapchain_maintenance1 present fences where supported, or a formally justified Vulkan 1.2-compatible strategy.
+1. **Visual continuity:** during a continuous run, confirm that the expected dark-purple frame remains visible on the desktop for the entire interval, with Nemo Desktop still running.
+2. **Real resize:** check the available modes for HDMI-A-0 with `xrandr --query`. During a 60-second harness run, select a different supported resolution in Cinnamon Display settings, wait for the changed extent and successful swapchain recreation in the log, then restore 1920×1080 before the process exits.
+3. Confirm the log records a genuine changed extent and a non-zero recreation count. If Cinnamon does not offer another suitable mode, do not force an unsupported mode; report the available modes.
+4. Check the appropriate Vulkan validation-layer package for the target Linux Mint release and run validation/synchronization checks once installed.
+5. Resolve explicit present-resource retirement using swapchain_maintenance1 present fences where supported, or a formally justified Vulkan 1.2-compatible deferred-retirement strategy.
 
-No HDR target or Scene Render/Post shader pass should be added until the continuous-present and genuine-resize milestones are confirmed.
+Do not add HDR targets or Scene Render/Post shader passes until the genuine-resize path and continuous visual output are confirmed. Keep the current clear-only presenter as the narrow synchronization test target.
 
 Дата решения: 2026-11-29  
 Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.

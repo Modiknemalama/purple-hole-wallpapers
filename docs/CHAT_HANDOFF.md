@@ -3,36 +3,44 @@
 ## Current verified checkpoint — 2026-11-30
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User-confirmed local HEAD at latest pasted terminal output: `be9e7218f58415ffbf3ba3ca1f26056e54a3601b`; `git status --short --branch` clean and aligned with origin.
-- Environment: Linux Mint 22.3 Cinnamon/X11, display `:0`, HDMI-A-0 at 1920×1080, AMD Radeon RX 5600 XT (RADV NAVI10). Device reports Vulkan API 1.4.318; app requests Vulkan 1.2.
-- Xlib checks: 14 tests passed; live desktop window geometry/EWMH/pointer/resize/expose checks passed.
-- One-shot Vulkan frame: visible purple output previously confirmed with Nemo Desktop running.
-- Continuous loop run: 30 seconds, `Presented frames: 1805`, final extent 1920×1080, no errors, harness passed. This is ~60.2 successful present calls/s.
-- The same run showed one X11 ConfigureNotify with unchanged 1920×1080 dimensions. It was an initial/no-op configure notification, not a physical resize; the harness currently recreated swapchain unnecessarily. Follow-up patch changes the smoke harness to ignore same-extent notifications.
-- The pasted log does not explicitly say whether the purple frame stayed visually visible for all 30 seconds; retain that as an explicit user-confirmation point.
-- `VK_LAYER_KHRONOS_validation` is unavailable on the target workstation.
+- User pulled `9b29bd65fb87f79d804c99d223f8aeff3904dc3c` successfully using `git pull --ff-only`.
+- Target workstation: Linux Mint 22.3 Cinnamon/X11, display `:0`, HDMI-A-0 at 1920×1080, AMD Radeon RX 5600 XT (RADV NAVI10). Driver reports Vulkan API 1.4.318; app requests Vulkan 1.2.
+- GitHub Actions for `9b29bd6`: run `46503349638`, conclusion `success`.
+- Compile-only `tools/test_vulkan_frame_loop.sh`: passed.
+- Live continuous run, 30 seconds: 1804 accepted present operations, 0 swapchain recreations, 0 X11 resize/output events, final extent 1920×1080; passed.
+- Live continuous run, 60 seconds: 3605 accepted present operations, 0 swapchain recreations, 0 X11 resize/output events, final extent 1920×1080; passed.
+- Both runs logged `Ignoring no-op ConfigureNotify (extent unchanged: 1920x1080)`. The spurious initial same-size notification is now ignored.
+- Approximately 60 accepted present operations/s in FIFO mode. This is a clear-only smoke-test rate, not a measured final-scene FPS.
+- These logs do not explicitly confirm uninterrupted visual visibility for the complete 30/60 seconds. A previous single purple frame was visually confirmed with Nemo Desktop running; continuous visual confirmation remains pending.
+- No real resize took place in either run. The recreation path at a changed extent is still unverified.
+- `VK_LAYER_KHRONOS_validation` is not installed/enabled on the target workstation.
 
 ## Current implementation — continuous presenter
 
-- `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`: two frame slots, frame command buffers/acquire semaphores/fences, image-indexed present semaphores, image-in-flight fence map, swapchain recreation, zero-extent pause, bounded 100 ms acquire polling.
-- `tests/vulkan_frame_loop_smoke.cpp` and `tools/test_vulkan_frame_loop.sh`: 30-second-capable clear/present harness.
-- CI for initial presenter and subsequent timeout/metric correction passed.
-- No device/queue idle in steady-state frame loop. Controlled recreation/shutdown still uses `vkDeviceWaitIdle`.
+- `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`: two frame slots, per-slot command buffers/acquire semaphores/fences, image-indexed present semaphores, image-in-flight fence map, swapchain recreation, zero-extent pause, bounded 100 ms acquire polling.
+- `tests/vulkan_frame_loop_smoke.cpp` ignores same-extent ConfigureNotify and RandR notifications; only changed or zero extents trigger resize handling.
+- `tools/test_vulkan_frame_loop.sh` supports compile-only mode and timed live presentation.
+- No queue/device idle in the steady-state loop. Controlled recreation/shutdown still uses `vkDeviceWaitIdle`.
 - Known lifetime limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled; device idle does not formally prove that every presentation-engine operation has completed. Resolve before production.
 
 ## Next local verification
 
+First check which modes are available:
+
 ```bash
 cd ~/src/purple-hole-wallpapers
-git pull --ff-only
-bash tools/test_vulkan_frame_loop.sh
-bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
-git status --short --branch
+xrandr --query
 ```
 
-With no actual display/window resize, expect `Swapchain recreations: 0` after the no-op ConfigureNotify filter. Please confirm whether the purple image remains visually visible for the full 30 seconds.
+Then run:
 
-Then perform a real resolution change while a 60-second harness run is active. The log should show a changed extent and a swapchain recreation at that new extent; restore 1920×1080 afterwards. Do not stop Nemo or change EWMH desktop hints.
+```bash
+bash tools/test_vulkan_frame_loop.sh --seconds 60 --output HDMI-A-0
+```
+
+While it is running, use Cinnamon Display settings to switch HDMI-A-0 to another listed/supported resolution. Wait for the log to show the changed extent and successful swapchain recreation. Restore 1920×1080 before the harness exits. Do not force an unlisted/unsupported mode, stop Nemo, or change EWMH desktop hints.
+
+Also explicitly observe whether the dark-purple frame stays continuously visible for the full interval. Only after these checks move on to validation-layer/synchronization testing and a formal present-resource retirement strategy. Keep the renderer clear-only until then.
 
 ## Project goal
 
