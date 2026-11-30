@@ -1,0 +1,33 @@
+name: Python tests
+
+on:
+  pull_request:
+    branches:
+      - main
+      - work/analytic-lensing-disk-prototype
+    paths:
+      - "tools/**"
+      - ".github/workflows/python-tests.yml"
+  push:
+    branches:
+      - work/analytic-lensing-coordinate-fix
+      - work/analytic-lensing-disk-prototype
+    paths:
+      - "tools/**"
+      - ".github/workflows/python-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run CPU reference and generator tests
+        run: python -m unittest discover -s tools/tests -p "test_*.py" -v
