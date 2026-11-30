@@ -3,12 +3,13 @@
 ## Current verified checkpoint — 2026-11-30
 
 - Integration branch: `integration/upstream-azpepoze-dbc43d6`.
-- Native Xlib implementation commit: `5582f548aa12a313af51d33d5706467893f623a3` (`Avoid Xlib None macro collision in event enum`), followed by a documentation-only handoff update. The user's last confirmed local HEAD is `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; the native Xlib commits still need to be pulled locally.
+- Native Xlib implementation commit: `5582f548aa12a313af51d33d5706467893f623a3` (`Avoid Xlib None macro collision in event enum`), followed by handoff-only documentation commits. The user fast-forwarded the local branch to `25b897091fbb0b6ec088069b4a7f9026baa7888d` on 2026-11-30.
 - Source import ancestry remains intact: import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`, with pinned upstream parent `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
 - New native platform files:
   - `src/app/platform/x11_platform/xlib_platform.h/.cpp`: RAII ownership of one `Display*` and one desktop `Window`; exact explicit output selection; primary-output default and first-active fallback only if the server reports no primary; EWMH desktop type/states set before mapping; WM_DELETE_WINDOW; resize, motion, enter/leave and button event translation; RandR monitor-change handling; root pointer coordinates; Display/Window accessors for the future Vulkan context.
   - `tests/xlib_platform_test.cpp`: display-independent output-selection tests.
-  - `tools/test_xlib_platform.sh`: compiles only the Xlib module and tests with the system C++ compiler, `-lX11` and `-lXrandr`; no legacy xmake package resolution.
+  - `tests/xlib_window_smoke.cpp`: opt-in live X11 smoke harness; it verifies mapped state, monitor-sized geometry and EWMH properties, logs events/pointer coordinates, then closes after a mandatory 1–30 second timeout.
+  - `tools/test_xlib_platform.sh`: compiles the unit tests and smoke harness with the system C++ compiler, `-lX11` and `-lXrandr`; no legacy xmake package resolution. The live window is not opened by default.
 - The first attempt to build this test as an xmake target triggered the old project's global Sokol/QuickJS/miniaudio dependencies before compilation. That target was removed; the standalone script is now the supported test path.
 - Verified CI [run #5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed:
   - cppcheck;
@@ -18,9 +19,10 @@
 - User-confirmed local checks on Linux Mint 22.3: `xmake validate-shaders` passed, Python tests passed 12/12, Vulkan reports AMD Radeon RX 5600 XT (RADV NAVI10) and `VK_KHR_xlib_surface`.
 - Legacy `linux-wallpaperengine` baseline build remains blocked by missing shader-Slang SDK header `slang-com-ptr.h`; legacy X11 plugin target `x11` did build. Do not install Slang for the final architecture.
 - `.gitignore` now ignores `__pycache__/` and `*.py[cod]`.
-- **Not yet verified:** actual Cinnamon EWMH stacking/mapping, RandR hotplug behavior, WM close handling in a live X11 session; no `VkSurfaceKHR`, Vulkan device, swapchain, native Scene Render/Post, GPU validation-layer run, screenshot or performance benchmark exists yet.
+- User-confirmed local check after fast-forward: `bash tools/test_xlib_platform.sh` compiled both test executables and the Xlib unit suite passed **14 checks, 0 failures**. The live window smoke harness has been added but has not yet been run on Cinnamon.
+- **Not yet verified:** actual Cinnamon EWMH stacking, live RandR hotplug behavior and WM close handling; no `VkSurfaceKHR`, Vulkan device, swapchain, native Scene Render/Post, GPU validation-layer run, screenshot or performance benchmark exists yet.
 
-Read this file first in a new chat, then re-check the live GitHub repository and the user's local branch before making changes.
+Next local live-window check: `bash tools/test_xlib_platform.sh --window-smoke --seconds 5 --output HDMI-A-0` (omit `--output` to use the primary monitor). This deliberately maps a temporary black desktop window and closes it automatically after the selected timeout. Run it only from the user's Cinnamon X11 session. Read this file first in a new chat, then re-check the live GitHub repository and the user's local branch before making changes.
 
 ## Project goal
 

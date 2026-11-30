@@ -2,7 +2,7 @@
 
 ## 2026-11-30 verified baseline and native Xlib foundation
 
-The integration branch is published. The native Xlib implementation is recorded in commit `5582f548aa12a313af51d33d5706467893f623a3`; the latest handoff documentation follows it. The user last confirmed a local fast-forward to `2c75abd8b81d3dff5512f0f37b1bd08ad1ce390b`; pull the new native Xlib commits before local verification.
+The integration branch is published. The user fast-forwarded the local branch to `25b897091fbb0b6ec088069b4a7f9026baa7888d`; `bash tools/test_xlib_platform.sh` then passed locally with **14 checks, 0 failures** and a clean Git status.
 
 Environment evidence:
 - Linux Mint 22.3 (Ubuntu Noble base).
@@ -15,23 +15,24 @@ Environment evidence:
 
 Native Xlib foundation:
 - Added `XlibPlatform` with owned Xlib connection/window, XRandR output selection and hotplug updates, EWMH desktop properties, WM_DELETE_WINDOW, resize/pointer/button event translation, and root-pointer coordinates.
-- Added display-independent tests for explicit output selection, primary fallback, no-primary fallback, unknown output and empty output list.
-- The test runs via `bash tools/test_xlib_platform.sh`, not through xmake, because root-level legacy package declarations caused xmake to resolve unused Sokol/QuickJS/miniaudio dependencies.
-- GitHub Actions run [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, and native Xlib compilation/tests (14 checks, 0 failures).
+- Added display-independent output-selection tests. The user's local run passed **14 checks, 0 failures**.
+- Added `tests/xlib_window_smoke.cpp` to verify a live window's mapped state, monitor geometry and EWMH properties while logging pointer/window events.
+- `tools/test_xlib_platform.sh` compiles both the unit-test binary and the live smoke harness. The real window remains opt-in: use `bash tools/test_xlib_platform.sh --window-smoke --seconds 5 [--output HDMI-A-0]`. The duration is mandatory and capped at 30 seconds; the temporary window has a black background and covers the selected output.
+- GitHub Actions run [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, and native Xlib unit-test compilation/execution (14 checks, 0 failures). The newly added smoke harness still needs CI compilation.
+- The standalone Xlib path avoids root-level legacy xmake package resolution and its unused Sokol/QuickJS/miniaudio dependencies.
 
 Acceptance boundary:
-- The CI Xlib tests do not require `DISPLAY` and do not test a real window.
-- Cinnamon EWMH stacking, window mapping, monitor hotplug and WM_DELETE handling remain unverified on the user's desktop.
+- The live smoke harness has **not** yet been run on the user's Cinnamon session. Its successful compile is not yet confirmed by CI.
+- EWMH property presence can be read back by the harness, but actual desktop stacking/occlusion behavior still requires visual confirmation.
+- RandR hotplug/removal and WM close handling remain unverified in a live session.
 - No Vulkan instance/surface/device/swapchain or native renderer has been implemented yet.
 
 Next tasks:
-1. User fast-forwards local integration branch and runs `bash tools/test_xlib_platform.sh`.
-2. Build a minimal native runtime entry that owns `XlibPlatform` and provides a time-bounded/manual window smoke path; verify EWMH stacking and RandR behavior on Cinnamon X11. Keep this as a test harness, not a second production runtime.
-3. Add `VulkanContext` using the same Display/Window: instance with `VK_KHR_surface` + `VK_KHR_xlib_surface`, create `VkSurfaceKHR`, select one GPU and a queue family supporting both graphics and present, then create the swapchain.
-4. Only after present works, add frame-slot synchronization, HDR RGBA16F Scene Render target and separate Post pass.
+1. Compile the new harness via `bash tools/test_xlib_platform.sh` and run the opt-in 5-second smoke test from Cinnamon X11; capture its complete output.
+2. If the window behaves correctly, add the native Vulkan 1.2 instance/surface and verify physical-device/queue selection against that same Xlib window.
+3. Create and present a minimal swapchain image; only after present works, add frame-slot synchronization, HDR RGBA16F Scene Render target and separate Post pass.
 
 Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wallpaper engine abstractions.
-
 
 Дата решения: 2026-11-29  
 Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.
