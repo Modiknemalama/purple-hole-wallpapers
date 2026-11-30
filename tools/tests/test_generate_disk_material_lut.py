@@ -104,6 +104,46 @@ class DiskMaterialLutTests(unittest.TestCase):
             for source, target in zip((sr, sg, sb), radiances[index]):
                 self.assertAlmostEqual(source * alpha32, target, delta=2.0e-6)
 
+    def test_radial_lut_interpolation_matches_direct_midpoint_samples(self):
+        count = 64
+        entries, _, _ = LUT.generate_profile(
+            count=count, angle_samples=32, phase_samples=16
+        )
+        for fraction in (0.08, 0.17, 0.31, 0.48, 0.63, 0.79, 0.92):
+            texel = fraction * (count - 1)
+            radius = LUT.DEFAULT_RIN + fraction * (
+                LUT.DEFAULT_ROUT - LUT.DEFAULT_RIN
+            )
+            interpolated = LUT.interpolate_profile(
+                entries, radius, LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT
+            )
+            direct, _, _ = LUT.sample_radial_material(
+                radius, 64, 32, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+                LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT,
+                LUT.DEFAULT_HEIGHT_BASE, LUT.DEFAULT_HEIGHT_SLOPE,
+                LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
+            )
+            for actual, expected in zip(interpolated, direct):
+                self.assertLessEqual(
+                    abs(actual - expected) / max(abs(expected), 1.0e-5),
+                    0.02,
+                )
+
+    def test_float32_profile_payload_stays_finite_near_dark_outer_edge(self):
+        entries, _, _ = LUT.generate_profile(
+            count=64, angle_samples=16, phase_samples=8
+        )
+        raw = LUT.encode_profile(
+            entries, 16, 8, LUT.DEFAULT_SEED, LUT.DEFAULT_COLOR_MIX,
+            LUT.DEFAULT_RIN, LUT.DEFAULT_ROUT, LUT.DEFAULT_HEIGHT_BASE,
+            LUT.DEFAULT_HEIGHT_SLOPE, LUT.DEFAULT_ALPHA_SCALE, LUT.DEFAULT_MAX_ALPHA
+        )
+        payload = struct.unpack_from(
+            f"<{len(entries) * 4}f", raw, LUT.HEADER_SIZE
+        )
+        self.assertTrue(all(math.isfinite(value) for value in payload))
+        self.assertTrue(all(value >= 0.0 for value in payload))
+        self.assertEqual(payload[-4:], (0.0, 0.0, 0.0, 0.0))
     def test_profile_averaging_converges_with_more_angle_and_phase_samples(self):
         radius = 9.0
         low = LUT.sample_radial_material(
