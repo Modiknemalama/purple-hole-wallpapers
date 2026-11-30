@@ -53,6 +53,10 @@ def gaussian_column(y0, direction_y, ds, height, density):
     return density * max(integral, 0.0)
 
 
+def fract(value):
+    return value - math.floor(value)
+
+
 def smoothstep(edge0, edge1, value):
     t = min(1.0, max(0.0, (value - edge0) / (edge1 - edge0)))
     return t * t * (3.0 - 2.0 * t)
