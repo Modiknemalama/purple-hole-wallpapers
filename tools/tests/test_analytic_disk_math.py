@@ -310,19 +310,20 @@ def reference_disk_column_profile(
     return total
 
 
-def gaussian_coordinate_disk_column(
+def gaussian_coordinate_quadrature_nodes(
     position, direction, intervals, radial_step_max=2.0,
-    max_subsegments=4, procedural_phase=None
+    max_subsegments=4,
 ):
-    """Bounded smooth-core quadrature; vectors use (x, z, y) component order.
+    """Return ordered (t, effective_weight, x, z, y, radius) quadrature nodes.
 
-    Near-horizontal pieces use 3-point Gauss-Legendre in path distance. Steep
-    pieces use a scaled vertical coordinate and 3-point Gauss-Legendre on at
-    most four fixed intervals. Truly vertical pieces use the exact erf form.
-    Returns (integrated column, number of density evaluations).
+    The effective weight already contains the vertical Gaussian profile and
+    path-coordinate Jacobian. Multiplying it by the local radial density gives
+    the column contribution. The same ordered nodes/weights can be reused for
+    extinction and source-function evaluation.
+
+    position/direction components use (x, z, y) order; t is path distance.
     """
-    total = 0.0
-    sample_count = 0
+    nodes = []
     radial_speed = math.hypot(direction[0], direction[1])
 
     for interval_start, interval_end in intervals:
@@ -331,28 +332,29 @@ def gaussian_coordinate_disk_column(
             (2.9, 3.35, 2.9 + 0.35 * (10.8 - 2.9), 10.8 * 0.62, 10.8),
         )
         for band_start, band_end in zip(cuts, cuts[1:]):
-            def radius_at(t):
-                return math.hypot(
-                    position[0] + t * direction[0],
-                    position[1] + t * direction[1],
-                )
+            def position_at(t):
+                x = position[0] + t * direction[0]
+                z = position[1] + t * direction[1]
+                y = position[2] + t * direction[2]
+                return x, z, y, math.hypot(x, z)
 
-            # For a truly vertical segment, radial density and scale height are
-            # constant. Keep the exact erf integral rather than quadraturing it.
+            # Constant radius: D and H do not vary along this segment, so one
+            # exact-erf weighted node is enough for the smooth core source.
             if radial_speed < 1.0e-8:
-                radius = radius_at(0.5 * (band_start + band_end))
-                x = position[0] + 0.5 * (band_start + band_end) * direction[0]
-                z = position[1] + 0.5 * (band_start + band_end) * direction[1]
+                midpoint = 0.5 * (band_start + band_end)
+                x, z, y, radius = position_at(midpoint)
                 height = 0.10 + 0.035 * radius
-                density = disk_density_at(x, z, radius, procedural_phase)
-                total += gaussian_column(
+                weight = gaussian_column(
                     position[2] + band_start * direction[2],
-                    direction[2], band_end - band_start, height, density
+                    direction[2], band_end - band_start, height, 1.0
                 )
-                sample_count += 1
+                if weight > 0.0:
+                    nodes.append((midpoint, weight, x, z, y, radius))
                 continue
 
-            radial_change = abs(radius_at(band_end) - radius_at(band_start))
+            radius_start = position_at(band_start)[3]
+            radius_end = position_at(band_end)[3]
+            radial_change = abs(radius_end - radius_start)
             subdivisions = max(
                 1, min(max_subsegments, math.ceil(radial_change / radial_step_max))
             )
@@ -369,59 +371,77 @@ def gaussian_coordinate_disk_column(
                     )
                 else:
                     nearest_plane = midpoint
-                reference_height = 0.10 + 0.035 * radius_at(nearest_plane)
+                reference_height = 0.10 + 0.035 * position_at(nearest_plane)[3]
+                local_nodes = []
 
                 if (abs(vertical_direction) * segment_length < 0.5 * reference_height
                         or abs(vertical_direction) <= 1.0e-8):
-                    def along_ray(t):
-                        x = position[0] + t * direction[0]
-                        z = position[1] + t * direction[1]
-                        y = position[2] + t * vertical_direction
-                        radius = math.hypot(x, z)
+                    half = 0.5 * segment_length
+                    center = 0.5 * (start + end)
+                    for gauss_node, gauss_weight in GAUSS3:
+                        t = center + half * gauss_node
+                        x, z, y, radius = position_at(t)
                         height = 0.10 + 0.035 * radius
-                        density = disk_density_at(x, z, radius, procedural_phase)
-                        return density * math.exp(-1.4 * y * y / (height * height))
-
-                    total += integrate_gauss_legendre(along_ray, start, end, GAUSS3)
-                    sample_count += 3
-                    continue
-
-                # In steep segments, use x=sqrt(1.4)*y/H_ref so the narrow
-                # vertical Gaussian is resolved in a bounded coordinate range.
-                scale = math.sqrt(1.4) / reference_height
-                x0 = scale * (position[2] + start * vertical_direction)
-                x1 = scale * (position[2] + end * vertical_direction)
-                x_start, x_end = sorted((x0, x1))
-                x_start = max(x_start, -4.0)
-                x_end = min(x_end, 4.0)
-                if x_end <= x_start:
-                    continue
-
-                x_cuts = [x_start] + [
-                    cut for cut in (-2.0, 0.0, 2.0)
-                    if x_start < cut < x_end
-                ] + [x_end]
-
-                for xa, xb in zip(x_cuts, x_cuts[1:]):
-                    def across_vertical_gaussian(x_value):
-                        y = reference_height * x_value / math.sqrt(1.4)
-                        t = start + (y - (position[2] + start * vertical_direction)) / vertical_direction
-                        px = position[0] + t * direction[0]
-                        pz = position[1] + t * direction[1]
-                        radius = math.hypot(px, pz)
-                        height = 0.10 + 0.035 * radius
-                        density = disk_density_at(px, pz, radius, procedural_phase)
-                        correction = math.exp(
-                            -1.4 * y * y / (height * height) + x_value * x_value
+                        vertical_weight = math.exp(
+                            -1.4 * y * y / (height * height)
                         )
-                        return math.exp(-x_value * x_value) * density * correction
+                        weight = half * gauss_weight * vertical_weight
+                        local_nodes.append((t, weight, x, z, y, radius))
+                else:
+                    scale = math.sqrt(1.4) / reference_height
+                    y_start = position[2] + start * vertical_direction
+                    y_end = position[2] + end * vertical_direction
+                    x0, x1 = scale * y_start, scale * y_end
+                    x_start = max(-4.0, min(x0, x1))
+                    x_end = min(4.0, max(x0, x1))
+                    if x_end <= x_start:
+                        continue
+                    x_cuts = [x_start] + [
+                        cut for cut in (-2.0, 0.0, 2.0)
+                        if x_start < cut < x_end
+                    ] + [x_end]
 
-                    total += integrate_gauss_legendre(
-                        across_vertical_gaussian, xa, xb, GAUSS3
-                    ) * reference_height / (math.sqrt(1.4) * abs(vertical_direction))
-                    sample_count += 3
+                    for xa, xb in zip(x_cuts, x_cuts[1:]):
+                        half = 0.5 * (xb - xa)
+                        center = 0.5 * (xa + xb)
+                        for gauss_node, gauss_weight in GAUSS3:
+                            x_value = center + half * gauss_node
+                            y = reference_height * x_value / math.sqrt(1.4)
+                            t = start + (y - y_start) / vertical_direction
+                            x, z, _, radius = position_at(t)
+                            height = 0.10 + 0.035 * radius
+                            correction = math.exp(
+                                -1.4 * y * y / (height * height) + x_value * x_value
+                            )
+                            weight = (
+                                half * gauss_weight * reference_height
+                                / (math.sqrt(1.4) * abs(vertical_direction))
+                                * math.exp(-x_value * x_value) * correction
+                            )
+                            if weight > 0.0:
+                                local_nodes.append((t, weight, x, z, y, radius))
 
-    return total, sample_count
+                # The transformed x coordinate increases opposite to path
+                # distance when d_y < 0. Sort by t for front-to-back transfer.
+                local_nodes.sort(key=lambda item: item[0])
+                nodes.extend(local_nodes)
+
+    return nodes
+
+
+def gaussian_coordinate_disk_column(
+    position, direction, intervals, radial_step_max=2.0,
+    max_subsegments=4, procedural_phase=None
+):
+    """Return (column, node_count) using the shared ordered quadrature nodes."""
+    nodes = gaussian_coordinate_quadrature_nodes(
+        position, direction, intervals, radial_step_max, max_subsegments
+    )
+    column = 0.0
+    for _, weight, x, z, _, radius in nodes:
+        density = disk_density_at(x, z, radius, procedural_phase)
+        column += density * weight
+    return column, len(nodes)
 
 class AnalyticDiskMathTests(unittest.TestCase):
     def test_annulus_crossing_produces_two_intervals(self):
