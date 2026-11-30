@@ -281,3 +281,8 @@ The current remote was re-inspected before native integration. All six published
 The newest observed PR #2 workflow was [Actions run #42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242). Its single `unit-tests` job succeeded: 46 Python tests passed in 13.158 s, `glslangValidator -V --target-env vulkan1.2` compiled the include fixture, and `spirv-val --target-env vulkan1.2` accepted the module. The fixture still does not represent the real Scene Render fragment entry point, Vulkan descriptors, staging upload, image lifetime, or GPU execution.
 
 No source implementation, native build, GPU validation, screenshot comparison or performance measurement was performed in this checkpoint. The next valid implementation step is to obtain the existing local integration source tree and inspect its actual owners/callsites. Do not substitute a new demo or restore the legacy volume raymarch.
+
+
+## Native-source availability clarification — 2026-11-30
+
+Earlier statements that this remote prototype branch contains no C++ loader or Scene Render integration describe this branch's contents only. The user confirms that the actual project has an imported 497-file C++20/xmake source tree in a separate local integration branch, later merged with the analytic prototype (58efff8, user-reported short SHA). The local merged tree has not yet been fetched in this session. Do not interpret remote branch absence as project source absence; use docs/NATIVE_RUNTIME_SOURCE_MAP.md to prepare, then inspect the exact local integration HEAD before implementing.
