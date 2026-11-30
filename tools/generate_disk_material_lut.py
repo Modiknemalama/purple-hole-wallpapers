@@ -138,10 +138,23 @@ def apply_directional_source(
     legacy base material's directional tint and beaming without sampling
     procedural density again. It intentionally does not modify extinction.
     """
+    if not math.isfinite(radius) or radius <= 0.0:
+        raise ValueError("radius must be finite and positive")
+    if not math.isfinite(toward) or not -1.0 <= toward <= 1.0:
+        raise ValueError("toward must be a finite dot product in [-1, 1]")
+    if not (0.0 < rin < rout) or not math.isfinite(color_mix):
+        raise ValueError("require finite color_mix and 0 < rin < rout")
+    if len(source) != 3 or not all(math.isfinite(value) for value in source):
+        raise ValueError("source must contain three finite channels")
+
     tint_zero = disk_tint(radius, 0.0, rin, rout, color_mix)
     tint_directional = disk_tint(radius, toward, rin, rout, color_mix)
-    if any(abs(value) < 1.0e-8 for value in tint_zero):
-        raise ValueError("base tint contains a near-zero channel")
+    tint_values = tint_zero + tint_directional
+    if not all(math.isfinite(value) for value in tint_values):
+        raise ValueError("tint contains non-finite channels")
+    if any(value <= 1.0e-8 for value in tint_zero + tint_directional):
+        raise ValueError("tint contains a non-positive or near-zero channel")
+
     beam = beam_factor(toward)
     return tuple(
         source[channel] * beam * tint_directional[channel] / tint_zero[channel]
