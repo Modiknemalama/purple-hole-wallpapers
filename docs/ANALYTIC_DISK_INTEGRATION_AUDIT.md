@@ -75,7 +75,7 @@ Independent CPU comparisons against high-resolution Simpson references gave:
 - The checked-in tests enforce <0.3% on the filtered camera-like corpus, <=48 nodes, and <0.5% on the representative-ray set. They also verify ordered nodes for both signs of `d_y`.
 - Additional tests check exact-erf handling for a truly vertical path, monotonic node ordering for positive and negative `d_y`, positive quadrature weights, and front-to-back compositing order/transmittance.
 
-These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite has not been executed for this revision.
+These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite passed in GitHub Actions on commit `37333925318e0477bc98101a667fead64c4f6a3e`: 32 tests passed in 16.288 s. This validates the CPU reference only, not GPU timings or a global worst-case bound.
 
 ### Procedural-detail limitation
 
@@ -139,7 +139,7 @@ The offline implementation is `tools/generate_disk_material_lut.py`. Its version
 
 `scene/shaders/singularity/analytic_disk.glsl` now has `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for this `{K,S0.r,S0.g,S0.b}` layout. It is an uncompiled helper only; descriptor setup, upload/conversion and actual shader use are still pending.
 
-The sample above is a source-level CPU experiment, not yet a checked-in generator or unit test. Before creating the profile asset, increase angular/phase samples, quantify convergence of `A_perp`, `S0` and `K`, handle the dark outer edge without dividing by zero, and compare the profile against deterministic old-shader captures.
+The source-level material experiment is now implemented by `tools/generate_disk_material_lut.py` and covered by `tools/tests/test_generate_disk_material_lut.py`. The tests verify normal-incidence reconstruction, deterministic averaging, radial interpolation, the real binary serializer and float32 values near the dark outer edge. It passed CI on commit `37333925318e0477bc98101a667fead64c4f6a3e`. No generated material asset has been committed, and the profile has not yet been compared with deterministic screenshots of the legacy shader.
 
 ### Direction used for Doppler/beaming
 
@@ -151,47 +151,48 @@ The legacy code uses `toward = dot(tang, normalize(ro-hp))`, a straight Euclidea
 The latter is more consistent with the direction of a lensed photon, but it can visibly change the Doppler asymmetry. Treat it as a separate A/B choice after the geometry is stable; do not silently change it during shader API conversion.
 ## 7. Source-function calibration for a volume derived from the old surface
 
-The old plane-crossing compositor uses `col += ds.rgb * T` and `T *= 1-ds.a`. Thus `ds.rgb` is the desired surface radiance contribution for a normal mid-plane crossing, while `ds.a` is the desired normal-incidence opacity. A volumetric model can be calibrated to match that baseline without treating the surface RGB as an unpremultiplied source function.
-
-Let `D_core(r,φ,t)` be the **smoothed** core density, after removing high-frequency surface detail and decorative overlays. For the vertical Gaussian profile
+The offline profile already stores the calibrated pair `K(r)` and `S0(r)`. Do not re-derive a second density/opacity factor from a global mean `D_core` in the shader. For the vertical Gaussian
 
 \[
-\rho(y)=D_{\mathrm{core}}\exp(-1.4y^2/H^2),
+g(r,y)=\\exp(-1.4y^2/H(r)^2),
 \]
 
-the normal-incidence column is
+the profile generator defines
 
 \[
-C_\perp=D_{\mathrm{core}}H\sqrt{\pi/1.4}.
+K(r)=\\frac{-\\ln(1-A_\\perp(r))}{H(r)\\sqrt{\\pi/1.4}},
+\\qquad S_0(r)=\\frac{L_{\\mathrm{surface,avg}}(r)}{A_\\perp(r)}.
 \]
 
-To match the old plane alpha at a chosen reference state, define
+Here `A_perp(r)` is the azimuth/phase average of the **per-sample clamped surface alpha**, not `clamp(2.2*mean_density,0,0.95)`. `K` is effective extinction per unit path after removing the unit Gaussian column, and `S0` is the mean core source radiance. The normal-incidence optical depth is
 
 \[
-A_\perp=\operatorname{clamp}(2.2D_{\mathrm{core}},0,0.95),
-\qquad \tau_\perp=-\ln(1-A_\perp),
-\qquad \kappa=\tau_\perp/C_\perp.
+\\tau_\\perp(r)=K(r)H(r)\\sqrt{\\pi/1.4}=-\\ln(1-A_\\perp(r)).
 \]
 
-Then choose the source function
+Thus a vertical pass through the complete Gaussian has emergent radiance
 
 \[
-S= L_{\mathrm{surface}}/A_\perp,
-\qquad j=\kappa S,
+L_\\perp(r)=S_0(r)(1-e^{-\\tau_\\perp(r)})=L_{\\mathrm{surface,avg}}(r).
 \]
 
-where `L_surface` is the core-only RGB contribution extracted from `diskSample()` (not arcs, holograms, glitch chroma or meteors). The vertical emergent contribution is then `S*(1-exp(-tau_perp)) = L_surface` by construction. Guard the `D_core→0` limit analytically or use a small epsilon; do not divide by zero. This is a proposed material-matching calibration, not a claim that the original surface shader was physically volumetric.
+This equality is the LUT's calibration invariant and is covered by `test_normal_incidence_profile_reconstructs_mean_alpha_and_radiance()` plus the float32 payload round-trip checks. It is an averaged material match, not a physical derivation of the original artist-authored surface shader.
 
-For each ordered quadrature node with path weight `w_i`, evaluate `rho_i`, `kappa_i` and `S_i` from the same material state, then form `delta_tau_i = kappa_i * rho_i * w_i`. Composite
+At each ordered quadrature node, the CPU transfer reference uses the effective Gaussian path weight `w_i` returned by `gaussian_coordinate_quadrature_nodes()` and samples the radial profile:
 
 \[
-\Delta L_i=T_iS_i(1-e^{-\Delta\tau_i}),
-\qquad T_{i+1}=T_i e^{-\Delta\tau_i}.
+\\Delta\\tau_i=K(r_i)w_i,
+\\qquad \\Delta L_i=T_iS_0(r_i)(1-e^{-\\Delta\\tau_i}),
+\\qquad T_{i+1}=T_ie^{-\\Delta\\tau_i}.
 \]
 
-Use one `T` across every node, every annulus interval, and both legs of the broken ray. Do not reset transmittance at the second leg. A CPU regression now checks that reversing two colored segments changes radiance but leaves total transmittance invariant.
+The node weight already integrates the vertical Gaussian shape; do not multiply by another `exp(-1.4*y*y/H*H)` in the transfer stage. The profile interpolator and the geometry quadrature must use the same radius convention.
 
-**Important ordering detail:** for the steep-path transform `x=sqrt(1.4)y/H_ref`, ascending `x` maps to ascending path distance only when `d_y>0`. For `d_y<0`, the transformed quadrature nodes must be visited in reverse order when accumulating radiance. Column density alone is order-independent; emitted radiance is not.
+Use one `T` across every node, every annulus interval, and both legs of the broken ray. Do not reset transmittance at the second leg. `tools/tests/test_analytic_disk_transfer.py` verifies vertical mean-surface reconstruction and that opacity is accumulated across both separated annulus intervals.
+
+**Important ordering detail:** for the steep-path transform `x=sqrt(1.4)y/H_ref`, ascending `x` maps to ascending path distance only when `d_y>0`. For `d_y<0`, the transformed quadrature nodes must be visited in reverse order when accumulating radiance. Column density alone is order-independent; emitted radiance is not. The node API sorts by increasing path distance `t` before returning.
+
+Directional parity is not yet incorporated into the transfer tests. The legacy base source at nonzero `toward` is multiplied by `beamF(toward) * diskTint(r,toward)/diskTint(r,0)`. Apply this correction to `S0(r)` only after the sign/zero behavior of each tint channel has explicit tests; do not alter the stored mean profile itself.
 
 ## 8. Source-function caution
 
@@ -210,7 +211,7 @@ Keep the new scale height independent of `uThick`. Use the old expression only a
 ## 10. Next implementation order
 
 1. Review and accept the scene-compatible mass/LUT correction in `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`.
-2. Add an offline CPU generator for the radial material profile (`K(r), S0(r)`) and convergence/normal-incidence calibration tests using the legacy shader's fixed seed and material settings.
+2. Validate the existing radial material LUT against deterministic legacy-shader captures; add a tested directional beaming/tint correction and test the outer-edge low-alpha behavior.
 3. Keep the smooth volume core on the shared Gaussian-coordinate quadrature nodes. Split the old high-frequency swirl/grooves, cyan filaments, arcs, hologram, glitch chroma and meteors into separate thin overlays.
 4. Build a CPU reference that consumes the same ordered nodes for `delta_tau` and source radiance, carries transmittance across all intervals and both bent-ray legs, and reverses transformed nodes for `d_y<0`.
 5. Test the radial profile against deterministic old-shader reference renders; verify float32 behavior and only then port the LUT and quadrature into Vulkan GLSL 450 Scene Render.
