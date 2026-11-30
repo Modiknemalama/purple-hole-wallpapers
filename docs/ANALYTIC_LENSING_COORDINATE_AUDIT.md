@@ -1,6 +1,6 @@
 # Analytic lensing coordinate audit
 
-Status: source-level mathematical correction for the standalone LUT prototype. Repository tests and the shader have not been run/compiled for this revision.
+Status: source-level mathematical correction for the standalone LUT prototype. The Python regression suite passed in GitHub Actions on commit `7e0e10fae118527e0e599741f9f0bb70f85ef022` (32 tests, 10.701 s). The GLSL helper is still uncompiled and no GPU/image test has been run.
 
 ## Scene values found in the legacy source
 
@@ -55,7 +55,7 @@ Using `M_eff=0.45`, `R_o=24`, `b_split=6.75`, `b_max=24.460618882`, 2048 entries
 - Maximum interpolation error in the independent spot-check: approximately `0.000138` radians.
 - At impact `b≈23.3827`, the old flat-reference formula gave approximately `0.1240` radians; the corrected same-local-angle reference gives approximately `0.0530` radians.
 
-These are independent numerical calculations, not a run of the checked-in repository tests. The corrected generator has regression tests for the local-angle flat reference, the tangent-domain maximum, convergence and LUT interpolation; run those tests before integrating the LUT into the Vulkan shader.
+These spot-checks supplement (but do not replace) the checked-in regression tests. The tests for the local-angle flat reference, tangent-domain maximum, quadrature convergence, and LUT interpolation all passed in the GitHub Actions run recorded above. The table remains a fixed-radius / fixed-uLens approximation and still needs visual comparison before the Vulkan shader can rely on it.
 
 ## Remaining compatibility checks
 
