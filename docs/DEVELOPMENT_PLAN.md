@@ -1,41 +1,48 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-11-30 — Live Xlib verification and Vulkan bootstrap
+## 2026-11-30 — Verified Xlib/Vulkan bootstrap; first swapchain present
 
-User-confirmed local branch before this milestone: `c5380ea2262bd126554ea885f0c53c63316f71dd`.
+User-confirmed local branch before this milestone: \`278a9a1e539dfede6791d2e24f96a589ecc32b5e\`.
 
-### Xlib acceptance evidence
+### Xlib verification
 
-- `bash tools/test_xlib_platform.sh`: 14 display-independent checks passed; both the unit-test and live-window smoke executables compiled.
-- `bash tools/test_xlib_platform.sh --window-smoke --seconds 5`: ran in the user's Cinnamon X11 session on display `:0`.
-- Selected `HDMI-A-0` at `0,0 1920x1080`; XGetWindowAttributes reported `IsViewable`; translated geometry matched; `_NET_WM_WINDOW_TYPE_DESKTOP` and all four requested state atoms were read back.
-- Pointer query returned `480,565 inside=yes`; the event loop observed `Resized 1920x1080` and `Exposed`; the bounded timer closed the window automatically.
-- Scope: confirms live mapping, geometry, property readback and event pumping. Visible stacking/occlusion, active-window pause behavior, WM_DELETE_WINDOW and RandR unplug/replug remain unverified.
+- \`bash tools/test_xlib_platform.sh\`: 14 display-independent checks passed; both test executables compiled.
+- Live \`--window-smoke --seconds 5\` ran in Cinnamon X11 on display \`:0\`.
+- Output \`HDMI-A-0\`, geometry \`0,0 1920x1080\`; mapped state and geometry passed; desktop EWMH property checks passed; pointer query and Resized/Exposed events were observed; the test closed automatically.
+- Visual stacking/occlusion, RandR hotplug and WM close handling remain outstanding.
 
-### Native Vulkan bootstrap milestone
+### Vulkan surface/device verification
 
-A narrow Vulkan/Xlib context is the next implementation boundary, not the full renderer. Acceptance criteria:
+- \`bash tools/test_vulkan_xlib.sh\` compiled the standalone Vulkan/Xlib test.
+- Live \`--seconds 5 --output HDMI-A-0\` succeeded in the user's Cinnamon session.
+- Device: AMD Radeon RX 5600 XT (RADV NAVI10), API 1.4.318 (the application instance requests Vulkan 1.2).
+- Graphics and present queue family: 0; \`VK_KHR_swapchain\` enabled; 2 surface formats; 4 present modes; current extent 1920×1080.
+- Vulkan device, surface and instance were destroyed before Xlib shutdown.
+- \`VK_LAYER_KHRONOS_validation\` is not installed; this test path gracefully runs without it. It remains desirable before synchronization-heavy renderer work.
 
-1. Compile with system Vulkan headers/loader and existing XlibPlatform without invoking the legacy xmake package graph.
-2. Request Vulkan API 1.2; require `VK_KHR_surface` and `VK_KHR_xlib_surface`.
-3. Create `VkSurfaceKHR` from the exact Display/Window owned by XlibPlatform.
-4. Select only a Vulkan 1.2+ physical device advertising `VK_KHR_swapchain`, with non-empty surface formats/present modes and compatible graphics/present queues. Prefer one family supporting both; allow separate families as a fallback.
-5. Create one logical device with `VK_KHR_swapchain` enabled, retrieve both queues and log the selected GPU/API/queue families.
-6. Enable `VK_LAYER_KHRONOS_validation` and `VK_EXT_debug_utils` opportunistically when available; absence must not block startup or the test harness.
-7. Destroy the logical device, surface, debug messenger and instance before XlibPlatform destroys its window/display.
-8. Keep the executable under `tests/`; no production main/runtime or swapchain is introduced in this step.
+### First swapchain presentation milestone
 
-The test-only smoke command is `bash tools/test_vulkan_xlib.sh --seconds 5 --output HDMI-A-0`. It compiles by default without opening a display; with arguments it opens the bounded temporary black desktop window, builds the Vulkan context, reports surface capabilities, then tears Vulkan down before Xlib.
+A test-only one-shot harness is being added, not a production renderer. It must:
+
+1. Select a supported surface format (prefer UNORM with SRGB nonlinear color space) and guaranteed FIFO present mode.
+2. Check \`VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT\`, select extent/image count/composite alpha from surface capabilities and create the swapchain.
+3. Create image views, a minimal one-attachment render pass, framebuffers, one command buffer and acquire/render-finished semaphores.
+4. Acquire one swapchain image, clear it to a visible dark-purple diagnostic color, submit the command buffer and call \`vkQueuePresentKHR\`.
+5. Accept/report \`VK_SUBOPTIMAL_KHR\`; treat \`VK_ERROR_OUT_OF_DATE_KHR\` and other errors as a failed smoke test. Resize/recreation is a separate next task.
+6. Wait for the one-shot submission/present work before cleanup. Destroy framebuffers, render pass, views, semaphores, command pool and swapchain before VulkanContext; destroy VulkanContext before XlibPlatform.
+7. Keep this executable under \`tests/\`. No loop, two-frame synchronization, per-frame HDR target or production integration yet.
+
+The test command is \`bash tools/test_vulkan_present.sh --seconds 5 --output HDMI-A-0\`. It creates a temporary desktop window, presents one purple clear frame, holds it for the bounded timeout and closes automatically. The user must confirm whether it was visibly displayed; successful Vulkan API return codes alone do not prove Cinnamon stacking behavior.
 
 ### Next stages (strict order)
 
-1. Complete and run the Vulkan surface/device smoke test on the RX 5600 XT.
-2. Add swapchain creation, acquire/present and resize/out-of-date handling; verify one clear/present frame on the actual Cinnamon session.
-3. Add two frame slots and synchronization, then the per-slot RGBA16F Scene Render targets.
+1. Compile and run the first-present smoke on the RX 5600 XT; confirm both \`vkQueuePresentKHR\` success and visible output.
+2. Add swapchain resize/out-of-date handling and a minimal continuously presented clear loop.
+3. Add two frame slots and synchronization, then independent RGBA16F Scene Render targets.
 4. Add the separate Post pass and shader/pipeline resources.
 5. Only after first present works, proceed to scene uniforms, analytic lensing/disk, pointer input and image validation.
 
-Do not combine this bootstrap with visual math changes or broad upstream dependency removal. No Sokol App/GFX, Slang runtime, audio, Wayland, SDL/GLFW, VMA, vk-bootstrap, Volk or Vulkan-Hpp.
+Do not combine this API bring-up with scene visual math changes or broad upstream dependency removal. No Sokol App/GFX, Slang runtime, audio, Wayland, SDL/GLFW, VMA, vk-bootstrap, Volk or Vulkan-Hpp.
 
 Дата решения: 2026-11-29  
 Цель: собственная специализированная форк-реализация linux-wallpaperengine, запускающая GARGANTUA-Δ9 без отдельной установки upstream.

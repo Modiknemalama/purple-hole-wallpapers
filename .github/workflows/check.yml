@@ -38,3 +38,5 @@ jobs:
         run: bash tools/test_xlib_platform.sh
       - name: Compile native Vulkan/Xlib bootstrap smoke test
         run: bash tools/test_vulkan_xlib.sh
+      - name: Compile native Vulkan swapchain present smoke test
+        run: bash tools/test_vulkan_present.sh
