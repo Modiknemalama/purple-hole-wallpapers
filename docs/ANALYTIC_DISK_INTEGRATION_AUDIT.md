@@ -49,6 +49,8 @@ Two pieces per band reached up to about 1.50% error on the moderate-oblique case
 This gives a usable correctness baseline for the smooth profile, not a final GPU setting. The worst-case geometry can produce up to eight radial-band pieces on a straight ray leg; four subpieces per band would then mean up to 32 analytic column evaluations per leg, potentially 64 across both broken-ray legs. The actual count depends on which annulus/radial boundaries the path crosses. Benchmark and optimize before adopting this count in the fragment shader.
 
 Animated `pnoise`/`pfbm` variation is still omitted from these CPU profiles. It may need more samples or a separate lower-frequency representation, and must be included in the eventual convergence and image tests.
+
+This four-piece erf model is retained as a simple reference implementation, not the current preferred GPU candidate. The Gaussian-coordinate method in the next section reduces the number of vertical-profile evaluations on the current smooth-profile test corpus.
 ## 4. Gaussian-coordinate quadrature candidate
 
 The CPU reference now includes a lower-cost deterministic alternative for the **smooth volumetric core**. It preserves analytic annulus/radial-boundary intersections and uses bounded quadrature only for the remaining variation in radial density and scale height.
@@ -61,6 +63,8 @@ The CPU reference now includes a lower-cost deterministic alternative for the **
 
 The Gaussian-coordinate transform concentrates samples where the vertical profile contributes most. It avoids spending nodes along long path sections many scale heights above/below the disk. Its loops have fixed small bounds; it is not the previous gravity/volume raymarch.
 
+The CPU implementation exposes `gaussian_coordinate_quadrature_nodes()`, which returns `(t, effective_weight, x, z, y, radius)` for every density evaluation. `gaussian_coordinate_disk_column()` is only a wrapper that sums `D_i * weight_i`. The node list is explicitly sorted by increasing path distance `t`, including the `d_y<0` transformed case. The same nodes and weights are intended to drive density, extinction and source-function evaluation in the eventual renderer; do not generate a second independent node set for radiance.
+
 ### Smooth-profile results
 
 Independent CPU comparisons against high-resolution Simpson references gave:
@@ -69,6 +73,7 @@ Independent CPU comparisons against high-resolution Simpson references gave:
 - Sixty deterministic camera-like rays: maximum about 0.067%, mean about 0.012%.
 - Maximum observed density evaluations: 42 on those 60 cases.
 - The checked-in test uses a fixed seed and 24 camera-like samples, enforces <0.1% error for the cases with non-negligible columns, and caps observed evaluations at 48. A separate set of representative rays has a 0.5% tolerance.
+- Additional tests check exact-erf handling for a truly vertical path, monotonic node ordering for positive and negative `d_y`, positive quadrature weights, and front-to-back compositing order/transmittance.
 
 These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite has not been executed for this revision.
 
