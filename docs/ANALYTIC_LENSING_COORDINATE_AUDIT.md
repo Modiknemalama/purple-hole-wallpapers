@@ -63,3 +63,10 @@ These spot-checks supplement (but do not replace) the checked-in regression test
 2. The camera radius oscillates by ±0.25 scene units; `R_o=24` is a fixed-radius approximation that needs screenshot A/B verification.
 3. The current broken-ray helper still places its bend at the Euclidean closest point of the incoming straight ray. This is not the Schwarzschild turning radius; the 1D total-deflection LUT does not encode the full trajectory.
 4. Confirm the capture/shadow boundary, far-side disk crossings and photon-ring appearance before treating this approximation as accepted.
+
+ 
+## Remote verification checkpoint — 2026-11-30
+
+The current GitHub branch inventory was checked recursively: all six published branches lack native C/C++ files and build-system entry points. The `integration/upstream-azpepoze-dbc43d6` branch is not present remotely, so this audit's 1D deflection LUT and broken-ray analysis still have no native renderer callsite. The previously documented local import commit is not evidence that the source is available on GitHub.
+
+The latest observed PR #2 Actions run is [#41](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46461825407): 46 Python tests passed in 16.800 s, the Vulkan 1.2 helper include compiled, and SPIR-V validation passed. This does not validate the actual broken-ray trajectory, camera-radius tolerance, Scene Render, or GPU output. The thin-lens/broken-ray approximation and fixed `uLens=0.9`, `R_o=24` assumptions remain unvalidated visually.

@@ -183,3 +183,10 @@ The strict reference implementation currently performs these checks in decode_de
 ## Implementation boundary
 
 This document and the Python decoder define a version-1 CPU contract. They do **not** implement a C++ loader, Vulkan image creation, descriptors or shader callsites. The next native integration must read this document and mirror its validation before uploading assets. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
+
+ 
+## Native integration availability checkpoint — 2026-11-30
+
+All six currently published GitHub branches were inspected recursively. None contains C/C++ source files or an application build entry point, and the known `integration/upstream-azpepoze-dbc43d6` branch is not published. Consequently this document remains a binary-format contract plus strict Python reference reader; there is no C++ decoder or Vulkan upload implementation to audit yet.
+
+The latest observed PR #2 CI is [run #41](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46461825407): 46 Python tests passed, the Vulkan 1.2 include fixture compiled, and `spirv-val` passed. No native binary has been loaded, no GPU resource has been allocated, and no format-support result for the user's RX 5600 XT has been collected. Preserve the existing requirement: parse and validate the entire file and all payload values before any future Vulkan allocation.

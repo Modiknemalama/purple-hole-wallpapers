@@ -145,3 +145,19 @@ Algorithm boundary: the 1D LUT stores total deflection angle versus impact param
 - Keep source import, baseline build, Vulkan renderer, shader optimization and dependency removal as separate commits.
 - Do not run destructive Git commands in `~/src/linux-wallpaperengine`; it contains user diagnostic changes.
 - Never claim unperformed builds, captures, benchmarks or tests.
+
+ 
+## Remote verification checkpoint — 2026-11-30
+
+This checkpoint supersedes older statements about the latest remote branch/CI observation.
+
+- Live GitHub currently exposes six branches: `main`, `work/analytic-lensing-disk-prototype`, `work/analytic-lensing-coordinate-fix`, `fix/analytic-disk-gaussian-direction`, `docs/github-first-agent-workflow`, and `docs/github-first-agent-workflow-prototype`.
+- Recursive trees were checked at the live HEAD of all six branches. None contains C/C++ source files (`.c/.cc/.cpp/.cxx/.h/.hh/.hpp/.hxx`) or a project build entry point (`xmake.lua`, `CMakeLists.txt`, or `Makefile`). The analytic branch contains the Python reference/generators, binary readers/tests, scene assets, GLSL helper and include fixture only.
+- No remote branch named `integration/upstream-azpepoze-dbc43d6` exists. The previously documented import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8` remains a user-reported local-only commit; it was not fetched or independently verified in this session.
+- At inspection time, PR #2 remained open/draft from `work/analytic-lensing-coordinate-fix` into `work/analytic-lensing-disk-prototype`. PR #3 remained open/draft and reported non-mergeable. PR #4 was closed without merge. No PR was merged.
+- Latest observed PR #2 Actions run was [#41](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46461825407), on head `717605ec1279aaa092112dd419061bbfb991c0da`. Its `unit-tests` job passed: 46 Python tests in 16.800 s, Vulkan 1.2 compilation of `tools/tests/shaders/analytic_disk_include_test.frag`, and `spirv-val --target-env vulkan1.2` validation. This is still only a helper-include fixture, not a native Scene Render compile or GPU test.
+- No C++ loader, Vulkan LUT image upload, descriptor wiring, native Scene Render entry point, application build, GPU run, screenshot A/B or timing was performed.
+
+### Immediate next gate
+
+Do not create a replacement renderer or guess the local C++ module layout. Resume native integration only after the user publishes or provides the existing `integration/upstream-azpepoze-dbc43d6` source tree. Then inspect its actual build target, renderer/resource ownership and shader pipeline, compare its ancestry/tree against the pinned upstream and target history, and resolve the integration diff before editing. Keep the old disk volume raymarch disabled.
