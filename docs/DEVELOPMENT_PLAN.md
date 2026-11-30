@@ -2,7 +2,7 @@
 
 ## 2026-11-30 verified baseline and native Xlib foundation
 
-The integration branch is published. The user fast-forwarded the local branch to `25b897091fbb0b6ec088069b4a7f9026baa7888d`; `bash tools/test_xlib_platform.sh` then passed locally with **14 checks, 0 failures** and a clean Git status.
+The remote integration branch currently points to `ba0790c77edd0796e626ca49e89e2ed64271cb23`. The user last confirmed their local branch at parent `25b897091fbb0b6ec088069b4a7f9026baa7888d`; the two smoke-harness commits still need to be pulled locally.
 
 Environment evidence:
 - Linux Mint 22.3 (Ubuntu Noble base).
@@ -15,22 +15,25 @@ Environment evidence:
 
 Native Xlib foundation:
 - Added `XlibPlatform` with owned Xlib connection/window, XRandR output selection and hotplug updates, EWMH desktop properties, WM_DELETE_WINDOW, resize/pointer/button event translation, and root-pointer coordinates.
-- Added display-independent output-selection tests. The user's local run passed **14 checks, 0 failures**.
-- Added `tests/xlib_window_smoke.cpp` to verify a live window's mapped state, monitor geometry and EWMH properties while logging pointer/window events.
-- `tools/test_xlib_platform.sh` compiles both the unit-test binary and the live smoke harness. The real window remains opt-in: use `bash tools/test_xlib_platform.sh --window-smoke --seconds 5 [--output HDMI-A-0]`. The duration is mandatory and capped at 30 seconds; the temporary window has a black background and covers the selected output.
-- GitHub Actions run [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, and native Xlib unit-test compilation/execution (14 checks, 0 failures). The newly added smoke harness still needs CI compilation.
+- The user ran the original display-independent Xlib tests at commit `25b8970`: **14 checks, 0 failures**, clean Git status. This run predates the new live smoke harness.
+- Added `tests/xlib_window_smoke.cpp`, an opt-in X11 harness which verifies mapped state, monitor geometry and EWMH property presence, logs pointer/window events, and closes after an explicit 1–30 second timeout.
+- `tools/test_xlib_platform.sh` compiles both the unit-test binary and the smoke harness. Default mode opens no window. The live test is explicitly invoked with `bash tools/test_xlib_platform.sh --window-smoke --seconds 5`; it creates a temporary black desktop window covering the primary output for up to five seconds.
+- CI [run #5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed the original Xlib compilation/unit checks (14/14), cppcheck, Python (12/12) and GLSL/SPIR-V validation.
+- CI [run #8](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491280087) initially failed because the temporary-directory variable was escaped literally in the Bash script. The script was corrected in `ba0790c`.
+- Latest CI [run #9](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491625297) passed: cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, compilation of the unit and smoke executables, and execution of the Xlib unit suite (14 checks, 0 failures). CI did not open a live X11 window.
 - The standalone Xlib path avoids root-level legacy xmake package resolution and its unused Sokol/QuickJS/miniaudio dependencies.
 
 Acceptance boundary:
-- The live smoke harness has **not** yet been run on the user's Cinnamon session. Its successful compile is not yet confirmed by CI.
-- EWMH property presence can be read back by the harness, but actual desktop stacking/occlusion behavior still requires visual confirmation.
-- RandR hotplug/removal and WM close handling remain unverified in a live session.
+- The user still needs to pull the smoke-harness commits and compile them on Linux Mint.
+- The live smoke test has not yet run on Cinnamon. Reading EWMH properties and observing IsViewable do not alone prove correct desktop stacking or visual occlusion behavior.
+- Live RandR hotplug/removal and practical WM close behavior remain unverified.
 - No Vulkan instance/surface/device/swapchain or native renderer has been implemented yet.
 
 Next tasks:
-1. Compile the new harness via `bash tools/test_xlib_platform.sh` and run the opt-in 5-second smoke test from Cinnamon X11; capture its complete output.
-2. If the window behaves correctly, add the native Vulkan 1.2 instance/surface and verify physical-device/queue selection against that same Xlib window.
-3. Create and present a minimal swapchain image; only after present works, add frame-slot synchronization, HDR RGBA16F Scene Render target and separate Post pass.
+1. User fast-forwards to `ba0790c` and runs `bash tools/test_xlib_platform.sh`; this compiles both test executables and runs the 14 unit checks.
+2. Run `bash tools/test_xlib_platform.sh --window-smoke --seconds 5` from Cinnamon X11, taking into account that it temporarily displays a black window over the primary output.
+3. After live Xlib behavior is understood, add a Vulkan 1.2 instance/surface using the same Display/Window, select a physical device and graphics+present queue, create a swapchain and verify first present.
+4. Only after present works, add frame-slot synchronization, HDR RGBA16F Scene Render target and separate Post pass.
 
 Do not reintroduce Sokol lifecycle, Slang runtime, audio, Wayland or generic wallpaper engine abstractions.
 
