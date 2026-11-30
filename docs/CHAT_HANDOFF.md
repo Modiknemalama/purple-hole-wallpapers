@@ -2,29 +2,41 @@
 
 ## Current verified checkpoint — 2026-11-30
 
-- Integration branch: `integration/upstream-azpepoze-dbc43d6`.
-- Latest remote integration HEAD: `ba0790c77edd0796e626ca49e89e2ed64271cb23` (`Fix Xlib smoke test script temp path expansion`). The bounded smoke harness was added in `b554d298db9cc06d5a24ff8754b20bd88860340d`. The user's last confirmed local HEAD is `25b897091fbb0b6ec088069b4a7f9026baa7888d`; pull the two newer commits before local verification.
-- Source import ancestry remains intact: import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`, with pinned upstream parent `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
-- New native platform files:
-  - `src/app/platform/x11_platform/xlib_platform.h/.cpp`: RAII ownership of one `Display*` and one desktop `Window`; exact explicit output selection; primary-output default and first-active fallback only if the server reports no primary; EWMH desktop type/states set before mapping; WM_DELETE_WINDOW; resize, motion, enter/leave and button event translation; RandR monitor-change handling; root pointer coordinates; Display/Window accessors for the future Vulkan context.
-  - `tests/xlib_platform_test.cpp`: display-independent output-selection tests.
-  - `tests/xlib_window_smoke.cpp`: opt-in live X11 smoke harness; it verifies mapped state, monitor-sized geometry and EWMH properties, logs events/pointer coordinates, then closes after a mandatory 1–30 second timeout.
-  - `tools/test_xlib_platform.sh`: compiles the unit tests and smoke harness with the system C++ compiler, `-lX11` and `-lXrandr`; no legacy xmake package resolution. The live window is not opened by default.
-- The first attempt to build this test as an xmake target triggered the old project's global Sokol/QuickJS/miniaudio dependencies before compilation. That target was removed; the standalone script is now the supported test path.
-- Verified CI [run #5](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46488198952) passed the original native Xlib compile/unit suite (**14 checks, 0 failures**), cppcheck, 12 Python reference tests and analytic GLSL → SPIR-V / Vulkan 1.2 validation.
-- The first smoke-harness workflow attempt, [run #8](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491280087), stopped before compilation because the script passed a literally escaped TMPDIR expression to `mktemp`. This was fixed in `ba0790c`.
-- Latest [CI run #9](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491625297) passed: cppcheck, all 12 Python tests, analytic GLSL/SPIR-V validation, compilation of both Xlib test executables, and execution of the 14 unit checks. CI only compiles the live-window harness; it does not open an X11 window.
-- User-confirmed local checks on Linux Mint 22.3: `xmake validate-shaders` passed, Python tests passed 12/12, Vulkan reports AMD Radeon RX 5600 XT (RADV NAVI10) and `VK_KHR_xlib_surface`.
-- Legacy `linux-wallpaperengine` baseline build remains blocked by missing shader-Slang SDK header `slang-com-ptr.h`; legacy X11 plugin target `x11` did build. Do not install Slang for the final architecture.
-- `.gitignore` now ignores `__pycache__/` and `*.py[cod]`.
-- User-confirmed local check at parent commit `25b8970` (before the smoke harness was added): `bash tools/test_xlib_platform.sh` compiled the original Xlib module/unit-test executable and passed **14 checks, 0 failures** with a clean Git status. The new script version and smoke executable still need to be compiled locally after pulling `ba0790c`.
-- **Not yet verified:** actual Cinnamon EWMH stacking, live RandR hotplug behavior and WM close handling; no `VkSurfaceKHR`, Vulkan device, swapchain, native Scene Render/Post, GPU validation-layer run, screenshot or performance benchmark exists yet.
+- Integration branch: \`integration/upstream-azpepoze-dbc43d6\`.
+- User-confirmed local HEAD: \`c5380ea2262bd126554ea885f0c53c63316f71dd\` (\`Update Xlib smoke-test handoff after CI verification\`). This is the latest commit the user has pulled; later assistant commits must still be pulled locally.
+- Source import ancestry remains intact: import merge \`b2cc18fec415a054c7aced032fa503cf2ba583a8\`, with pinned upstream parent \`dbc43d6447609a8845817fe0d5fb5bc473bee625\`.
+- Native Xlib implementation: \`src/app/platform/x11_platform/xlib_platform.h/.cpp\`; it owns one Display/Window, selects a RandR output, sets desktop EWMH properties before mapping, translates events and exposes borrowed handles for Vulkan.
+- Xlib verification after pulling \`c5380ea\`:
+  - \`bash tools/test_xlib_platform.sh\`: **14 unit checks, 0 failures**; both Xlib test executables compiled.
+  - \`bash tools/test_xlib_platform.sh --window-smoke --seconds 5\`: ran live on Cinnamon/X11 display \`:0\`.
+  - Selected output \`HDMI-A-0\`, geometry \`0,0 1920x1080\`, window state \`IsViewable\`, geometry matched, all five checked EWMH properties were present, pointer query returned \`480,565 inside=yes\`, and the event loop observed \`Resized\` and \`Exposed\`; automatic five-second shutdown succeeded.
+  - This verifies Xlib mapping, geometry/property readback and event pumping. It does **not** prove visible stacking/occlusion, RandR hotplug/removal or WM close handling.
+- CI [run #9](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46491625297) passed cppcheck, Python (12/12), analytic GLSL/SPIR-V validation, compilation of both Xlib test executables and the 14 unit checks. CI did not open a live display.
+- Workstation evidence: Linux Mint 22.3; AMD Radeon RX 5600 XT (RADV NAVI10); Vulkan loader/headers and \`VK_KHR_xlib_surface\` available; project target remains Vulkan 1.2. The last recorded layer list did not contain \`VK_LAYER_KHRONOS_validation\`, so validation must remain optional.
+- Legacy \`linux-wallpaperengine\` baseline build remains blocked by missing shader-Slang SDK header \`slang-com-ptr.h\`; do not install Slang for the target runtime.
+- No Vulkan instance/surface/device/swapchain or production renderer has yet been confirmed on the user's machine.
 
-Next local checks, in the user's Cinnamon X11 session:
-1. `git pull --ff-only` then `bash tools/test_xlib_platform.sh` — compile both executables and run the 14 display-independent checks.
-2. `bash tools/test_xlib_platform.sh --window-smoke --seconds 5` — opt-in live test on the primary output. **This displays a temporary black desktop window over that output for up to five seconds**, then closes automatically. Do not run it while unsaved visual work or a presentation is on screen.
+## Current implementation milestone
 
-The live test checks map state, geometry and EWMH property presence, and logs pointer/window events. It does not by itself prove correct visual stacking or full hotplug behavior. Read this file first in a new chat, then re-check the live GitHub repository and the user's local branch before making changes.
+A small native Vulkan bootstrap is being added independently of the production runtime:
+- borrow the existing Xlib \`Display*\` and \`Window\`;
+- request Vulkan 1.2 and require \`VK_KHR_surface\` + \`VK_KHR_xlib_surface\`;
+- create \`VkSurfaceKHR\`;
+- select a Vulkan 1.2 physical device with \`VK_KHR_swapchain\`, non-empty surface formats/present modes and compatible graphics/present queues (prefer a shared queue family, allow separate queues as fallback);
+- create the logical device and retrieve both queues;
+- enable Khronos validation/debug utils opportunistically when available;
+- destroy Vulkan objects before the borrowed Xlib window/display.
+This milestone deliberately stops before swapchain creation and presentation. The harness is test-only, uses a temporary black desktop window and is opt-in.
+
+Next local verification after pulling the new commit:
+\`\`\`bash
+cd ~/src/purple-hole-wallpapers
+git pull --ff-only
+bash tools/test_vulkan_xlib.sh
+bash tools/test_vulkan_xlib.sh --seconds 5 --output HDMI-A-0
+git status --short --branch
+\`\`\`
+The second command opens a temporary black window for up to five seconds. It should report the selected GPU, queue families, surface formats/present modes and whether validation is active. No frame is presented in this milestone.
 
 ## Project goal
 
