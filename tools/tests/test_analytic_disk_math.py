@@ -302,7 +302,13 @@ def gaussian_coordinate_disk_column(
     position, direction, intervals, radial_step_max=2.0,
     max_subsegments=4, procedural_phase=None
 ):
-    """Fixed Gaussian-coordinate quadrature; returns (column, sample_count)."""
+    """Bounded smooth-core quadrature; vectors use (x, z, y) component order.
+
+    Near-horizontal pieces use 3-point Gauss-Legendre in path distance. Steep
+    pieces use a scaled vertical coordinate and 3-point Gauss-Legendre on at
+    most four fixed intervals. Truly vertical pieces use the exact erf form.
+    Returns (integrated column, number of density evaluations).
+    """
     total = 0.0
     sample_count = 0
     radial_speed = math.hypot(direction[0], direction[1])
@@ -520,7 +526,22 @@ class AnalyticDiskMathTests(unittest.TestCase):
             )
             relative_error = abs(approximation - reference) / max(reference, 1.0e-12)
             self.assertLess(relative_error, 5.0e-3)
-            self.assertLessEqual(sample_count, 64)
+            self.assertLessEqual(sample_count, 48)
+
+    def test_vertical_gaussian_coordinate_path_uses_exact_erf(self):
+        position = (4.0, 0.0, -0.75)
+        direction = (0.0, 0.0, 1.0)
+        intervals = [(0.0, 1.5)]
+        approximate, samples = gaussian_coordinate_disk_column(
+            position, direction, intervals
+        )
+        radius = 4.0
+        expected = gaussian_column(
+            position[2], direction[2], 1.5, 0.10 + 0.035 * radius,
+            legacy_smooth_radial_envelope(radius)
+        )
+        self.assertAlmostEqual(approximate, expected, places=12)
+        self.assertEqual(samples, 1)
 
     def test_gaussian_coordinate_quadrature_covers_camera_like_rays(self):
         rng = random.Random(44)
