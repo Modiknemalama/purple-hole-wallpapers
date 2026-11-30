@@ -69,10 +69,10 @@ The CPU implementation exposes `gaussian_coordinate_quadrature_nodes()`, which r
 
 Independent CPU comparisons against high-resolution Simpson references gave:
 
-- Seven representative rays: maximum relative column error about 0.372%.
-- Sixty deterministic camera-like rays: maximum about 0.067%, mean about 0.012%.
-- Maximum observed density evaluations: 42 on those 60 cases.
-- The checked-in test uses a fixed seed and 24 camera-like samples, enforces <0.1% error for the cases with non-negligible columns, and caps observed evaluations at 48. A separate set of representative rays has a 0.5% tolerance.
+- Seven representative rays rechecked after exposing the ordered-node API: maximum relative column error about 0.174%.
+- A fixed-seed 24-ray camera-like corpus, with camera height correlated to pitch so rays actually intersect the disk near closest approach: 21 cases had non-negligible columns; maximum error was about 0.229%, mean about 0.051%.
+- Maximum observed density evaluations: 45 in that 21-case corpus.
+- The checked-in tests enforce <0.3% on the filtered camera-like corpus, <=48 nodes, and <0.5% on the representative-ray set. They also verify ordered nodes for both signs of `d_y`.
 - Additional tests check exact-erf handling for a truly vertical path, monotonic node ordering for positive and negative `d_y`, positive quadrature weights, and front-to-back compositing order/transmittance.
 
 These figures are CPU reference results for a smooth radial envelope, not GPU timings or a proof of a global worst-case bound. Keep the sample-count assertions and add more adversarial rays before selecting the shader loop budget. The checked-in Python suite has not been executed for this revision.
