@@ -57,6 +57,18 @@ def fract(value):
     return value - math.floor(value)
 
 
+def composite_front_to_back(segments):
+    """Composite (RGB source function, optical depth) segments in ray order."""
+    radiance = [0.0, 0.0, 0.0]
+    transmittance = 1.0
+    for source, optical_depth in segments:
+        tau = max(optical_depth, 0.0)
+        alpha = 1.0 - math.exp(-tau)
+        for channel in range(3):
+            radiance[channel] += transmittance * source[channel] * alpha
+        transmittance *= math.exp(-tau)
+    return tuple(radiance), transmittance
+
 def smoothstep(edge0, edge1, value):
     t = min(1.0, max(0.0, (value - edge0) / (edge1 - edge0)))
     return t * t * (3.0 - 2.0 * t)
@@ -454,6 +466,20 @@ class AnalyticDiskMathTests(unittest.TestCase):
             opacity = 1.0 - math.exp(-tau)
             transmittance = math.exp(-tau)
             self.assertAlmostEqual(opacity + transmittance, 1.0)
+
+    def test_front_to_back_compositing_preserves_order_and_transmittance(self):
+        red_front = (((1.0, 0.0, 0.0), 0.8), ((0.0, 0.0, 1.0), 1.4))
+        blue_front = tuple(reversed(red_front))
+        red_radiance, red_transmittance = composite_front_to_back(red_front)
+        blue_radiance, blue_transmittance = composite_front_to_back(blue_front)
+        self.assertNotEqual(red_radiance, blue_radiance)
+        self.assertAlmostEqual(red_transmittance, blue_transmittance, places=14)
+        self.assertAlmostEqual(red_transmittance, math.exp(-2.2), places=14)
+        single_radiance, single_transmittance = composite_front_to_back(
+            (((0.2, 0.4, 0.8), 0.7),)
+        )
+        self.assertAlmostEqual(single_radiance[0], 0.2 * (1.0 - math.exp(-0.7)))
+        self.assertAlmostEqual(single_transmittance, math.exp(-0.7))
 
     def test_gaussian_integral_is_positive_for_negative_vertical_direction(self):
         y0, dy, ds, height, density = 0.8, -0.37, 3.4, 0.6, 0.73
