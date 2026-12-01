@@ -4,9 +4,9 @@ set -euo pipefail
 repo_root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 
 # Diagnostic A/B profile; defaults preserve the checked-in material LUT.
-disk_height_base="\${GARG_DISK_HEIGHT_BASE:-0.10}"
-disk_height_slope="\${GARG_DISK_HEIGHT_SLOPE:-0.035}"
-artistic_rings="\${GARG_ENABLE_ARTISTIC_RINGS:-1}"
+disk_height_base="${GARG_DISK_HEIGHT_BASE:-0.10}"
+disk_height_slope="${GARG_DISK_HEIGHT_SLOPE:-0.035}"
+artistic_rings="${GARG_ENABLE_ARTISTIC_RINGS:-1}"
 number_re='^-?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$'
 if [[ ! "$disk_height_base" =~ $number_re || ! "$disk_height_slope" =~ $number_re ]]; then
   echo "Disk height values must be numeric literals." >&2
@@ -64,7 +64,7 @@ glslangValidator -V --target-env vulkan1.2 \
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.vert.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.frag.spv"
 
-glslangValidator -V --target-env vulkan1.2 "\${scene_defines[@]}" \
+glslangValidator -V --target-env vulkan1.2 "${scene_defines[@]}" \
   -I"$repo_root/src" -I"$repo_root/scene/shaders/singularity" \
   "$repo_root/scene/shaders/singularity/scene_analytic.frag" \
   -o "$build_dir/scene_analytic.frag.spv"
