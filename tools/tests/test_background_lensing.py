@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import math
 from pathlib import Path
-import re
 import unittest
 
 
@@ -86,12 +85,8 @@ class BackgroundLensingTests(unittest.TestCase):
         helper = HELPER.read_text(encoding="utf-8")
         self.assertRegex(
             helper,
-            re.compile(
-                r"vec3\\s+gargSelectBackgroundDirection\\s*\\(.*?"
-                r"return\\s+rayStatus\\s*==\\s*1\\s*\\?\\s*"
-                r"outgoingDirection\\s*:\\s*incomingDirection\\s*;",
-                re.DOTALL,
-            ),
+            "vec3 gargSelectBackgroundDirection(" in helper
+            and "return rayStatus == 1 ? outgoingDirection : incomingDirection;" in helper,
         )
 
     def test_production_scene_samples_selected_direction(self) -> None:
