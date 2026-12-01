@@ -1,6 +1,6 @@
 # GARGANTUA 1D LUT binary formats
 
-Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Both 1D formats passed a 10-second RX 5600 XT Synchronization Validation upload smoke (604 presents, 0 validation errors and 0 warnings). A fixed Scene Render descriptor-set/UBO owner is now implemented but its latest CI/target checks and shader sampling remain pending.
+Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, Vulkan 1D image uploader, fixed two-frame Scene Render descriptor/UBO owner, and an opt-in diagnostic graphics pipeline are implemented on work/native-lut-binary-loader. On the RX 5600 XT, the user confirmed both synthetic 16-texel 1D images uploaded, both descriptor/UBO frame slots were created/updated, and a fragment shader executed texelFetch-based sampling from both LUTs over 608 presented frames. Synchronization Validation reported zero errors and zero warnings. This validates the descriptor-backed sampling path, not production LUT-file loading or the final analytic scene.
 
 ## Common rules
 
@@ -182,7 +182,7 @@ The strict reference implementation currently performs these checks in decode_de
 
 ## Implementation boundary
 
-This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs and does not parse file headers. A separate VulkanSceneDescriptors owner now binds the two image views/sampler plus a fixed per-frame UBO, but the sets are not yet bound to a graphics pipeline or production shader callsite. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
+This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs and does not parse file headers. VulkanSceneDescriptors binds the two image views/sampler plus a fixed per-frame UBO. The diagnostic-only VulkanSceneProbePipeline and fullscreen fragment probe now bind each frame slot's descriptor set and execute the existing texelFetch-based deflection/material LUT helpers on the target GPU. This is not a production shader callsite: it renders to the presenter's swapchain-format attachment, does not integrate annulus geometry/disk radiance into the output, and does not provide an HDR Scene Render target or Post pass. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
 
  
 
