@@ -127,28 +127,40 @@ A fixed renderer is easier to audit with explicit Vulkan objects and a small set
 - The diagnostic shader fixture is not the final Scene Render. Preserve the fixed two-pass pipeline: linear RGBA16F Scene Render followed by a separate Post pass.
 
 
-## HDR Scene Render + Post checkpoint — 2026-12-01
+## Analytic Scene Render + Post checkpoint — 2026-12-01
 
-### Implemented diagnostic path
+### Implemented resource and pipeline path
 
-- `VulkanSceneRenderTargets` owns two independent `VK_FORMAT_R16G16B16A16_SFLOAT` frame-slot images, views and framebuffers. Usage is `COLOR_ATTACHMENT | SAMPLED`; require color-attachment, sampled-image and linear-filter features.
+- `VulkanSceneRenderTargets` owns two independent `VK_FORMAT_R16G16B16A16_SFLOAT` frame-slot images, views and framebuffers. Usage is `COLOR_ATTACHMENT | SAMPLED`; require color-attachment, sampled-image and linear-filter format features.
 - Output-to-scene scale is 55%, rounded to nearest pixel then odd dimensions rounded upward to even (1920×1080 -> 1056×594).
-- Scene render pass: clear + store, initial `UNDEFINED`, subpass `COLOR_ATTACHMENT_OPTIMAL`, final `SHADER_READ_ONLY_OPTIMAL`.
-- Scene renderpass incoming dependency orders a previous fragment-stage Post sample before a later overwrite; outgoing dependency makes the full Scene image available to the following Post fragment shader. Both use whole-image scope (no `BY_REGION`).
-- `VulkanPostDescriptors` owns a linear/clamp sampler and two descriptor sets; each descriptor references the HDR image view matching that frame slot.
-- `VulkanPresenter` has an optional two-pass diagnostic path. One command buffer records: Scene fullscreen LUT probe to current-slot HDR target, then Post fullscreen shader sampling the same HDR slot and writing the acquired swapchain image.
-- The diagnostic Post shader applies a simple Reinhard tone map and linear-to-sRGB conversion. It is not the final grade.
-- On resize, wait for GPU idle, resize targets only when scaled extent changes, and refresh Post descriptor image views before next frame submission. Defer zero-sized/minimized extents.
-- The legacy presenter remains clear-only unless the optional diagnostic pipeline binding is attached.
+- Scene render pass clears/stores HDR, starts with `UNDEFINED` and ends in `SHADER_READ_ONLY_OPTIMAL`.
+- Incoming dependency orders the previous fragment-stage Post sample before a later slot overwrite. Outgoing dependency makes the full Scene image available to the following Post fragment shader. Both use whole-image scope (no `BY_REGION`).
+- `VulkanPostDescriptors` owns a linear/clamp sampler and two descriptor sets; each descriptor references the HDR view matching that frame slot.
+- `VulkanPresenter` records Scene → HDR → Post → swapchain in one command buffer and submit. Both Scene and Post sets use the same `current_frame_`.
+- Post currently applies Reinhard tone mapping and linear-to-sRGB conversion; this is a diagnostic display transform, not the finished grade.
+
+### Analytic disk shader
+
+- `scene_analytic.frag` builds camera rays from the fixed-scene UBO, uses the calibrated deflection LUT and critical boundary, then integrates both legs of the broken-ray approximation.
+- `analytic_disk_quadrature.glsl` mirrors the CPU reference: split annulus intervals at radial profile boundaries and horizontal closest approach; subdivide radial change 1–4 times; use 3-point Gauss-Legendre on shallow pieces; use the transformed vertical Gaussian coordinate on steep pieces; use the exact erf integral for a vertical path.
+- Keep all nodes in increasing path distance when `direction.y < 0`. Use the same nodes for material extinction and source radiance.
+- Material LUT R is effective `K(r)`; GBA is `S₀.rgb`. Apply legacy `beamF` and `diskTint(r,toward)/diskTint(r,0)` to source only, not K/tau.
+- Carry one front-to-back `T` across every node, both annulus intervals and both straight legs. Never reset T at the bend.
+- The LUT is calibrated to fixed scene `uLens=0.9`, `M_eff=0.45`. Current bend at the Euclidean closest point is an approximation, not an exact Schwarzschild geodesic.
+- The current core is smooth only. Add arcs, grooves, meteors, holographic sweep and other high-frequency details as separate bounded overlays; do not evaluate the old high-frequency pnoise/pfbm field at every Gaussian node.
 
 ### Verification status and limits
 
-- CI run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed the full suite, including legacy frame-loop link, HDR extent tests, Post shader compilation/SPIR-V validation and two-pass harness compile/link.
-- The target RX 5600 XT has earlier evidence for LUT upload, descriptor setup and standalone diagnostic LUT sampling. It has not yet run the new RGBA16F Scene→Post path; do not infer target acceptance from CI.
+- CI #139 found a GLSL reserved identifier `half`; it was renamed `halfSpan`.
+- CI #140 was cancelled by later pushes.
+- Current PR-head CI [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed all 17 main steps, including analytic Scene and Post GLSL/SPIR-V validation and two-pass harness compile/link.
+- Earlier RX 5600 XT runs accepted LUT upload, descriptor setup and the standalone 1D LUT sampling probe. The new RGBA16F + analytic Scene→Post path has not yet been executed on the target GPU.
+- CI does not build the complete upstream `linux-wallpaperengine` application target.
 
 ### Next steps
 
-1. Run the updated two-pass smoke with Synchronization Validation on the RX 5600 XT.
-2. Inspect visible output and require zero Vulkan validation errors/warnings.
-3. Replace the diagnostic Scene fragment shader with the production analytic Scene Render, keeping Post separate.
-4. Integrate both passes into application lifecycle after resize, lifetime and frame-slot synchronization are verified.
+1. Run the new two-pass smoke with Synchronization Validation on the RX 5600 XT.
+2. Require zero validation errors/warnings, inspect visible smooth-core output and check per-pass performance.
+3. Compare GLSL outputs against CPU quadrature reference cases, including negative vertical direction and both broken-ray legs.
+4. Only then add separate legacy visual overlays and production LUT-file loading.
+5. Integrate both native passes into the application lifecycle after resize, descriptor lifetime and frame-slot synchronization are verified.
