@@ -1,6 +1,40 @@
 # Native Vulkan benchmark harness
 
-Status: benchmark infrastructure and command-buffer instrumentation are implemented on work/native-lut-binary-loader. The first full target-device suite has not yet been run. Compile/unit/CI status must be checked against the latest branch head before claiming it passed.
+Status: the benchmark infrastructure is implemented and the first full 12-variant target-device sweep completed on the RX 5600 XT on 2026-12-01. The results are diagnostic GPU timings, not visual or full-application acceptance. Repetition and a validation-layer activation check remain outstanding.
+
+## First full target-device run — 2026-12-01
+
+The user ran the default profile with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT` and `--skip-tests`. All 12 variants completed successfully on AMD Radeon RX 5600 XT (RADV NAVI10), output HDMI-A-0 at 1920×1080.
+
+- Scene target scales: 55%, 65%, 70%, 75%, 80%, 100%; Post: `minimal` and synthetic `spatial27`; one repetition; 10 seconds per variant.
+- Both per-frame HDR targets were created for every run. GPU timestamps were enabled with 64 valid bits and a 10 ns timestamp period.
+- Each variant presented 604–605 frames and produced 604–605 timestamp records before warm-up removal. The summary retained 484–485 samples per variant after discarding the first 120 frames.
+- All 12 harness runs passed. Each reported 0 Vulkan validation errors and 0 warnings.
+- The pasted console output does not explicitly identify whether `VK_LAYER_KHRONOS_validation` was enabled for this particular benchmark process. The environment variable was set, but the result's `system_info.txt` / run logs should be checked for explicit layer activation before describing this as a confirmed Synchronization Validation pass.
+
+| Scene scale | Post | Samples | Scene median ms | Post median ms | Combined P95 ms |
+|---:|---|---:|---:|---:|---:|
+| 55% | minimal | 485 | 0.9903 | 0.1241 | 1.1379 |
+| 55% | spatial27 | 484 | 0.9918 | 0.8815 | 1.8955 |
+| 65% | minimal | 485 | 1.0570 | 0.1287 | 1.8260 |
+| 65% | spatial27 | 485 | 1.1227 | 1.1521 | 2.3343 |
+| 70% | minimal | 485 | 1.2964 | 0.6872 | 2.3147 |
+| 70% | spatial27 | 485 | 1.2868 | 0.9031 | 2.7776 |
+| 75% | minimal | 485 | 1.4322 | 0.1439 | 2.2680 |
+| 75% | spatial27 | 485 | 1.4300 | 0.9496 | 2.8240 |
+| 80% | minimal | 485 | 1.5645 | 0.1429 | 1.7297 |
+| 80% | spatial27 | 485 | 1.5668 | 0.9765 | 2.9821 |
+| 100% | minimal | 485 | 2.2292 | 0.1441 | 2.4280 |
+| 100% | spatial27 | 484 | 2.2235 | 0.8108 | 3.4340 |
+
+### Interpretation and caveats
+
+- Scene median rose from 0.9903 ms at 55% to 2.2292 ms at 100%. The 80% result was 1.5645–1.5668 ms across the two Post profiles; 100% was about 2.22 ms. These are measurements of the current analytic diagnostic shader and its HDR target, not the finished scene.
+- The `spatial27` synthetic Post workload measured 0.8108–1.1521 ms median. It is a fixed-cost 27-fetch approximation, not the production Post shader.
+- `minimal` Post was about 0.124–0.144 ms in five of six scale pairs, but the 70% run reported 0.6872 ms. Treat that point, and the elevated combined P95 values in several runs, as an unresolved outlier until repeated.
+- The first run used one repetition per combination. Do not select a final default resolution from this single sweep. An 80% Scene scale is a useful candidate for a follow-up visual/performance comparison, not an accepted default.
+- These intervals measure the Scene and Post GPU command ranges. They do not measure CPU work, compositor/display latency, final image quality, the complete wallpaper application, or final production shader cost. FIFO frame counts are not an uncapped FPS benchmark.
+
 
 ## One-command workflow
 
@@ -143,8 +177,8 @@ The runner does not run the entire application target. It builds the diagnostic 
 
 ## Next benchmark improvements
 
-1. Run the default 12-variant suite on the RX 5600 XT with Synchronization Validation enabled; confirm zero validation warnings/errors for every run.
-2. Repeat the sweep 3 times and compare variance before using the results to choose a default Scene scale.
-3. Add deterministic image captures and a visual sharpness/aliasing comparison for thin disk/arc/ring details.
-4. Only after the production Post shader is ported, replace the synthetic spatial27 workload with exact production Post benchmarks.
+1. Repeat the scale/Post comparison at least 3 times with stable display, power and desktop conditions. Investigate the 70% `minimal` Post result (0.6872 ms versus roughly 0.12–0.14 ms elsewhere) and the larger-than-expected combined P95 tails.
+2. Inspect `system_info.txt` and run logs from the first result directory to record explicit validation-layer activation; the console excerpt reports zero diagnostics but does not print the layer-enabled line.
+3. Add deterministic image captures and a visual sharpness/aliasing comparison for thin disk/arc/ring details before choosing a default Scene scale. Treat 80% as a candidate only.
+4. Only after the production Post shader is ported, replace the synthetic `spatial27` workload with exact production Post benchmarks.
 5. Keep RGA/RGP or RADV tracing as a separate shader/ISA investigation stage; do not make those tools a prerequisite for the timestamp suite.
