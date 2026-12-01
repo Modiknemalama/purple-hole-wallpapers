@@ -14,7 +14,8 @@ class VulkanSceneRenderTargets;
 
 // A deliberately small swapchain presenter. It owns swapchain-dependent resources and
 // two frame slots, but borrows VulkanContext (which in turn borrows the Xlib window).
-// The current implementation is a clear-only stage used before adding scene passes.
+// Clear-only is the default path; an explicitly configured diagnostic Scene->HDR->Post
+// path with per-pass timestamps is also available. Neither path is wired into main.cpp yet.
 class VulkanPresenter {
    public:
     static constexpr std::uint32_t kFramesInFlight = 2;

@@ -1,6 +1,6 @@
 # Shader pipeline and performance analysis
 
-Status: source-level analysis only. No GPU measurements or visual A/B tests have been run.
+Status: legacy shader/source inventory plus diagnostic GPU timestamp measurements. The RX 5600 XT has measured the analytic diagnostic Scene shader and minimal/synthetic Post probes; no production Post benchmark or final-scene visual A/B has been run.
 
 Reviewed scene revision: current `main` scene files at the time of this review (2026-11-29). Upstream runtime reference: `AzPepoze/linux-wallpaperengine` commit `dbc43d6447609a8845817fe0d5fb5bc473bee625`.
 

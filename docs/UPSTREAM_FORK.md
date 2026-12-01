@@ -37,7 +37,7 @@ The imported `linux-wallpaperengine` executable is still on the upstream Sokol A
 - Runtime shader preparation still uses Slang.
 - Audio initialization remains in the generic application path unless explicitly disabled.
 
-The direct Vulkan/Xlib components are separate testable helpers. The current presenter is clear-only and is not the main application renderer.
+The direct Vulkan/Xlib components are separate testable helpers. The presenter retains a clear-only/default mode and also supports a diagnostic Scene→HDR→Post mode with fence-safe GPU timestamps. This diagnostic presenter is not wired into the main application renderer.
 
 Target architecture remains:
 - Xlib owns the desktop window and event loop; XRandR selects and tracks the output.
@@ -48,7 +48,7 @@ Target architecture remains:
 - GLSL 450 is compiled to SPIR-V at build time; no runtime Slang.
 - No audio, no video, and no universal-engine features unless a retained scene callsite proves they are required.
 
-The native Vulkan LUT image owner on PR #5 checks image-format support and creates two 1D sampled textures (`R32_SFLOAT`, `R32G32B32A32_SFLOAT`) from already-validated CPU arrays. The upload passed on the target RX 5600 XT under Synchronization Validation. A fixed two-frame Scene Render descriptor owner is now added on the feature branch, but its latest CI/target-device validation and shader sampling are pending. None of these helpers are attached to the main application's startup.
+The native Vulkan LUT image owner on PR #5 checks image-format support and creates two 1D sampled textures (`R32_SFLOAT`, `R32G32B32A32_SFLOAT`) from already-validated CPU arrays. The upload passed on the target RX 5600 XT under Synchronization Validation. The fixed two-frame Scene Render descriptor owner, HDR targets and separate Post descriptors have passed CI and are exercised through the target-GPU diagnostic Scene→HDR→Post path. None of these helpers are attached to the main application's startup.
 
 ## PR #1 scene/launcher reference
 
@@ -93,10 +93,11 @@ This is engineering guidance, not legal advice.
 | Native C++ CPU decoders and malformed-file tests | Passed in PR #5 CI |
 | Vulkan LUT uploader C++ compile/link | Passed in PR #5 CI |
 | Actual target-GPU 1D LUT upload with SyncVal | Passed: 10 s, 604 frames, 0 validation errors/warnings |
-| Scene Render descriptor ABI and two per-frame sets | Implemented on PR #5; compile + target run pending |
+| Scene Render descriptor ABI and two per-frame sets | Passed CI and exercised in diagnostic GPU path |
 | Separate Post pass integrated into native app | Not implemented |
 | Complete main application target build in CI | Not implemented |
-| Scene screenshot/A-B/per-pass GPU timings | Pending |
+| Diagnostic Scene/Post GPU timings | Measured; full sweep and focused three-repeat retest recorded |
+| Deterministic scene screenshot A/B / visual acceptance | Pending |
 
 ## Safe continuation rules
 
@@ -108,7 +109,7 @@ This is engineering guidance, not legal advice.
 6. Do not merge PR #2 wholesale; its history diverges substantially from integration. Port reviewed changes selectively.
 7. Do not repeat already-passed static presenter tests. Keep the one extension-specific resize gap separate from the new LUT upload gate.
 
-## Next engineering stages
+## Next engineering stages (updated after diagnostic GPU acceptance)
 
 1. The two 1D image uploads passed once on the target RX 5600 XT with Synchronization Validation: 604 presents, 0 errors/warnings.
 2. Complete CI and one target run for the new two-frame UBO/descriptor owner; this code was added after the successful upload test.

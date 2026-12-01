@@ -67,10 +67,15 @@ These spot-checks supplement (but do not replace) the checked-in regression test
  
 
 
-## Integration status — 2026-12-01
+## Integration status — 2026-12-01 — updated after target-GPU benchmark
 
-The active C++ source tree is published on integration/upstream-azpepoze-dbc43d6. The prior notes about the integration branch being unpublished described an earlier repository snapshot and are superseded.
+The analytic coordinate/LUT model is now present on `work/native-lut-binary-loader` in the native C++ reader and diagnostic Vulkan Scene shader. The timestamp benchmark generates GARG1DLT/GARG1DMT files, loads them through the native readers and executes the LUT-backed Scene→HDR→Post path on the RX 5600 XT under Synchronization Validation.
 
-The correction is being ported with the CPU-side native LUT reader on work/native-lut-binary-loader. The feature branch includes the corrected effective mass (0.45), finite-observer local-angle reference, dynamic tangent-domain b_max, and regression tests. No production shader callsite, Vulkan LUT image upload or RX 5600 XT image A/B has been completed yet.
+The coordinate model remains a compatibility approximation:
+- `uLens=0.9`, (M_{eff}=0.45), and observer radius around 24 are fixed benchmark/runtime assumptions for the current analytic path.
+- The table stores total deflection angle, not a complete geodesic trajectory; `gargBuildBrokenRay()` places its turn at the Euclidean closest point.
+- SceneScript camera radius varies around 24 by approximately ±0.25, while the diagnostic benchmark freezes the camera pose. Revisit table/runtime parameter agreement when typed SceneState and animation are integrated.
+- The current shader has not yet applied the bent asymptotic direction to the background star/nebula lookup. Direction sign, far-side crossings, capture/shadow boundary and photon-ring appearance still need dedicated coordinate tests and visual A/B.
+- GPU/CPU numerical equivalence for the actual fragment shader is not established by CPU reference tests or timestamp benchmarks.
 
-Keep the current limitations explicit: this is a fixed-uLens / near-fixed-camera compatibility model; the broken-ray bend at Euclidean closest approach is not a full Schwarzschild geodesic; far-side disk and photon-ring appearance require visual verification before production acceptance.
+Current state: analytic LUT math and diagnostic shader callsite implemented; generated benchmark-file loading and target-GPU execution demonstrated; production application lifecycle, visual acceptance and exact geodesic accuracy remain open.
