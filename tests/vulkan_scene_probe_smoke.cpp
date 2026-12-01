@@ -13,6 +13,8 @@
 #include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <cmath>
+#include <algorithm>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -126,6 +128,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
                      " --post-frag-spv POST_FRAG_SPV [--scene-scale 1..100]"
                      " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
                      " [--timings-csv FILE]\n";
+                     " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
+                     " [--timings-csv FILE]\n";
         return false;
     }
     return true;
@@ -198,38 +202,65 @@ int main(int argc, char** argv) {
     }
 
     DeflectionLutData deflection_lut;
-    deflection_lut.version = 1;
-    deflection_lut.count = 16;
-    deflection_lut.mass = 0.45;
-    deflection_lut.observer_radius = 24.0;
-    deflection_lut.b_critical = 3.0 * 1.7320508075688772 * 0.45;
-    deflection_lut.b_max = 24.4;
-    deflection_lut.epsilon = 1.0e-4;
-    deflection_lut.b_split = 6.75;
-    deflection_lut.low_fraction = 0.55;
-    deflection_lut.samples.resize(deflection_lut.count);
-    for (std::uint32_t index = 0; index < deflection_lut.count; ++index) {
-        deflection_lut.samples[index] = static_cast<float>(index) * 0.001F;
-    }
-
     DiskMaterialLutData material_lut;
-    material_lut.version = 1;
-    material_lut.count = 16;
-    material_lut.angle_samples = 8;
-    material_lut.phase_samples = 4;
-    material_lut.seed = 7.3;
-    material_lut.color_mix = 0.08;
-    material_lut.inner_radius = 2.9;
-    material_lut.outer_radius = 10.8;
-    material_lut.height_base = 0.10;
-    material_lut.height_slope = 0.035;
-    material_lut.alpha_scale = 2.2;
-    material_lut.max_alpha = 0.95;
-    material_lut.entries.resize(material_lut.count);
-    for (auto& entry : material_lut.entries) {
-        entry = {0.25F, 0.12F, 0.20F, 0.35F};
+    if (!options.deflection_lut_path.empty()) {
+        if (!gargantua::graphics::loadDeflectionLut(
+                options.deflection_lut_path, deflection_lut, error) ||
+            !gargantua::graphics::loadDiskMaterialLut(
+                options.material_lut_path, material_lut, error)) {
+            std::cerr << "[FAIL] LUT file loading: " << error << '\n';
+            return cleanup(false);
+        }
+        const auto close_enough = [](double actual, double expected) {
+            return std::abs(actual - expected) <=
+                   std::max(1.0e-8, std::abs(expected) * 1.0e-6);
+        };
+        if (!close_enough(deflection_lut.mass, 0.45) ||
+            !close_enough(deflection_lut.observer_radius, 24.0) ||
+            !close_enough(material_lut.inner_radius, 2.9) ||
+            !close_enough(material_lut.outer_radius, 10.8) ||
+            !close_enough(material_lut.height_base, 0.10) ||
+            !close_enough(material_lut.height_slope, 0.035) ||
+            !close_enough(material_lut.color_mix, 0.08)) {
+            std::cerr << "[FAIL] LUT metadata does not match the benchmark shader contract.\n";
+            return cleanup(false);
+        }
+        std::cout << "[OK]   Loaded binary LUTs: deflection=" << deflection_lut.count
+                  << ", material=" << material_lut.count << " radial entries.\n";
+    } else {
+        deflection_lut.version = 1;
+        deflection_lut.count = 16;
+        deflection_lut.mass = 0.45;
+        deflection_lut.observer_radius = 24.0;
+        deflection_lut.b_critical = 3.0 * 1.7320508075688772 * 0.45;
+        deflection_lut.b_max = 24.4;
+        deflection_lut.epsilon = 1.0e-4;
+        deflection_lut.b_split = 6.75;
+        deflection_lut.low_fraction = 0.55;
+        deflection_lut.samples.resize(deflection_lut.count);
+        for (std::uint32_t index = 0; index < deflection_lut.count; ++index) {
+            deflection_lut.samples[index] = static_cast<float>(index) * 0.001F;
+        }
+        material_lut.version = 1;
+        material_lut.count = 16;
+        material_lut.angle_samples = 8;
+        material_lut.phase_samples = 4;
+        material_lut.seed = 7.3;
+        material_lut.color_mix = 0.08;
+        material_lut.inner_radius = 2.9;
+        material_lut.outer_radius = 10.8;
+        material_lut.height_base = 0.10;
+        material_lut.height_slope = 0.035;
+        material_lut.alpha_scale = 2.2;
+        material_lut.max_alpha = 0.95;
+        material_lut.entries.resize(material_lut.count);
+        for (auto& entry : material_lut.entries) {
+            entry = {0.25F, 0.12F, 0.20F, 0.35F};
+        }
+        std::cout << "[INFO] Using synthetic 16-entry LUTs (smoke mode).\n";
     }
 
+    if (!lut_textures.initialize(vulkan, deflection_lut, material_lut, error)) {
     if (!lut_textures.initialize(vulkan, deflection_lut, material_lut, error)) {
         std::cerr << "[FAIL] VulkanLutTextures::initialize: " << error << '\n';
         return cleanup(false);
@@ -241,29 +272,15 @@ int main(int argc, char** argv) {
         return cleanup(false);
     }
 
-    SceneRenderUniforms uniforms{};
-    uniforms.camera_position_mass = {19.8F, 3.84F, -13.57F, 0.45F};
-    uniforms.lens_domain = {
-        3.0F * 1.7320508075688772F * 0.45F, 6.75F, 24.4F, 1.0e-4F
-    };
-    uniforms.lut_domain = {0.55F, 2.9F, 10.8F, 24.0F};
-    uniforms.viewport_phase = {1056.0F, 594.0F, 0.0F, 0.9F};
-    uniforms.screen_transform = {-0.6F, 0.12F, -0.2443461F, 1.6F};
-    for (std::uint32_t slot = 0; slot < VulkanSceneDescriptors::kFramesInFlight; ++slot) {
-        if (!scene_descriptors.updateUniforms(slot, uniforms, error)) {
-            std::cerr << "[FAIL] VulkanSceneDescriptors::updateUniforms: " << error << '\n';
-            return cleanup(false);
-        }
-    }
-    std::cout << "[OK]   Created two frame-slot descriptor sets and updated both UBOs.\n";
 
     if (!presenter.initialize(vulkan, static_cast<std::uint32_t>(platform.width()),
-                              static_cast<std::uint32_t>(platform.height()), error)) {
+                              static_cast<std::uint32_t>(platform.height()), error, true)) {
         std::cerr << "[FAIL] VulkanPresenter::initialize: " << error << '\n';
         return cleanup(false);
     }
 
-    if (!scene_targets.initialize(vulkan, presenter.extent(), error)) {
+    if (!scene_targets.initialize(vulkan, presenter.extent(), error,
+                                  options.scene_scale_percent)) {
         std::cerr << "[FAIL] VulkanSceneRenderTargets::initialize: " << error << '\n';
         return cleanup(false);
     }
@@ -275,16 +292,44 @@ int main(int argc, char** argv) {
 
     const VkExtent2D scene_extent = scene_targets.extent();
     const VkExtent2D expected_scene_extent =
-        VulkanSceneRenderTargets::sceneExtentForOutput(presenter.extent());
+        VulkanSceneRenderTargets::sceneExtentForOutput(
+            presenter.extent(), options.scene_scale_percent);
     if (scene_extent.width != expected_scene_extent.width ||
         scene_extent.height != expected_scene_extent.height) {
-        std::cerr << "[FAIL] Scene Render extent does not match the 55% even-rounded output scale.\\n";
+        std::cerr << "[FAIL] Scene Render extent does not match the requested even-rounded scale.\n";
         return cleanup(false);
     }
     std::cout << "[OK]   Created " << VulkanSceneRenderTargets::kFramesInFlight
               << " per-frame HDR targets (RGBA16F) at " << scene_extent.width << 'x'
-              << scene_extent.height << " (55% of " << presenter.extent().width << 'x'
-              << presenter.extent().height << ").\\n";
+              << scene_extent.height << " (" << options.scene_scale_percent << "% of "
+              << presenter.extent().width << 'x' << presenter.extent().height << ").\n";
+
+    SceneRenderUniforms uniforms{};
+    uniforms.camera_position_mass = {19.8F, 3.84F, -13.57F,
+                                      static_cast<float>(deflection_lut.mass)};
+    uniforms.lens_domain = {
+        static_cast<float>(deflection_lut.b_critical),
+        static_cast<float>(deflection_lut.b_split),
+        static_cast<float>(deflection_lut.b_max),
+        static_cast<float>(deflection_lut.epsilon)
+    };
+    uniforms.lut_domain = {
+        static_cast<float>(deflection_lut.low_fraction),
+        static_cast<float>(material_lut.inner_radius),
+        static_cast<float>(material_lut.outer_radius),
+        static_cast<float>(deflection_lut.observer_radius)
+    };
+    uniforms.viewport_phase = {static_cast<float>(scene_extent.width),
+                               static_cast<float>(scene_extent.height), 0.0F, 0.9F};
+    uniforms.screen_transform = {-0.6F, 0.12F, -0.2443461F, 1.6F};
+    for (std::uint32_t slot = 0; slot < VulkanSceneDescriptors::kFramesInFlight; ++slot) {
+        if (!scene_descriptors.updateUniforms(slot, uniforms, error)) {
+            std::cerr << "[FAIL] VulkanSceneDescriptors::updateUniforms: " << error << '\n';
+            return cleanup(false);
+        }
+    }
+    std::cout << "[OK]   Created two frame-slot descriptor sets and updated both UBOs.\n";
+
     if (!scene_probe.initialize(vulkan, scene_targets.renderPass(),
                                 scene_descriptors.layout(),
                                 options.vertex_spirv, options.fragment_spirv, error)) {
@@ -318,7 +363,12 @@ int main(int argc, char** argv) {
     std::cout << "Swapchain format: " << static_cast<int>(presenter.format()) << '\n';
     std::cout << "[OK]   Scene Render shader samples both deflection and disk-material LUTs.\n";
     std::cout << "[OK]   Separate Post shader samples the matching frame-slot RGBA16F image.\n";
-    std::cout << "[INFO] Diagnostic two-pass pipeline only; not the production analytic disk renderer.\n";
+    std::cout << "[INFO] Diagnostic two-pass pipeline only; not visual acceptance of the production scene.\n";
+    std::cout << "[INFO] GPU timestamps: "
+              << (presenter.gpuTimestampsEnabled() ? "enabled" : "unavailable")
+              << ", valid bits=" << vulkan.graphicsTimestampValidBits()
+              << ", period ns=" << vulkan.physicalDeviceProperties().limits.timestampPeriod
+              << ", warm-up frames to discard=" << options.warmup_frames << ".\n";
     std::cout << "The selected output will show tone-mapped diagnostic shading for "
               << options.seconds << " second(s).\n";
 
@@ -388,8 +438,28 @@ int main(int argc, char** argv) {
         }
     }
 
+    std::vector<VulkanPresenter::GpuTimestampSample> timing_samples;
+    if (!presenter.drainGpuTimestampSamples(timing_samples, error)) {
+        std::cerr << "[FAIL] GPU timestamp collection: " << error << '\n';
+        success = false;
+    }
+    if (!options.timings_csv_path.empty()) {
+        std::ofstream csv(options.timings_csv_path);
+        if (!csv) {
+            std::cerr << "[FAIL] Cannot open GPU timing CSV: " << options.timings_csv_path << '\n';
+            success = false;
+        } else {
+            csv << "frame,scene_ms,post_ms\n" << std::setprecision(10);
+            for (const auto& sample : timing_samples) {
+                csv << sample.frame << ',' << sample.scene_ms << ','
+                    << sample.post_ms << '\n';
+            }
+        }
+    }
     std::cout << "Presented frames: " << presenter.presentedFrameCount() << '\n';
     std::cout << "Swapchain recreations: " << presenter.swapchainRecreationCount() << '\n';
     std::cout << "X11 resize events: " << resize_events << '\n';
+    std::cout << "GPU timestamp samples: " << timing_samples.size() << '\n';
+    return cleanup(success);
     return cleanup(success);
 }
