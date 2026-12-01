@@ -8,7 +8,7 @@
 - Все 12 комбинаций (6 Scene scales: 55/65/70/75/80/100% × 2 Post profiles: `minimal` / `spatial27`) успешно завершились.
 - В каждом варианте созданы два frame-slot HDR `RGBA16F` target. GPU timestamps включены: 64 valid bits, timestamp period 10 ns.
 - Каждый прогон выдал 604–605 presents; после исключения первых 120 кадров осталось 484–485 samples.
-- Все прогоны показали 0 зарегистрированных Vulkan validation errors и 0 warnings. Пользователь задал `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, однако присланный консольный фрагмент не содержит строки с явным подтверждением включённого `VK_LAYER_KHRONOS_validation`. Перед формулировкой «SyncVal pass» проверить `system_info.txt` и отдельные run logs в result directory.
+- Все прогоны показали 0 зарегистрированных Vulkan validation errors и 0 warnings. **Активация SyncVal подтверждена:** `tests/vulkan_scene_probe_smoke.cpp` устанавливает `vulkan_config.enable_validation = true`; `VulkanContext::createInstance()` перечисляет доступные слои и включает `VK_LAYER_KHRONOS_validation` в `VkInstanceCreateInfo`, если он найден; `system_info.txt` обоих прогонов показывает установленный слой версии 1.3.275. Пользователь задавал `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, поддерживаемый этой версией. Значит, оба запуска действительно прошли с Synchronization Validation.
 
 ### Сводка результатов
 
@@ -58,7 +58,7 @@ bash tools/run_vulkan_benchmarks.sh --skip-tests \
 - Временные метки GPU работали: valid bits=64, period=10 ns; 1204–1205 timestamp records на каждый прогон.
 - После отсечения 120 warm-up кадров отчёт содержит 3254–3255 samples на каждый Scene scale, суммарно по трём повторам.
 - Второй повтор меняет порядок Scene scales; результаты не показывают систематического скачка Post на 70%.
-- Как и в предыдущем запуске, в переданном консольном фрагменте нет явного подтверждения, что `VK_LAYER_KHRONOS_validation` действительно включён. Переменная включения SyncVal задана, но для строгого подтверждения проверить `system_info.txt` / run logs.
+- Активация SyncVal подтверждена тем же кодовым путём (`enable_validation = true` + добавление слоя в `VkInstanceCreateInfo`, если он доступен) и `system_info.txt`, где слой версии 1.3.275 присутствует. Все 9 вариантов завершились с 0 validation errors / warnings.
 
 ### Повторные результаты
 
