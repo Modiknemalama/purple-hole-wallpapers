@@ -1,6 +1,8 @@
 #include "app/graphics/vulkan/lut_binary.h"
 #include "app/graphics/vulkan/vulkan_context.h"
 #include "app/graphics/vulkan/vulkan_lut_textures.h"
+#include "app/graphics/vulkan/scene_render_ubo.h"
+#include "app/graphics/vulkan/vulkan_scene_descriptors.h"
 #include "app/graphics/vulkan/vulkan_presenter.h"
 #include "app/platform/x11_platform/xlib_platform.h"
 
@@ -18,6 +20,8 @@ using gargantua::graphics::DeflectionLutData;
 using gargantua::graphics::DiskMaterialLutData;
 using gargantua::graphics::VulkanContext;
 using gargantua::graphics::VulkanLutTextures;
+using gargantua::graphics::SceneRenderUniforms;
+using gargantua::graphics::VulkanSceneDescriptors;
 using gargantua::graphics::VulkanPresenter;
 using gargantua::platform::Event;
 using gargantua::platform::EventType;
@@ -157,11 +161,48 @@ int main(int argc, char** argv) {
               << lut_textures.deflectionCount() << " texels, R32G32B32A32_SFLOAT "
               << lut_textures.materialCount() << " texels.\n";
 
+    VulkanSceneDescriptors scene_descriptors;
+    if (!scene_descriptors.initialize(vulkan, lut_textures, error)) {
+        std::cerr << "[FAIL] VulkanSceneDescriptors::initialize: " << error << '\\n';
+        scene_descriptors.shutdown();
+        lut_textures.shutdown();
+        vulkan.shutdown();
+        platform.shutdown();
+        return 1;
+    }
+
+    SceneRenderUniforms scene_uniforms{};
+    scene_uniforms.camera_position_mass = {19.8F, 3.84F, -13.57F, 0.45F};
+    scene_uniforms.lens_domain = {
+        3.0F * 1.7320508075688772F * 0.45F,
+        6.75F,
+        24.4F,
+        1.0e-4F
+    };
+    scene_uniforms.lut_domain = {0.55F, 2.9F, 10.8F, 24.0F};
+    scene_uniforms.viewport_phase = {1056.0F, 594.0F, 0.0F, 0.9F};
+    scene_uniforms.screen_transform = {-0.6F, 0.12F, -0.2443461F, 1.6F};
+
+    for (std::uint32_t slot = 0; slot < VulkanSceneDescriptors::kFramesInFlight; ++slot) {
+        if (!scene_descriptors.updateUniforms(slot, scene_uniforms, error)) {
+            std::cerr << "[FAIL] VulkanSceneDescriptors::updateUniforms: " << error << '\\n';
+            scene_descriptors.shutdown();
+            lut_textures.shutdown();
+            vulkan.shutdown();
+            platform.shutdown();
+            return 1;
+        }
+    }
+    std::cout << "[OK]   Scene Render descriptor sets: "
+              << VulkanSceneDescriptors::kFramesInFlight
+              << " frame slots; binding 0 UBO + bindings 1/2 LUT samplers.\n";
+
     VulkanPresenter presenter;
     if (!presenter.initialize(vulkan, static_cast<std::uint32_t>(platform.width()),
                               static_cast<std::uint32_t>(platform.height()), error)) {
         std::cerr << "[FAIL] VulkanPresenter::initialize: " << error << '\n';
         presenter.shutdown();
+        scene_descriptors.shutdown();
         lut_textures.shutdown();
         vulkan.shutdown();
         platform.shutdown();
@@ -252,6 +293,7 @@ int main(int argc, char** argv) {
               << presenter.extent().height << '\n';
 
     presenter.shutdown();
+    scene_descriptors.shutdown();
     lut_textures.shutdown();
     vulkan.shutdown();
     platform.shutdown();
