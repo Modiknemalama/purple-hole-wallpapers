@@ -36,6 +36,10 @@ jobs:
         run: bash tools/test_lut_binary_reader.sh
       - name: Compile analytic GLSL and validate SPIR-V
         run: xmake validate-shaders
+      - name: Compile and validate full analytic disk helper fixture
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Iscene/shaders/singularity tools/tests/shaders/analytic_disk_include_test.frag -o "$RUNNER_TEMP/analytic_disk_include_test.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/analytic_disk_include_test.spv"
       - name: Compile and run native Xlib platform tests
         run: bash tools/test_xlib_platform.sh
       - name: Compile native Vulkan/Xlib bootstrap smoke test
