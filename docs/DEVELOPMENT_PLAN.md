@@ -23,7 +23,7 @@
 - Sync Validation подтверждена источником harness, включением `VK_LAYER_KHRONOS_validation`, переменной `VK_LAYER_ENABLES` и наличием слоя 1.3.275 в обоих `system_info.txt`.
 
 ### Открытые пункты
-1. Background lens mapping: текущий background lookup ещё использует исходный camera ray.
+1. Background direction selection is now wired: lensed pixels use the bent outgoing direction, direct pixels retain the incoming direction. New CPU regression checks and a production Scene shader CI compile gate have been added; updated-head CI and RX 5600 XT visual verification are pending. The background itself is still a simplified placeholder, not the legacy starfield/nebula.
 2. Численная GPU/CPU сверка фактического GLSL quadrature, adversarial rays и bounds стоимости shader loops.
 3. Deterministic screenshots, A/B с legacy reference и visual acceptance; Scene scale не выбран.
 4. Production LUT/typed SceneState и Vulkan lifecycle ещё не подключены к `src/app/main.cpp`.
@@ -39,14 +39,14 @@ Key findings:
 - Legacy `uThick=0.01` does not enter the old volume branch (`uThick > 0.01`); the active disk base is sampled at plane crossings. Do not revive the old thickness march.
 - The replacement uses offline GARG1DLT deflection data, a two-segment broken-ray approximation, analytic annulus intersections, bounded Gaussian-coordinate quadrature, a radial GARG1DMT material profile and ordered Beer–Lambert transfer.
 - The averaged material LUT preserves the smooth radial core, not the instantaneous azimuthal turbulence. Active arcs, meteors, cyan accents, dust/embers, starfield and enabled Post effects still need selective restoration/A-B review.
-- The analytic diagnostic background currently samples the original camera ray instead of the bent outgoing direction. Fix this before visual acceptance.
+- The analytic diagnostic background now selects the bent outgoing direction for lensed rays. Updated-head shader/test CI and RX 5600 XT visual verification remain pending; the background still uses a simplified placeholder rather than the legacy starfield/nebula.
 
 ### Следующий порядок работ
-1. Исправить background remapping и добавить orientation/sign regression tests.
-2. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus.
-3. Зафиксировать deterministic visual A/B; выбрать Scene scale только после проверки тонких деталей.
-4. Подключить production Scene/Post, LUT assets и typed SceneState к main application lifecycle.
-5. Добавить full executable build/run gate, затем контролируемо сузить source/dependency set.
+1. Запустить новые background-direction regression tests и production Scene shader compile на обновлённом PR head; затем проверить фон на RX 5600 XT с детерминированным direction-coded/starfield capture.
+2. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus и записать error budget.
+3. Сделать deterministic analytic-core vs legacy-reference A/B с одинаковыми camera/phase/output/color settings; оценить тень, диск, far-side crossings и photon ring, прежде чем выбирать Scene scale.
+4. Только после visual acceptance smooth core восстанавливать активные детали старой сцены по одной как отдельные ограниченные overlays; старый volume raymarch не возвращать.
+5. Подключить production Scene/Post, LUT assets и typed SceneState к main application lifecycle, затем добавить full executable build/run gate и контролируемо сузить source/dependency set.
 
 > Следующие датированные checkpoint-разделы ниже сохранены как история. Их старые TODO и “pending” формулировки описывают более раннюю стадию и superseded этой контрольной точкой.
 
