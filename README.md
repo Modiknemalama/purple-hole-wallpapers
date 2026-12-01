@@ -13,8 +13,9 @@ The repository's default main branch is still an older documentation/scene-prepa
 - The imported application source and xmake build are present on the integration branch.
 - A separate native Vulkan 1.2 + Xlib/XRandR smoke path exists and has passed target-device present, resize (pre-present-fence path), LUT upload, descriptor setup and diagnostic shader-sampling tests as recorded in docs/CHAT_HANDOFF.md.
 - The current linux-wallpaperengine executable still follows the upstream Sokol App/GFX and runtime Slang path. The native Vulkan helpers are not yet the main application renderer.
-- The production GARGANTUA renderer is not complete: no integrated Scene Render pass, HDR RGBA16F intermediate or separate Post pass exists yet. The development branch now has the Vulkan LUT uploader, two-frame descriptor/UBO owner and an opt-in diagnostic fullscreen graphics pipeline that samples both LUTs on the RX 5600 XT.
-- The target-device shader probe passed with 608 presented frames and zero Vulkan validation errors/warnings. It uses synthetic 16-texel LUT contents and draws a diagnostic capture region/false-color background; it does not render the disk annulus or the production analytic scene. Production LUT-file loading and main-application integration remain unimplemented.
+- The feature branch now has a standalone per-frame HDR Scene Render target owner: two device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, plus a render pass that ends in `SHADER_READ_ONLY_OPTIMAL`. The owner computes a deterministic even-sized 55% extent (1920×1080 → 1056×594). Its CI and target-device creation/clear-pass checks are pending.
+- Target-device upload, descriptor setup and diagnostic LUT sampling have passed on the RX 5600 XT with zero validation errors/warnings. The sampling probe uses synthetic 16-texel LUT contents and a diagnostic swapchain pass; it does not render the disk annulus or the production analytic scene.
+- The production renderer remains incomplete: the HDR target owner is not yet attached to a production analytic Scene Render pipeline, no separate Post-processing pass samples it, production LUT-file loading is not integrated, and the main application still uses upstream Sokol/Slang.
 
 ## Target architecture
 
