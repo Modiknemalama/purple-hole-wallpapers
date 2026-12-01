@@ -1,12 +1,12 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## CURRENT SOURCE OF TRUTH — 2026-12-01 — audit at feature HEAD 3621abe
+## CURRENT SOURCE OF TRUTH — 2026-12-01 — audit of code checkpoint 3621abe and subsequent docs refresh
 
 ### GitHub state
-- Review branch: `work/native-lut-binary-loader`, HEAD `3621abe1bb4312d75e0d89b702d544dfdd86b664`.
+- Code-bearing review checkpoint: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; documentation-only audit commits were added afterwards on `work/native-lut-binary-loader`.
 - Base: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; comparison is 211 ahead / 0 behind (Git history comparison, not a count of newly authored feature commits).
 - PR [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/5) is open, Draft, and not merged. Do not merge without explicit user approval.
-- Latest CI on this exact HEAD: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable.
+- CI for the code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable. Documentation-only commits after that checkpoint trigger separate PR Actions runs; verify the current head run before claiming those commits passed.
 - Default `main` is an older docs/scene-preparation line; imported application source is on integration and the PR feature branch.
 
 ### Implemented
@@ -47,7 +47,7 @@ Full data: [docs/VULKAN_BENCHMARKS.md](VULKAN_BENCHMARKS.md). Analytic limitatio
 5. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
 
 ### Local checkout caveat
-The latest user-confirmed local pull was to `2d6a8ca`; remote feature branch has since advanced to `3621abe`. The current local worktree/dirty state has not been inspected in this turn. Before local work, run `git status --short --branch`, then `git pull --ff-only`; preserve uncommitted changes.
+The latest user-confirmed local pull was to `2d6a8ca`; the remote feature branch has since advanced through the code checkpoint and documentation audit commits. The current local worktree/dirty state has not been inspected in this turn. Before local work, run `git status --short --branch`, then `git pull --ff-only`; preserve uncommitted changes.
 
 > Dated checkpoint sections below are chronological history. Their old “next steps” and pending statements describe the state at that time and are superseded by this current snapshot.
 

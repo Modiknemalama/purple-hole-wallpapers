@@ -10,8 +10,8 @@ Current review work is on [work/native-lut-binary-loader](https://github.com/Mod
 
 ## Current verified state — 2026-12-01
 
-- Feature branch HEAD: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; integration base HEAD: `8d1e70afa945bb88433710129db0fe86a874303d`.
-- Latest CI on this feature HEAD: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), successful. CI covers Python/reference tests, native LUT reader/uploader compile tests, GLSL/SPIR-V, Xlib and diagnostic Vulkan harness builds. It does **not** build or run the complete application executable.
+- Code-bearing feature checkpoint reviewed: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; integration base HEAD: `8d1e70afa945bb88433710129db0fe86a874303d`. Documentation-only audit commits follow the reviewed code checkpoint on the same feature branch.
+- The code-bearing checkpoint passed CI [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510). CI covers Python/reference tests, native LUT reader/uploader compile tests, GLSL/SPIR-V, Xlib and diagnostic Vulkan harness builds. It does **not** build or run the complete application executable. The latest documentation-only commit has a separate Actions run; check the current PR head before treating that run as complete.
 - A separate native Vulkan 1.2 + Xlib/XRandR diagnostic path exists: two frame slots, swapchain presenter, per-frame LUT descriptors/UBOs, HDR `RGBA16F` Scene targets and a separate Post pass sampling the matching frame-slot image.
 - The diagnostic analytic Scene→HDR→Post path has run on an AMD Radeon RX 5600 XT (RADV NAVI10). The timestamp benchmark generates GARG1DLT/GARG1DMT binary LUT inputs, loads them through the native C++ readers, uploads and samples them, and records per-pass GPU timestamps.
 - Synchronization Validation was enabled in both benchmark sessions. The harness requests validation, `VK_LAYER_KHRONOS_validation` 1.3.275 is present in both `system_info.txt` files, and the runs set `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`. All 21 GPU variants reported zero validation errors and warnings.

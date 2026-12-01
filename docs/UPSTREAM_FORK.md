@@ -111,9 +111,8 @@ This is engineering guidance, not legal advice.
 
 ## Next engineering stages (updated after diagnostic GPU acceptance)
 
-1. The two 1D image uploads passed once on the target RX 5600 XT with Synchronization Validation: 604 presents, 0 errors/warnings.
-2. Complete CI and one target run for the new two-frame UBO/descriptor owner; this code was added after the successful upload test.
-3. Add a diagnostic graphics pipeline that binds set 0 and samples both LUTs, then implement the analytic Scene Render fragment shader.
-4. Add per-frame `RGBA16F` Scene Render targets and a distinct Post pass.
-5. Integrate Xlib/Vulkan owners into the existing application lifecycle, then remove Sokol/Slang/audio and unused universal runtime features in controlled steps.
-6. Add complete main-target build CI and only then run scene screenshots/A-B and per-pass GPU timing.
+1. Fix the unbent background lookup and add coordinate/sign regression tests for the broken-ray approximation.
+2. Compare actual GPU quadrature with the CPU reference over grazing, near/far-side and adversarial paths; retain an explicit error budget.
+3. Capture deterministic analytic and legacy reference frames, run visual A/B for disk/ring/arc detail and choose the Scene scale only after this gate.
+4. Integrate the native Xlib/Vulkan lifecycle, production LUT asset loading and typed SceneState into the main application; keep the two-pass HDR/Post invariant.
+5. Add a complete main-target build/run CI gate, then prune Sokol/Slang/audio and unused upstream systems only after callgraph/link proof.

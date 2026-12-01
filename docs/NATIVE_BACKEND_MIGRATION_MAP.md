@@ -146,16 +146,16 @@ This table is a decision map, not proof that each package has already been remov
 ## 6. Ordered migration plan
 
 1. Before local work, inspect `git status --short --branch`, `git fetch origin`, branch tracking and graph. Never clean/reset or assume the local clone follows GitHub.
-2. The PR #5 CPU LUT data path and Vulkan 1D upload owner passed CI and target-device validation on RX 5600 XT: both synthetic 16-texel images uploaded without validation errors/warnings.
+2. The PR #5 CPU LUT data path and Vulkan 1D upload owner passed CI and target-device validation on RX 5600 XT. The timestamp benchmark additionally loads generated benchmark-profile GARG1DLT/GARG1DMT binary files through the native readers and samples them in the diagnostic shader under Synchronization Validation.
 3. The fixed descriptor contract is implemented and target-tested: set 0 binding 0 per-frame SceneRenderUniforms UBO; binding 1 deflection sampler1D; binding 2 disk-material sampler1D. Two sets and two persistently mapped UBOs match the two frame slots; both UBOs were updated.
 4. The diagnostic graphics pipeline binds the per-frame descriptor sets and samples both LUTs. Its earlier false-color run presented 608 frames in 10 seconds without validation messages.
 5. `VulkanSceneRenderTargets` owns two RGBA16F per-frame images/views/framebuffers at 55% even-rounded resolution. The Scene render pass ends in `SHADER_READ_ONLY_OPTIMAL`.
 6. `VulkanPostDescriptors` and the presenter two-pass path bind each slot's HDR target to a matching Post descriptor set, then run a separate tone-map/sRGB shader to the acquired swapchain image in one command buffer.
 7. `scene_analytic.frag` + `analytic_disk_quadrature.glsl` are connected to that path. The target GPU timestamp harness loads generated benchmark-profile GARG1DLT/GARG1DMT files, executes Scene→HDR→Post and records separate pass timings under Synchronization Validation. The closest-point ray bend remains approximate, the background is not yet remapped, and GPU/CPU numerical agreement is unverified.
 8. Fence-safe Scene/Post timestamp queries are implemented and measured on the RX 5600 XT. Preserve these as diagnostic baselines; `spatial27` is synthetic and the current Scene shader is not final visual acceptance.
-9. Integrate `XlibPlatform`, `VulkanContext`, `VulkanPresenter`, LUT/scene target owners, descriptors/pipelines and typed `SceneState` into the existing application lifecycle. This is the real replacement of Sokol App/GFX, not a standalone demo.
-10. Keep CPU asset decoding separate from Vulkan upload. Remove Sokol/Slang and unused universal runtime features only after new application callsites build. CI must include Python/math/binary tests, C++ parser/resource compile, GLSL/SPIR-V validation, native platform tests and eventually a complete main application target build.
-11. Add a complete main-application build/run CI gate. Only after it succeeds, remove Sokol/Slang/audio and unused universal runtime features using a verified call/include/link audit. Do not equate smoke success with visual acceptance.
+9. Correct and validate background remapping and compare the actual GLSL quadrature with CPU references on adversarial rays.
+10. Capture deterministic RX 5600 XT images, perform analytic-vs-legacy visual A/B and choose Scene scale only after thin-detail/aliasing review.
+11. Integrate the native Xlib/Vulkan owners, production LUT asset path and typed SceneState into `main.cpp`; add a complete main-application build/run CI gate before pruning Sokol/Slang/audio and other generic runtime dependencies.
 
 ## 7. Safe access to the existing local tree
 
