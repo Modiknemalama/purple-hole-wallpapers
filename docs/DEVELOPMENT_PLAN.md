@@ -620,14 +620,40 @@ GitHub Actions run #45 passed, including:
 - frame-loop harness compile/link with the uploader included;
 - previous parser, Python, shader/SPIR-V, Xlib and Vulkan smoke compile checks.
 
-No target-device image format query, upload, synchronization validation or destruction has been run since this code was added. One 10-second Synchronization Validation smoke on the RX 5600 XT is the next gate. The complete application target remains unbuilt in CI.
+Target-device upload acceptance passed: 10 seconds on RX 5600 XT, 16 texels uploaded in each 1D format, 604 presented frames, 0 swapchain recreations, 0 Synchronization Validation errors and 0 warnings. The smoke used synthetic arrays and a clear-only presenter; it did not yet bind or sample descriptors. The complete application target remains unbuilt in CI.
 
 ### After target upload acceptance
 
-1. Define the production Scene Render UBO and descriptor layout, keeping the project-specific typed layouts small.
-2. Bind both 1D images and shared sampler; use texelFetch/manual interpolation for the existing hybrid LUT coordinate.
-3. Create and compile the actual Vulkan GLSL 450 Scene Render fragment shader. Exercise the helper call graph with real descriptors and a test pattern before integrating the full disk model.
-4. Add separate per-frame RGBA16F Scene Render outputs and the Post pass; tie descriptor/image lifetime to the same frame slot and wait for in-flight work before teardown.
-5. Capture one target-GPU scene image and collect per-pass timestamps only after the actual renderer is executing.
+1. The feature branch now defines a fixed 80-byte std140 SceneRenderUniforms ABI (five vec4 groups) and descriptor set 0: binding 0 per-frame UBO, binding 1 deflection sampler1D, binding 2 disk-material sampler1D.
+2. VulkanSceneDescriptors owns two descriptor sets and two persistently mapped UBOs, matching the presenter's two frame slots. updateUniforms must run only after the corresponding frame fence is signaled; non-coherent memory is flushed.
+3. A descriptor-probe GLSL fixture includes the shared UBO contract and calls the analytic LUT helpers. CI must compile/validate both stages; the frame-loop smoke now creates the descriptors and writes both slots.
+4. After CI and target-device descriptor validation, add a diagnostic pipeline that actually samples both textures. Then build per-frame RGBA16F Scene Render outputs and the separate Post pass, with resource lifetime tied to the same frame slot.
+5. Capture target-GPU scene images and collect per-pass timestamps only after the production renderer is executing.
 
 Do not treat CI compilation as GPU validation. Do not merge this draft PR before the target upload result and review.
+
+
+## 2026-12-01 — Native Scene Render descriptor contract (stage 3)
+
+### New files on work/native-lut-binary-loader
+
+- src/app/graphics/vulkan/scene_render_ubo.h: `alignas(16)` C++ structure, five vec4-equivalent fields, 80 bytes total, static assertions for all std140 offsets.
+- src/app/graphics/vulkan/scene_render_ubo.glsl: matching GLSL block at set=0, binding=0.
+- src/app/graphics/vulkan/vulkan_scene_descriptors.h/.cpp: two descriptor sets (one per frame slot), per-slot UBO buffer/memory/mapping, shared descriptor-set layout, and combined-image-sampler bindings for the two LUT views.
+- tools/tests/shaders/scene_render_descriptor_probe.vert/.frag: compile-time probe to keep GLSL UBO layout and sampler binding contract aligned with C++.
+- Frame-loop smoke now creates both LUT textures, constructs descriptor sets, writes finite test uniform blocks for both slots, then executes its clear-only presenter.
+
+### Resource/update rules
+
+- Destroy descriptor sets/pool and their UBO buffers before destroying the LUT image views/sampler; destroy pipeline layouts before descriptor-set layouts when a pipeline owner is added.
+- Descriptor set 0 binding 0 references a distinct UBO for each of the two in-flight frame slots. Binding 1 is the R32_SFLOAT deflection sampler1D; binding 2 is the RGBA32F disk material sampler1D.
+- Update a UBO only after the matching frame-slot fence has signaled. Non-coherent host-visible memory is flushed before submission.
+- This is a fixed scene-specific layout, not a generic material system. Descriptor allocation/updates have been added to the smoke path but have not yet been run on the target GPU or consumed by a graphics pipeline.
+
+### Next validation and renderer steps
+
+1. Pass CI C++ compile/link and GLSL/SPIR-V checks for the new descriptor code/probe shader.
+2. Run the updated frame-loop smoke on RX 5600 XT with Synchronization Validation; require descriptor creation/update, the two image uploads, zero errors/warnings and clean shutdown.
+3. Add a temporary diagnostic graphics pipeline that consumes this exact set layout and samples both LUTs. Keep it as a probe, not the production visual implementation.
+4. Create per-frame linear RGBA16F Scene Render targets and a separate Post pass; sample the matching frame slot and preserve the two-pass invariant.
+5. Implement the actual analytic lensing/disk Scene Render shader, then compare screenshots against the legacy visual reference. Do not revive the volume raymarch for disk thickness.
