@@ -9,6 +9,15 @@
 - CI for the code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable. Documentation-only commits after that checkpoint trigger separate PR Actions runs; verify the current head run before claiming those commits passed.
 - Default `main` is an older docs/scene-preparation line; imported application source is on integration and the PR feature branch.
 
+### Latest source update — background direction fix
+
+- Current feature branch HEAD: `bacea1351b266ecc1933b470e50d48daccb1650e`; PR #5 remains Open/Draft and is not merged.
+- `analytic_disk.glsl`: added `gargSelectBackgroundDirection()`. Lensed status 1 selects `outgoingDirection`; direct status 0 keeps `rayDirection`. Captured rays return before the background lookup.
+- `scene_analytic.frag`: the background procedural field now uses the selected direction, matching the old shader's use of its post-bend direction.
+- Added `tools/tests/test_background_lensing.py` for positive bend sign, direct-ray fallback and production callsite routing. Updated the helper compile fixture. CI now compiles `scene_analytic.frag` itself and validates its SPIR-V.
+- Updated `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`, `docs/DEVELOPMENT_PLAN.md`, `docs/LEGACY_SCENE_VISUAL_AUDIT.md` and `AGENTS.md`.
+- **Verification boundary:** this session had no local checkout mounted. The GitHub workflow-run and combined-status queries returned no records for this head. Do not claim the new Python test or shader compilation passed until an actual run is visible. No target-GPU capture has been made. The background art remains a placeholder, not the legacy starfield/nebula.
+
 ### Implemented
 - Native Xlib/XRandR and Vulkan 1.2 context, swapchain presenter, frame slots and synchronization test harnesses.
 - Strict Python/C++20 GARG1DLT/GARG1DMT readers; Vulkan 1D uploads.
