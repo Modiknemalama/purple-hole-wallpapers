@@ -807,11 +807,11 @@ void VulkanPresenter::shutdown() noexcept {
         if (idle_result == VK_SUCCESS) {
             std::string present_wait_error;
             if (!waitForAllPresentFences(present_wait_error)) {
-                std::cerr << "[Vulkan][ERROR] " << present_wait_error << '\\n';
+                std::cerr << "[Vulkan][ERROR] " << present_wait_error << '\n';
             }
         } else {
             std::cerr << "[Vulkan][ERROR] "
-                      << vkResultText("vkDeviceWaitIdle during presenter shutdown", idle_result) << '\\n';
+                      << vkResultText("vkDeviceWaitIdle during presenter shutdown", idle_result) << '\n';
         }
         destroySwapchainDependents();
         if (swapchain_ != VK_NULL_HANDLE) {
