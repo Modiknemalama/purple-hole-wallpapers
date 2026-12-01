@@ -111,3 +111,13 @@ A fixed renderer is easier to audit with explicit Vulkan objects and a small set
 - Preserve the two-pass renderer and the separate post pass.
 - Keep the old raymarch shader as an A/B reference until the analytic path is integrated and visually checked.
 - See docs/ANALYTIC_LENSING_DISK.md for the algorithm and its 1D-LUT accuracy limits.
+
+
+## Native LUT and descriptor implementation checkpoint — 2026-12-01
+
+- `VulkanLutTextures` uploads the deflection R32_SFLOAT and material R32G32B32A32_SFLOAT 1D images. The target RX 5600 XT passed a 10-second Synchronization Validation smoke: both 16-texel images uploaded, 604 presents, 0 errors/warnings.
+- `SceneRenderUniforms` is exactly 80 bytes: five 16-byte vec4 groups, with C++ offset assertions matching `scene_render_ubo.glsl`.
+- `VulkanSceneDescriptors` defines set 0 binding 0 UBO, binding 1 deflection sampler1D, binding 2 disk material sampler1D. Two sets/two UBO buffers match the two presenter frame slots.
+- Update a frame-slot UBO only after that slot's fence signals. Non-coherent memory must be flushed. Destroy descriptor pool/UBOs before LUT textures and their views/sampler; destroy pipeline layout before descriptor layout.
+- The descriptor owner and probe shader are newer than the target-GPU upload test. Do not describe them as target-tested until the updated harness runs with SyncVal.
+- The diagnostic shader fixture is not the final Scene Render. Preserve the fixed two-pass pipeline: linear RGBA16F Scene Render followed by a separate Post pass.
