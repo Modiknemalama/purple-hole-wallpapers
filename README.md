@@ -11,10 +11,10 @@ The repository's default main branch is still an older documentation/scene-prepa
 ## Current implementation boundary
 
 - The imported application source and xmake build are present on the integration branch.
-- A separate native Vulkan 1.2 + Xlib/XRandR smoke path exists and has passed target-device present/resize tests as recorded in docs/CHAT_HANDOFF.md.
+- A separate native Vulkan 1.2 + Xlib/XRandR smoke path exists and has passed target-device present, resize (pre-present-fence path), LUT upload, descriptor setup and diagnostic shader-sampling tests as recorded in docs/CHAT_HANDOFF.md.
 - The current linux-wallpaperengine executable still follows the upstream Sokol App/GFX and runtime Slang path. The native Vulkan helpers are not yet the main application renderer.
-- The production GARGANTUA renderer is not complete: no integrated Scene Render pipeline, HDR RGBA16F intermediate, separate Post pass or production shader reads. A standalone Vulkan LUT uploader and fixed two-frame descriptor/UBO owner now exist on the development branch; LUT upload passed on the target GPU, while descriptor validation and shader sampling remain pending.
-- Native C++20 CPU readers for GARG1DLT and GARG1DMT and a Vulkan 1D image uploader are under development on work/native-lut-binary-loader. The upload path has passed a 10-second Synchronization Validation smoke on the RX 5600 XT (both 1D formats uploaded, 604 presents, zero validation errors/warnings). Descriptor-backed shader sampling and production Scene Render remain unimplemented.
+- The production GARGANTUA renderer is not complete: no integrated Scene Render pass, HDR RGBA16F intermediate or separate Post pass exists yet. The development branch now has the Vulkan LUT uploader, two-frame descriptor/UBO owner and an opt-in diagnostic fullscreen graphics pipeline that samples both LUTs on the RX 5600 XT.
+- The target-device shader probe passed with 608 presented frames and zero Vulkan validation errors/warnings. It uses synthetic 16-texel LUT contents and draws a diagnostic capture region/false-color background; it does not render the disk annulus or the production analytic scene. Production LUT-file loading and main-application integration remain unimplemented.
 
 ## Target architecture
 
