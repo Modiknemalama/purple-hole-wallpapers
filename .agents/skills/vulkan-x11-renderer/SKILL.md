@@ -127,28 +127,28 @@ A fixed renderer is easier to audit with explicit Vulkan objects and a small set
 - The diagnostic shader fixture is not the final Scene Render. Preserve the fixed two-pass pipeline: linear RGBA16F Scene Render followed by a separate Post pass.
 
 
-## HDR Scene Render target owner checkpoint — 2026-12-01
+## HDR Scene Render + Post checkpoint — 2026-12-01
 
-### Implemented resource boundary
+### Implemented diagnostic path
 
-- `VulkanSceneRenderTargets` borrows `VulkanContext` and owns exactly two independent frame-slot targets.
-- Format: `VK_FORMAT_R16G16B16A16_SFLOAT`. Usage: `COLOR_ATTACHMENT | SAMPLED`. Require optimal-tiling color-attachment, sampled-image and linear-filter features, plus supported image extent and sample count.
-- Each slot owns one image, device-local memory, 2D color view and framebuffer against the shared Scene Render render pass.
-- Output-to-scene scale is 55%. Round to the nearest pixel, then round odd results upward to even. Example: 1920×1080 -> 1056×594. Do not silently substitute RGBA8.
-- Render pass attachment: clear + store, initial layout `UNDEFINED`, subpass layout `COLOR_ATTACHMENT_OPTIMAL`, final layout `SHADER_READ_ONLY_OPTIMAL`.
-- Incoming external dependency orders a previous fragment-stage sample before a later color-attachment write. Outgoing dependency makes the subpass color write visible to a following fragment-stage sample.
-- The resize method waits for device idle before retiring graphics-only images/framebuffers. Zero-sized/minimized extents are deferred. Before future Post descriptor sets reference the views, destroy/rebuild those descriptor references before target resize/destruction.
+- `VulkanSceneRenderTargets` owns two independent `VK_FORMAT_R16G16B16A16_SFLOAT` frame-slot images, views and framebuffers. Usage is `COLOR_ATTACHMENT | SAMPLED`; require color-attachment, sampled-image and linear-filter features.
+- Output-to-scene scale is 55%, rounded to nearest pixel then odd dimensions rounded upward to even (1920×1080 -> 1056×594).
+- Scene render pass: clear + store, initial `UNDEFINED`, subpass `COLOR_ATTACHMENT_OPTIMAL`, final `SHADER_READ_ONLY_OPTIMAL`.
+- Scene renderpass incoming dependency orders a previous fragment-stage Post sample before a later overwrite; outgoing dependency makes the full Scene image available to the following Post fragment shader. Both use whole-image scope (no `BY_REGION`).
+- `VulkanPostDescriptors` owns a linear/clamp sampler and two descriptor sets; each descriptor references the HDR image view matching that frame slot.
+- `VulkanPresenter` has an optional two-pass diagnostic path. One command buffer records: Scene fullscreen LUT probe to current-slot HDR target, then Post fullscreen shader sampling the same HDR slot and writing the acquired swapchain image.
+- The diagnostic Post shader applies a simple Reinhard tone map and linear-to-sRGB conversion. It is not the final grade.
+- On resize, wait for GPU idle, resize targets only when scaled extent changes, and refresh Post descriptor image views before next frame submission. Defer zero-sized/minimized extents.
+- The legacy presenter remains clear-only unless the optional diagnostic pipeline binding is attached.
 
-### Smoke and what it proves
+### Verification status and limits
 
-- The diagnostic smoke harness creates both HDR targets and records/submits one clear-only Scene Render pass to each frame slot. A fence is waited before returning.
-- This validates format/image allocation, memory binding, view/framebuffer creation, render-pass execution and final layout transition once CI and target-device tests pass.
-- It does not bind a Scene Render pipeline to these framebuffers, sample either HDR image, tone-map, or execute the production analytic shader.
-- The separate Post pass is still required. It must sample the HDR image from the same frame slot and write to the acquired swapchain image.
+- CI run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed the full suite, including legacy frame-loop link, HDR extent tests, Post shader compilation/SPIR-V validation and two-pass harness compile/link.
+- The target RX 5600 XT has earlier evidence for LUT upload, descriptor setup and standalone diagnostic LUT sampling. It has not yet run the new RGBA16F Scene→Post path; do not infer target acceptance from CI.
 
-### Required next steps
+### Next steps
 
-1. Confirm CI and run the updated offscreen target smoke with Synchronization Validation on the RX 5600 XT.
-2. Add the separate Post pass, sampler/descriptors, pipeline and per-frame pairing.
-3. Replace the diagnostic scene probe with the analytic Scene Render pipeline while keeping the legacy raymarch disabled.
-4. Integrate both passes into the native application lifecycle only after resize, descriptor lifetime and per-frame synchronization are verified.
+1. Run the updated two-pass smoke with Synchronization Validation on the RX 5600 XT.
+2. Inspect visible output and require zero Vulkan validation errors/warnings.
+3. Replace the diagnostic Scene fragment shader with the production analytic Scene Render, keeping Post separate.
+4. Integrate both passes into application lifecycle after resize, lifetime and frame-slot synchronization are verified.
