@@ -1,6 +1,6 @@
 # Instructions for AI coding agents
 
-This repository is preparing a single-scene Linux wallpaper renderer fork for GARGANTUA-Δ9. It must become a self-contained specialized fork of linux-wallpaperengine, not an external launcher wrapper or a general-purpose Wallpaper Engine.
+This repository is a single-scene Linux wallpaper renderer fork in active development for GARGANTUA-Δ9. It must become a self-contained specialized fork of linux-wallpaperengine, not an external launcher wrapper or a general-purpose Wallpaper Engine.
 
 ## Upstream identity
 
@@ -52,3 +52,11 @@ This repository is preparing a single-scene Linux wallpaper renderer fork for GA
 - GLSL 450 conversion, SPIR-V, uniform blocks: .agents/skills/shader-porting/SKILL.md
 - Xlib, EWMH, XRandR, XInput2, desktop pause behavior: .agents/skills/x11-desktop-wallpaper/SKILL.md
 - Planning, repository changes, verification and handoff: .agents/skills/project-workflow/SKILL.md
+
+
+## Current repository source boundary
+
+- The active integration branch is published as integration/upstream-azpepoze-dbc43d6 and contains the pinned imported C++20/xmake source tree. The default main branch remains an older docs/scene-preparation line; do not confuse the two.
+- The working branch work/native-lut-binary-loader is a review branch based on the integration branch. It adds CPU-side readers/tests for GARG1DLT and GARG1DMT and ports tested analytic LUT/math improvements. It is not merged into integration until its PR is reviewed.
+- The main linux-wallpaperengine executable still uses the upstream Sokol App/GFX and runtime Slang path. The native Vulkan/Xlib helpers are separate clear-only smoke tests, not the production application renderer.
+- Do not infer the workstation clone's branch, HEAD or dirty state from GitHub. Inspect the local target clone before any local build or destructive action.
