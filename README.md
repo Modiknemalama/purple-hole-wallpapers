@@ -13,8 +13,8 @@ The repository's default main branch is still an older documentation/scene-prepa
 - The imported application source and xmake build are present on the integration branch.
 - A separate native Vulkan 1.2 + Xlib/XRandR smoke path exists and has passed target-device present/resize tests as recorded in docs/CHAT_HANDOFF.md.
 - The current linux-wallpaperengine executable still follows the upstream Sokol App/GFX and runtime Slang path. The native Vulkan helpers are not yet the main application renderer.
-- The production GARGANTUA renderer is not complete: no integrated Scene Render pipeline, HDR RGBA16F intermediate, separate Post pass, production descriptors or runtime LUT upload yet.
-- A native C++20 CPU reader for the GARG1DLT deflection and GARG1DMT disk-material LUT formats is under development on work/native-lut-binary-loader. It validates files before any GPU allocation; CI status is recorded in the associated pull request.
+- The production GARGANTUA renderer is not complete: no integrated Scene Render pipeline, HDR RGBA16F intermediate, separate Post pass, production descriptors or production shader reads. A standalone Vulkan owner for both 1D LUT images now exists on the development branch, but its target-device upload test remains pending.
+- Native C++20 CPU readers for GARG1DLT and GARG1DMT and a Vulkan 1D image uploader are under development on work/native-lut-binary-loader. CI covers the readers and uploader compile; live GPU format support/upload is not yet verified.
 
 ## Target architecture
 
