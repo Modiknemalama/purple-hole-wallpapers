@@ -274,20 +274,6 @@ The readers validate exact file length (including rejection of trailing bytes), 
 The full byte-offset table, index-to-impact/radius reconstruction, Vulkan format candidates and upload/lifetime constraints are documented in `docs/LUT_BINARY_FORMATS.md`. This is a CPU format contract only. There is still no C++ loader or Vulkan 1D image upload in the native application. The next C++ implementation must consume the entire file, validate it before GPU allocation, strip the header from the upload payload and query sampled/transfer-destination support for `VK_FORMAT_R32_SFLOAT` and `VK_FORMAT_R32G32B32A32_SFLOAT` 1D images. Preserve float32 in the first implementation.
 
  
-## 15. Remote native-source and CI re-check (2026-11-30)
-
-The current remote was re-inspected before native integration. All six published branch trees were read recursively at their current HEADs. None contains C/C++ files or an executable build descriptor (`xmake.lua`, `CMakeLists.txt`, or `Makefile`); the remote integration branch named in the handoff is not published. Therefore there is no real application source in this remote branch on which to implement the C++20 readers, Vulkan image upload or active Scene Render callsites. The Python reference and GLSL include must remain the only implementation claims until the native source is available.
-
-The newest observed PR #2 workflow was [Actions run #42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242). Its single `unit-tests` job succeeded: 46 Python tests passed in 13.158 s, `glslangValidator -V --target-env vulkan1.2` compiled the include fixture, and `spirv-val --target-env vulkan1.2` accepted the module. The fixture still does not represent the real Scene Render fragment entry point, Vulkan descriptors, staging upload, image lifetime, or GPU execution.
-
-No source implementation, native build, GPU validation, screenshot comparison or performance measurement was performed in this checkpoint. The next valid implementation step is to obtain the existing local integration source tree and inspect its actual owners/callsites. Do not substitute a new demo or restore the legacy volume raymarch.
-
-
-## Native-source availability clarification — 2026-11-30
-
-Earlier statements that this remote prototype branch contains no C++ loader or Scene Render integration describe this branch's contents only. The user confirms that the actual project has an imported 497-file C++20/xmake source tree in a separate local integration branch, later merged with the analytic prototype (58efff8, user-reported short SHA). The local merged tree has not yet been fetched in this session. Do not interpret remote branch absence as project source absence; use docs/NATIVE_RUNTIME_SOURCE_MAP.md to prepare, then inspect the exact local integration HEAD before implementing.
-
-
 ## 16. Generator parameter validation — 2026-11-30
 
 The offline material-profile generator now validates that every scalar material parameter is finite before doing the expensive azimuth/phase sampling or writing output: seed, color mix, inner/outer radius, scale-height base/slope, alpha scale and maximum alpha. This closes a real CLI edge case where `--color-mix nan` could otherwise propagate NaN into the generated float32 payload.
@@ -299,3 +285,12 @@ Regression coverage:
 - an actual CLI invocation with `--color-mix nan`, which must fail and must not create the output file.
 
 GitHub Actions run [#55](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46471927967) passed all 48 Python tests in 11.046 s, compiled the Vulkan 1.2 helper-include fixture, and passed `spirv-val`. The tested source/test commit is `f71f1f4931950595f770947cd213caa4fa60b1ca4`; the following `9f4d1f30bd310d96d51be985f7156a795b619f08` commit only removed whitespace from the test file. This still does not represent a native C++ build or GPU execution.
+
+
+## 17. Native-source integration checkpoint — 2026-12-01
+
+The published integration branch contains the imported C++20/xmake application and the native Vulkan/Xlib smoke scaffolding. Earlier statements that the integration source was not published are historical and superseded.
+
+The current feature branch work/native-lut-binary-loader selectively ports the analytic prototype improvements rather than merging the divergent PR #2 history. Its additions include the material LUT generator, strict Python binary readers, expanded quadrature/transfer tests, a fuller GLSL include fixture, and a native C++20 CPU decoder for GARG1DLT/GARG1DMT.
+
+The Gaussian-coordinate CPU results remain finite-corpus estimates, not global worst-case error or GPU cost bounds. No production Scene Render shader, Vulkan upload/descriptors, GPU timings, screenshot A/B or material-LUT runtime sampling has been implemented. Preserve the old disk volume raymarch only as a visual reference; do not restore it for disk thickness.
