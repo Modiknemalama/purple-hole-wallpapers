@@ -115,6 +115,8 @@ A synthetic, fixed-cost workload with 3 chromatic samples + 8 glow samples + 16 
 
 The Scene pass uses the current analytic diagnostic shader and strict file-based GARG1DLT/GARG1DMT decoders. The benchmark LUT is calibrated to the actual probe camera vector (19.8, 3.84, -13.57), whose length is approximately 24.3090621. This is deliberately not rounded to 24.0: the impact-parameter helper uses the length of that camera vector. The default benchmark LUT profile uses fewer samples/steps to reduce offline setup time; production uses generator defaults. The LUT metadata is checked against the benchmark's Scene UBO contract before upload.
 
+The diagnostic probe freezes the fallback material camera position rather than executing the SceneScript camera/parallax animation. SceneScript varies cameraDistance around 24 scene units; the fixed LUT radius here is therefore a benchmark calibration for this frozen camera pose, not a claim that the final animated scene has a constant observer radius. When typed runtime SceneState is integrated, camera/LUT radius agreement must be revisited alongside the animation.
+
 This harness provides useful comparative GPU timings for the current analytic diagnostic shader. It does not constitute visual acceptance, a benchmark of the complete wallpaper application, or final-scene performance. The current shader's background mapping and scene-detail layers still require integration and visual validation.
 
 ## Result layout
