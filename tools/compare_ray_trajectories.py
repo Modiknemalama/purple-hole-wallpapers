@@ -394,6 +394,11 @@ def build_report_rows(profile: dict[str, Any] | None = None) -> list[dict[str, A
             "legacy_termination": legacy["termination"],
             "legacy_steps": legacy["steps"],
             "legacy_min_radius": legacy["min_radius"],
+            "schwarzschild_turn_radius": (
+                generate_deflection_lut.turning_radius(
+                    result["impact"], settings["mass"]
+                ) if broken["status"] == "escape" else None
+            ),
             "broken_turn_radius": broken.get("turn_radius"),
             "legacy_crossings": _format_crossings(old_crossings),
             "broken_crossings": _format_crossings(new_crossings),
@@ -421,18 +426,22 @@ def main() -> int:
     print("Crossing radii are XZ radii where the ray intersects the disk midplane y=0.")
     print()
     header = (
-        "ray", "impact", "legacy", "steps", "legacy minR", "broken bendR",
-        "legacy disk r", "broken disk r", "far Δr", "bend Δθ"
+        "ray", "impact", "legacy", "steps", "legacy minR", "GR turnR",
+        "broken bendR", "legacy disk r", "broken disk r", "far Δr", "bend Δθ"
     )
-    print("{:<27} {:>8} {:>12} {:>5} {:>11} {:>12} {:>19} {:>19} {:>8} {:>9}".format(*header))
+    print("{:<27} {:>8} {:>12} {:>5} {:>11} {:>9} {:>12} {:>19} {:>19} {:>8} {:>9}".format(*header))
     for row in build_report_rows(profile):
         far_error = "-" if row["far_crossing_error"] is None else f'{row["far_crossing_error"]:.3f}'
         bend_error = "-" if row["bend_angle_error"] is None else f'{row["bend_angle_error"]:.4f}'
+        gr_turn = (
+            "-" if row["schwarzschild_turn_radius"] is None
+            else f'{row["schwarzschild_turn_radius"]:.3f}'
+        )
         turn_radius = "-" if row["broken_turn_radius"] is None else f'{row["broken_turn_radius"]:.3f}'
         print(
             f'{row["label"]:<27} {row["impact"]:>8.3f} '
             f'{row["legacy_termination"]:>12} {row["legacy_steps"]:>5d} '
-            f'{row["legacy_min_radius"]:>11.3f} {turn_radius:>12} '
+            f'{row["legacy_min_radius"]:>11.3f} {gr_turn:>9} {turn_radius:>12} '
             f'{row["legacy_crossings"]:>19} {row["broken_crossings"]:>19} '
             f'{far_error:>8} {bend_error:>9}'
         )
