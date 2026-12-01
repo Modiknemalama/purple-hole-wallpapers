@@ -203,7 +203,7 @@ void main() {
     vec3 background = gargSceneBackground(backgroundDirection, phase);
     radiance += transmittance * background;
 
-    float ringDistance = abs(impact - bCritical * 1.28);
+    float ringDistance = abs(verifiedImpact - bCritical * 1.28);
     float photonRing = exp(-ringDistance * ringDistance * 18.0);
     vec3 ringTint = vec3(0.28, 0.09, 0.68) * (1.0 - scene.viewportPhase.w * 0.18)
                   + vec3(0.08, 0.62, 0.82) * scene.viewportPhase.w * 0.18;
