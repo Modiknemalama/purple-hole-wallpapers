@@ -1,6 +1,6 @@
 # GARGANTUA 1D LUT binary formats
 
-Status: version-1 CPU file contract and strict Python readers are implemented. The native C++ loader and Vulkan image upload are not implemented yet.
+Status: version-1 CPU format contract, strict Python readers, and a native C++20 CPU decoder are implemented on work/native-lut-binary-loader. Vulkan image upload, descriptors and production shader callsites remain unimplemented.
 
 ## Common rules
 
@@ -185,13 +185,18 @@ The strict reference implementation currently performs these checks in decode_de
 This document and the Python decoder define a version-1 CPU contract. They do **not** implement a C++ loader, Vulkan image creation, descriptors or shader callsites. The next native integration must read this document and mirror its validation before uploading assets. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
 
  
-## Native integration availability checkpoint — 2026-11-30
-
-All six currently published GitHub branches were inspected recursively. None contains C/C++ source files or an application build entry point, and the known `integration/upstream-azpepoze-dbc43d6` branch is not published. Consequently this document remains a binary-format contract plus strict Python reference reader; there is no C++ decoder or Vulkan upload implementation to audit yet.
-
-The latest observed PR #2 CI is [run #42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242): 46 Python tests passed, the Vulkan 1.2 include fixture compiled, and `spirv-val` passed. No native binary has been loaded, no GPU resource has been allocated, and no format-support result for the user's RX 5600 XT has been collected. Preserve the existing requirement: parse and validate the entire file and all payload values before any future Vulkan allocation.
 
 
-## Native source access clarification — 2026-11-30
+## Native C++ CPU reader — implementation branch checkpoint
 
-This document's statement that no C++ reader or Vulkan upload exists refers to the published analytic prototype revision inspected here. The user confirms that the overall project already contains the imported native C++20/xmake source tree locally, but that integration branch is not published. The exact merged local tree has not yet been inspected, so the presence/absence of a C++ LUT reader inside it remains to be verified rather than inferred. Once accessible, implement the readers in that existing runtime and test structure; do not create a separate demo or re-import upstream.
+The branch work/native-lut-binary-loader adds:
+
+- src/app/graphics/vulkan/lut_binary.h and lut_binary.cpp — explicit little-endian v1 decoders and filesystem loaders for both formats.
+- tests/lut_binary_reader.cpp — valid-file, malformed-header, invalid-domain, truncation/trailing-data and non-finite/negative payload checks.
+- tools/test_lut_binary_reader.sh — standalone C++20 test runner used by CI.
+
+The reader decodes into a temporary result and only publishes the output object after the complete header and payload pass validation. It does not allocate Vulkan resources. The .cpp is included by the current xmake source glob, so the main target will compile it as part of the existing source set; this does not mean the complete main application target has already been built successfully.
+
+The PR also ports the tested material-LUT generator, strict Python reference decoder, extended math/transfer tests, and the directional-source GLSL fixture. Their CI results must be checked on this feature branch before merge.
+
+Next step after acceptance: query the selected physical device for 1D optimal-tiled sampled + transfer-destination support for R32_SFLOAT and R32G32B32A32_SFLOAT, then implement staging upload and image/view/sampler lifetime. No generated binary assets are committed at this stage.
