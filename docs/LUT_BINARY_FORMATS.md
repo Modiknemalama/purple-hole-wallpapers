@@ -1,6 +1,6 @@
 # GARGANTUA 1D LUT binary formats
 
-Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Both 1D formats have passed a 10-second RX 5600 XT Synchronization Validation upload smoke (604 presents, 0 validation errors and 0 warnings). Descriptor integration and production shader sampling remain unimplemented.
+Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Both 1D formats passed a 10-second RX 5600 XT Synchronization Validation upload smoke (604 presents, 0 validation errors and 0 warnings). A fixed Scene Render descriptor-set/UBO owner is now implemented but its latest CI/target checks and shader sampling remain pending.
 
 ## Common rules
 
@@ -182,7 +182,7 @@ The strict reference implementation currently performs these checks in decode_de
 
 ## Implementation boundary
 
-This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs, does not parse file headers, and does not create descriptors or production shader callsites. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
+This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs and does not parse file headers. A separate VulkanSceneDescriptors owner now binds the two image views/sampler plus a fixed per-frame UBO, but the sets are not yet bound to a graphics pipeline or production shader callsite. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
 
  
 
