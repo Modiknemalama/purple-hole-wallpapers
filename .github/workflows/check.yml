@@ -38,6 +38,12 @@ jobs:
         run: bash tools/test_vulkan_lut_textures.sh
       - name: Compile analytic GLSL and validate SPIR-V
         run: xmake validate-shaders
+      - name: Compile and validate Scene Render descriptor GLSL contract probe
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Isrc -Iscene/shaders/singularity tools/tests/shaders/scene_render_descriptor_probe.vert -o "$RUNNER_TEMP/scene_render_descriptor_probe.vert.spv"
+          glslangValidator -V --target-env vulkan1.2 -Isrc -Iscene/shaders/singularity tools/tests/shaders/scene_render_descriptor_probe.frag -o "$RUNNER_TEMP/scene_render_descriptor_probe.frag.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/scene_render_descriptor_probe.vert.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/scene_render_descriptor_probe.frag.spv"
       - name: Compile and validate full analytic disk helper fixture
         run: |
           glslangValidator -V --target-env vulkan1.2 -Iscene/shaders/singularity tools/tests/shaders/analytic_disk_include_test.frag -o "$RUNNER_TEMP/analytic_disk_include_test.spv"
