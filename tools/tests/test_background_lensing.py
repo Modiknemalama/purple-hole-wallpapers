@@ -99,6 +99,9 @@ class BackgroundLensingTests(unittest.TestCase):
         )
         self.assertIn("gargSceneBackground(backgroundDirection, phase)", scene)
         self.assertNotIn("gargSceneBackground(rayDirection, phase)", scene)
+        self.assertIn("gargStarfield(normalize(direction), phase) * 0.82", scene)
+        self.assertIn("GARG_BACKGROUND_SEED = 7.3", scene)
+        self.assertIn("GARG_CLUSTER_CORE", scene)
 
 
 if __name__ == "__main__":
