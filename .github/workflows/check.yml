@@ -32,6 +32,8 @@ jobs:
         run: xmake check
       - name: Python reference math tests
         run: python3 -m unittest discover -s tools/tests -v
+      - name: Native C++ LUT binary reader tests
+        run: bash tools/test_lut_binary_reader.sh
       - name: Compile analytic GLSL and validate SPIR-V
         run: xmake validate-shaders
       - name: Compile and run native Xlib platform tests
