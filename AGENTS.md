@@ -30,7 +30,9 @@ This repository is a single-scene Linux wallpaper renderer fork in active develo
 - Do not change raymarch/post visual mathematics during the Vulkan API port unless the task explicitly asks for a visual change.
 - Current user-approved visual refactor: replace runtime raymarching for lensing and disk thickness with a 1D impact-parameter deflection LUT and analytic disk integration. Keep two passes and preserve the separate post pass; retain the old raymarch shader as an A/B reference until validated.
 - Keep one HDR RGBA16F Scene Render image per frame slot. The separate Post pass must sample the same frame slot's HDR image; never cross-pair in-flight frames. Scene→Post dependencies must cover whole-image reads; do not use framebuffer-local BY_REGION scope for arbitrary texture sampling.
-- The current presenter and fullscreen LUT probe are diagnostic/clear-only infrastructure, not the production Scene Render or Post renderer.
+- Analytic disk core must use the ordered CPU-reference Gaussian-coordinate quadrature; do not collapse a whole annulus interval to one midpoint. Keep the node ordering increasing in path distance for either sign of d.y and carry one T across all intervals and both legs.
+- The current presenter has an opt-in analytic Scene→HDR→Post→swapchain smoke path. It is not yet attached to the main application lifecycle; the main executable still uses upstream Sokol/Slang.
+- Keep the smooth analytic core in `scene_analytic.frag` and `analytic_disk_quadrature.glsl` paired with the CPU reference. Preserve ordered nodes and one transmittance across all intervals and both broken-ray legs.
 - Do not silently replace RGBA16F with RGBA8.
 - Never assume fullscreen equals maximized. Pause policy requires both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT.
 - Do not claim source import, build, runtime, screenshot capture or test success without direct evidence.
@@ -59,7 +61,7 @@ This repository is a single-scene Linux wallpaper renderer fork in active develo
 ## Current repository source boundary
 
 - The active integration branch is published as integration/upstream-azpepoze-dbc43d6 and contains the pinned imported C++20/xmake source tree. The default main branch remains an older docs/scene-preparation line; do not confuse the two.
-- The working branch work/native-lut-binary-loader is a review branch based on the integration branch. It adds CPU-side readers for GARG1DLT/GARG1DMT, native Vulkan LUT uploads, two-frame UBO/descriptors, target-GPU-tested diagnostic LUT sampling, per-frame HDR RGBA16F Scene targets, per-frame Post descriptors and an opt-in diagnostic Scene→Post two-pass pipeline. It is not merged into integration until PR #5 is reviewed.
-- CI run #133 passed the full suite, including the legacy presenter link, HDR extent tests and Post shader/SPIR-V/two-pass harness compile. The new RGBA16F allocation and Scene→Post execution still require a local target-GPU run.
+- The working branch `work/native-lut-binary-loader` is a review branch based on integration. It adds strict LUT readers, Vulkan 1D uploads, two-frame descriptors/UBOs, HDR RGBA16F targets, Post descriptors, and an analytic Scene→Post smoke shader. It is not merged into integration; PR #5 remains Draft.
+- CI run [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed the full checks, including analytic Scene/Post GLSL and SPIR-V plus two-pass harness compile/link. Target-GPU allocation/rendering and GPU/CPU numeric comparison remain pending.
 - The main linux-wallpaperengine executable still uses the upstream Sokol App/GFX and runtime Slang path. Native Vulkan/Xlib owners and probes remain separate from the production application renderer.
 - Do not infer the workstation clone's branch, HEAD or dirty state from GitHub. Inspect the local target clone before any local build or destructive action.
