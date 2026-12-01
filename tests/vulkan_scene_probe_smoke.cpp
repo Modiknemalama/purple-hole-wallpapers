@@ -240,8 +240,29 @@ int main(int argc, char** argv) {
         Event event;
         while (platform.pollEvent(event)) {
             if (event.type == EventType::Resized) {
-                ++resize_events;
-                presenter.notifyResize("X11 ConfigureNotify during Scene probe");
+                const bool extent_changed =
+                    event.width <= 0 || event.height <= 0 ||
+                    static_cast<std::uint32_t>(event.width) != presenter.extent().width ||
+                    static_cast<std::uint32_t>(event.height) != presenter.extent().height;
+                if (extent_changed) {
+                    ++resize_events;
+                    std::cout << "[X11] Window extent changed to " << event.width << 'x'
+                              << event.height << '\n';
+                    presenter.notifyResize("X11 ConfigureNotify during Scene probe");
+                } else {
+                    std::cout << "[X11] Ignoring no-op ConfigureNotify (extent unchanged: "
+                              << event.width << 'x' << event.height << ").\n";
+                }
+            } else if (event.type == EventType::OutputChanged) {
+                std::cout << "[X11] Output geometry changed to " << event.width << 'x'
+                          << event.height
+                          << "; waiting for the actual window ConfigureNotify.\n";
+            } else if (event.type == EventType::OutputUnavailable) {
+                std::cerr << "[FAIL] Selected output unavailable: " << platform.lastError() << '\n';
+                success = false;
+                break;
+            } else if (event.type == EventType::CloseRequested) {
+                break;
             }
         }
 
