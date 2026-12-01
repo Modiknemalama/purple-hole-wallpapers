@@ -1,6 +1,6 @@
 # Native Vulkan benchmark harness
 
-Status: the 12-variant sweep and focused three-repeat retest completed on the RX 5600 XT on 2026-12-01. Synchronization Validation activation is confirmed for both sessions; the original 70% `minimal` Post spike did not reproduce. These are diagnostic GPU timings, not visual or full-application acceptance. The benchmark loads generated benchmark-profile GARG1DLT/GARG1DMT files through the native C++ readers; it does not integrate production assets into the main application's startup.
+Status: the 12-variant sweep and focused three-repeat retest completed on the RX 5600 XT on 2026-12-01. Synchronization Validation activation is confirmed for both sessions; the original 70% `minimal` Post spike did not reproduce. These are diagnostic GPU timings, not visual or full-application acceptance. The benchmark loads generated benchmark-profile GARG1DLT/GARG1DMT files through the native C++ readers; it does not integrate production assets into the main application's startup. These measurements were collected before the recent bent-background routing and active legacy starfield port, so they do not include the current starfield shader cost. Repeat Scene timings after the updated shader passes CI and target-GPU visual review.
 
 ## First full target-device run — 2026-12-01
 
