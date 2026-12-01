@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
         std::cout << "Vulkan validation warnings: " << validation_warnings << '\n';
         if (validation_errors != 0 || validation_warnings != 0) success = false;
         if (success) {
-            std::cout << "Vulkan Scene Render LUT sampling probe: passed.\n";
+            std::cout << "Vulkan Scene Render + Post two-pass probe: passed.\n";
             return 0;
         }
         return 1;
@@ -144,7 +144,7 @@ int main(int argc, char** argv) {
     XlibPlatform::Config platform_config;
     platform_config.output_name = options.output_name;
     platform_config.window_title =
-        "GARGANTUA-Delta9 Vulkan Scene Render LUT sampling probe";
+        "GARGANTUA-Delta9 Vulkan Scene Render + Post two-pass probe";
     std::string error;
     if (!platform.initialize(platform_config, error)) {
         std::cerr << "[FAIL] XlibPlatform::initialize: " << error << '\n';
@@ -225,11 +225,11 @@ int main(int argc, char** argv) {
     }
 
     if (!scene_targets.initialize(vulkan, presenter.extent(), error)) {
-        std::cerr << "[FAIL] VulkanSceneRenderTargets::initialize: " << error << '\\n';
+        std::cerr << "[FAIL] VulkanSceneRenderTargets::initialize: " << error << '\n';
         return cleanup(false);
     }
     if (!post_descriptors.initialize(vulkan, scene_targets, error)) {
-        std::cerr << "[FAIL] VulkanPostDescriptors::initialize: " << error << '\\n';
+        std::cerr << "[FAIL] VulkanPostDescriptors::initialize: " << error << '\n';
         return cleanup(false);
     }
     std::cout << "[OK]   Created two Post descriptor sets for matching HDR frame slots.\\n";
@@ -249,13 +249,13 @@ int main(int argc, char** argv) {
     if (!scene_probe.initialize(vulkan, scene_targets.renderPass(),
                                 scene_descriptors.layout(),
                                 options.vertex_spirv, options.fragment_spirv, error)) {
-        std::cerr << "[FAIL] Scene Render diagnostic pipeline: " << error << '\\n';
+        std::cerr << "[FAIL] Scene Render diagnostic pipeline: " << error << '\n';
         return cleanup(false);
     }
     if (!post_probe.initialize(vulkan, presenter.renderPass(),
                                post_descriptors.layout(),
                                options.vertex_spirv, options.post_fragment_spirv, error)) {
-        std::cerr << "[FAIL] Post diagnostic pipeline: " << error << '\\n';
+        std::cerr << "[FAIL] Post diagnostic pipeline: " << error << '\n';
         return cleanup(false);
     }
 
@@ -270,7 +270,7 @@ int main(int argc, char** argv) {
             scene_sets, post_probe.pipeline(), post_probe.pipelineLayout(),
             post_sets, error)) {
         std::cerr << "[FAIL] VulkanPresenter::setDiagnosticTwoPassPipelines: "
-                  << error << '\\n';
+                  << error << '\n';
         return cleanup(false);
     }
 
@@ -305,14 +305,14 @@ int main(int argc, char** argv) {
                         !scene_targets.resize(
                             VkExtent2D{static_cast<std::uint32_t>(event.width),
                                        static_cast<std::uint32_t>(event.height)}, error)) {
-                        std::cerr << "[FAIL] VulkanSceneRenderTargets::resize: " << error << '\\n';
+                        std::cerr << "[FAIL] VulkanSceneRenderTargets::resize: " << error << '\n';
                         success = false;
                         break;
                     }
                     if (event.width > 0 && event.height > 0 &&
                         !post_descriptors.updateSceneTargets(scene_targets, error)) {
                         std::cerr << "[FAIL] VulkanPostDescriptors::updateSceneTargets: "
-                                  << error << '\\n';
+                                  << error << '\n';
                         success = false;
                         break;
                     }
