@@ -1,6 +1,6 @@
 # Analytic disk integration audit
 
-Status: CPU-reference design plus an initial GLSL Scene Render implementation. The analytic Scene→HDR→Post smoke now executes on the RX 5600 XT with two RGBA16F targets and zero Vulkan validation errors/warnings. Real LUT assets, visible background lensing, GPU/CPU numerical agreement, production image validation and per-pass GPU timings remain pending.
+Status: CPU-reference design plus an initial GLSL Scene Render implementation. The target RX 5600 XT has executed the diagnostic Scene→RGBA16F HDR→Post path with synthetic LUTs (30 seconds, 1805 FIFO presents, zero validation errors/warnings). A concurrent coarse `amdgpu_top` sample reported GFX 6% average / 13% max and Memory 1.8% average / 4% max over a 36-second window that included startup and idle tail. Per-pass GPU timings, real LUT assets, verified background lensing, CPU/GPU numerical agreement and final image acceptance remain pending.
 
 ## Implementation checkpoint — 2026-12-01 — Initial analytic GLSL Scene core
 
@@ -26,9 +26,11 @@ The first RX 5600 XT two-pass smoke exposed three independent reasons why the ou
 2. **Background is not remapped.** `scene_analytic.frag` calls `gargSceneBackground(rayDirection, phase)` even when `gargBuildBrokenRay()` has produced a deflected `outgoingDirection`. The latter currently affects the outgoing disk-integration leg, not the background lookup. The visible stars/nebula therefore remain on the unbent camera ray. Implement the asymptotic/background direction mapping and validate its sign with a coordinate test before visual tuning.
 3. **Synthetic flat disk material.** The harness fills every material entry with the same `{K,S0.r,S0.g,S0.b}={0.25,0.12,0.20,0.35}`. This intentionally removes radial heat/color/opacity changes. The current smooth core also omits legacy grooves, turbulence, arcs, meteors and holographic effects. The photon-ring contribution is a Gaussian visual heuristic, not a full lensed higher-order image.
 
-### Performance is not yet measured
+### Device activity sampled; per-pass GPU time remains unmeasured
 
-The harness reports 604 presents over 10 seconds while using FIFO. That is approximately the display's 60 Hz pacing, not a GPU-time or utilization result. The two Scene HDR images at 1056×594/RGBA16F occupy about 9.57 MiB combined. This target allocation is not, by itself, evidence of high VRAM pressure.
+The latest live run `tools/test_vulkan_scene_probe.sh --seconds 30 --output HDMI-A-0` presented 1805 frames over 30 seconds (~60.17 FPS) using FIFO. This is still refresh-paced rather than an uncapped throughput benchmark. Two Scene HDR images at 1056×594/RGBA16F occupy about 9.57 MiB combined; that allocation alone is not evidence of high VRAM pressure.
+
+A concurrent `amdgpu_top --json -s 500 -n 72` monitor produced 72 samples over about 36 seconds: GFX average 6%, P95 12%, maximum 13%; Memory average 1.8%, P95 3%, maximum 4%. The monitor starts before the test and ends after the 30-second probe, so it includes compile/startup and idle-tail activity. These are coarse device-global activity counters, not per-process or per-pass timing, and they do not directly explain a different desktop task-manager percentage. Do not treat them as Scene or Post GPU milliseconds.
 
 The likely shader cost centre is the fragment-stage quadrature: for each valid broken ray, both legs can test up to two annulus intervals; each interval is split into as many as 12 radial bands; each band can use up to four subdivisions; steep subdivisions can contain up to four transformed sections with three Gauss nodes each. Those are loop bounds, not an observed per-pixel node count. The shader also performs LUT sampling, radius/height evaluation and directional tint/beaming for each accepted node. No Vulkan timestamp queries or per-pass GPU measurements have been collected yet. Add independent Scene and Post timestamp queries, record hit/miss cases and observed node counts, then optimize only against a CPU-reference error budget.
 

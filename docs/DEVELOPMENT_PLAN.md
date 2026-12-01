@@ -1,43 +1,45 @@
 # План разработки Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — First RX 5600 XT Scene→HDR→Post smoke passed
+## Current checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample
 
-The first live target-device run of the analytic Scene shader through the native two-pass harness has passed Vulkan validation. This is an infrastructure/initial-core milestone, not visual acceptance of GARGANTUA-Δ9.
+### Implemented and exercised on the target GPU
 
-### Implemented and exercised
+- `scene/shaders/singularity/scene_analytic.frag` now executes as the Scene Render fragment shader in the standalone native two-pass harness. It builds camera rays, applies critical-impact capture, samples the deflection LUT, constructs the bounded broken-ray approximation, and calls analytic disk quadrature on both straight legs.
+- `analytic_disk_quadrature.glsl` carries ordered Gaussian-coordinate nodes and one front-to-back transmittance through disk intervals and both broken-ray legs.
+- Two frame-slot `RGBA16F` Scene targets were created at 1056×594 (55% of 1920×1080); matching Post descriptor sets sampled the corresponding frame-slot image; the separate Post pass wrote to the swapchain.
+- Latest user command: `bash tools/test_vulkan_scene_probe.sh --seconds 30 --output HDMI-A-0`. Result: 1805 presents/30 s (~60.17 FPS), FIFO `B8G8R8A8_UNORM` swapchain, 0 swapchain recreations, 0 X11 resize events, 0 Vulkan validation errors and 0 warnings; exit code 0.
+- The exact remote feature HEAD reviewed during this checkpoint is `1c06aff8c84547148005675e121607e858c4a5bb`. PR #5 remains open/Draft; latest Actions run [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273) passed.
 
-- `scene/shaders/singularity/scene_analytic.frag` executes as the Scene Render fragment shader in the smoke harness. It builds camera rays, applies the critical-impact capture boundary, samples the deflection LUT, constructs the bounded broken-ray approximation, and calls the analytic disk quadrature on the two straight legs.
-- `analytic_disk_quadrature.glsl` carries ordered Gaussian-coordinate nodes and a shared front-to-back transmittance through the disk intervals and both legs.
-- Two per-frame `RGBA16F` Scene targets were created at 1056×594 (55% of 1920×1080); matching Post descriptor sets sampled the corresponding frame-slot image; the separate Post pass wrote to the swapchain.
-- User target run on AMD Radeon RX 5600 XT / RADV NAVI10 reported `B8G8R8A8_UNORM`, FIFO, 604 presents over 10 seconds, zero swapchain recreations, zero X11 resize events, zero Vulkan validation errors and zero warnings.
-- Current PR code CI full rerun [#148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46655045123) passed the compile/test workflow; it explicitly compiles and validates both Scene and Post SPIR-V and the two-pass harness.
+### Coarse GPU activity sample — not a timing benchmark
 
-### What the current image does not prove — and why lensing is not visible yet
+A concurrent `amdgpu_top --json -s 500 -n 72` stream was summarized after 72 samples (500 ms each):
 
-The test is still labelled diagnostic because it is a standalone smoke harness, not the production application. It does execute `scene_analytic.frag`; however, the C++ test supplies synthetic data:
+| Metric | Average | P95 | Maximum |
+|---|---:|---:|---:|
+| GFX activity | 6% | 12% | 13% |
+| Memory activity | 1.8% | 3% | 4% |
 
-- Deflection LUT: 16 samples generated as `index * 0.001`, spanning only 0–0.015 radians. This is not the generated physical lensing table.
-- Material LUT: all 16 entries are identical `{0.25, 0.12, 0.20, 0.35}`, so there is no radial material profile.
-- The shader currently computes the background with the original `rayDirection`. The deflected `outgoingDirection` is used for the outgoing disk leg, but not to remap the stars/nebula behind the black hole. Therefore the background has no gravitational lens distortion.
-- The photon-ring highlight is a simple impact-parameter Gaussian, not a computed higher-order image.
-- The smooth core intentionally lacks the original high-frequency grooves, turbulent disk detail, arcs, meteors, holographic sweep and other visual overlays.
-- Production LUT file loading and integration into the main wallpaper application's frame lifecycle are still absent.
+The monitor ran for about 36 seconds around a 30-second live probe. It started before the test and finished afterward, so the aggregate includes startup/compile and idle-tail samples as well as the actual run. These figures are device-global activity percentages, not process attribution and not GPU pass duration. They do not directly reconcile the roughly 20% desktop task-manager display, which may represent a different engine or sampling window. FIFO presentation at about 60 Hz also caps the observed frame rate and is not an uncapped performance result.
 
-### Performance status
+### What the current image and test still do not prove
 
-The 604-frame count is consistent with FIFO/vsync at roughly 60 Hz; it does not measure GPU utilization or shader execution time. The two 1056×594 RGBA16F images use about 9.57 MiB combined, so the intermediate-target allocation alone is not a large VRAM footprint. The nested, per-fragment disk quadrature is the likely computation hotspot, but no GPU timestamp measurements exist yet.
+- The smoke still uses synthetic in-memory data: 16 deflection entries from 0 to 0.015 radians and a flat material LUT. It does not load generated production `GARG1DLT` / `GARG1DMT` files.
+- `scene_analytic.frag` still samples the background using the original `rayDirection` rather than a verified lensed/asymptotic direction. The stars/nebula therefore are not yet gravitationally remapped.
+- The photon-ring term is a visual Gaussian heuristic, not a full higher-order image. The smooth core still omits legacy grooves, turbulence, arcs, meteors and holographic overlays.
+- This is a standalone diagnostic harness, not the production wallpaper application. The main executable still uses the upstream Sokol App/GFX and runtime Slang path.
+- There are no Vulkan GPU timestamp queries yet. The monitor cannot distinguish Scene from Post or produce GPU milliseconds. CPU/GPU quadrature agreement, final screenshots/A-B, real assets and application integration are also pending.
 
-### Next work
+### Next work — ordered
 
-1. Feed the smoke harness real generated/decoded deflection and material LUT assets and validate their metadata against the fixed Scene UBO.
-2. Implement and verify background lens remapping using the correct deflected/asymptotic ray direction. First use a high-contrast coordinate/star test background to validate bend orientation and strength.
-3. Add deterministic image capture and A/B comparison with the legacy scene; then port selected old detail layers separately. Keep volumetric raymarching disabled.
-4. Add Vulkan timestamp queries for Scene and Post separately. Profile representative disk-hit and disk-miss rays at several Scene scales before claiming performance.
-5. Compare GPU quadrature against the CPU reference, record observed/worst-case node counts, and reduce duplicated per-node calculations and loop bounds where the error budget permits.
-6. Integrate the validated native Scene/Post path into the application lifecycle. Only after the native app builds/runs should Sokol/Slang and unused upstream runtime pieces be removed in controlled stages.
+1. **Measure per-pass GPU time.** Add Vulkan timestamp query pairs around Scene Render and Post; use per-frame-slot query resources and collect only after the matching fence signals. Respect `timestampValidBits` / `timestampPeriod`, handle wraparound, skip warm-up and print aggregate GPU milliseconds (median/P95/max), not per-frame output. Do not stall the queue with device-idle waits for every frame.
+2. **Profile scale sensitivity.** First measure the current 55% Scene target; then compare selected 70% and 100% scales while keeping Post at output resolution. Separate Scene time from Post time.
+3. **Load real LUT binaries.** Generate and decode the actual deflection/material tables, validate file headers/physical metadata against the fixed Scene UBO, and feed the payloads through the existing native readers/uploader. Do not add binary assets to the repository until the runtime asset path and defaults are fixed.
+4. **Fix background lens mapping.** Derive the outgoing/asymptotic direction consistently with the bounded broken ray, then verify bend sign and orientation against a high-contrast coordinate/star field before visual tuning.
+5. **Validate analytic integration.** Compare GLSL results against the CPU reference corpus for vertical, shallow, steep and negative-vertical rays, both annulus intervals and both broken-ray legs. Record observed node counts; optimize only within a documented numerical error budget.
+6. **Restore visual detail in layers.** Capture deterministic output and A/B it against the legacy scene, then add selected grooves/turbulence, arcs, meteors and holographic sweeps as separately bounded layers. Do not restore volumetric raymarching for disk thickness.
+7. **Integrate into the application.** Connect the native Scene/Post path, LUT assets and typed SceneState to the imported application lifecycle. Only after a successful native application build/run remove Sokol/Slang and unused upstream features in controlled stages.
 
 
----
 
 ## Historical checkpoint — 2026-12-01 — Swapchain synchronization and present fences
 

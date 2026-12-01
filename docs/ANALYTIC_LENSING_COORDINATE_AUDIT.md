@@ -1,6 +1,6 @@
 # Analytic lensing coordinate audit
 
-Status: source-level mathematical correction for the standalone LUT prototype. The current GitHub Actions suite passes 46 Python tests, including strict version-1 readers for both binary LUT formats and a CLI writer/reader smoke test. The same run compiles the shared analytic GLSL include through a Vulkan 1.2 fragment fixture; `spirv-val` accepts the result. Verified in run [#34](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46460343283) (17.917 s for the CPU suite, followed by GLSL/SPIR-V validation). This is not a GPU execution or native Scene Render test; no Vulkan descriptor/upload integration or screenshot A/B has been performed.
+Status: this document records the source-level coordinate and mass-normalization audit for the analytic lensing prototype. Its original 46-test Python/GLSL fixture result is historical. The later PR #5 branch adds native LUT readers/upload, descriptors and a diagnostic analytic Scene→HDR→Post shader path; the RX 5600 XT has executed that path with synthetic LUTs. This does not yet validate the production LUT profile, full ray/background coordinate mapping, CPU/GPU numerical equivalence or final screenshot A/B.
 
 ## Scene values found in the legacy source
 

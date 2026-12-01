@@ -1,6 +1,19 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01
+## Current checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample
+
+### Latest target run and device-activity sample — 2026-12-01
+
+The user completed the 30-second live two-pass analytic Scene → HDR → Post probe and a concurrent amdgpu_top sample on the RX 5600 XT.
+
+- Command: `bash tools/test_vulkan_scene_probe.sh --seconds 30 --output HDMI-A-0`.
+- The harness compiled and SPIR-V-validated the Scene and Post shaders, then executed `scene_analytic.frag` through the native two-pass diagnostic path.
+- Two per-frame `RGBA16F` HDR targets were created at 1056×594 (55% of 1920×1080); Post sampled the matching frame-slot target. Swapchain: `B8G8R8A8_UNORM`, FIFO.
+- Result: 1805 presents in 30 seconds (~60.17 FPS), 0 swapchain recreations, 0 X11 resize events, 0 Vulkan validation errors, 0 warnings, process exit code 0.
+- Concurrent monitor: `amdgpu_top --json -s 500 -n 72`, aggregated in memory and printed as a summary only. GFX: average 6%, P95 12%, maximum 13%. Memory: average 1.8%, P95 3%, maximum 4%. All 72 samples were parsed.
+- The monitor ran for about 36 seconds while the live test ran for 30 seconds. It began before the test command and remained active after the test; therefore its statistics include compile/startup and some idle tail, and are not an isolated 30-second test-only window.
+- These are device-global activity counters, not per-process attribution, GPU execution times, or separate Scene/Post timings. They do not directly reconcile the approximately 20% figure seen in the desktop task manager; the tools may report different engines or sampling windows.
+- No GPU timestamp queries exist in this probe yet. The 60 Hz FIFO frame count is pacing evidence, not a throughput benchmark.
 
 ### Remote review state
 
@@ -8,6 +21,9 @@
 - Base: `integration/upstream-azpepoze-dbc43d6`; feature branch: `work/native-lut-binary-loader`.
 - PR #5 remains open and Draft; the integration branch has not been modified by this work.
 - The branch selectively ports compatible analytic lensing/disk improvements from divergent PR #2. Do not merge PR #2 wholesale.
+- Current remote feature HEAD at this checkpoint: `1c06aff8c84547148005675e121607e858c4a5bb`; integration base HEAD: `8d1e70afa945bb88433710129db0fe86a874303d`.
+- Compare result: 176 commits ahead of integration, 0 behind. The PR branch is a review branch; do not merge it or move the integration branch as part of this documentation update.
+- Latest Actions run on the reviewed HEAD: [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273), completed successfully.
 - The user has now run the current analytic Scene → HDR → Post smoke on the RX 5600 XT. The pasted test log does not include `git rev-parse HEAD`; do not infer the exact local SHA or dirty state from it. The current local branch name was observed as `work/native-lut-binary-loader`. Preserve the worktree and verify the PR head before further local changes.
 
 ### Target machine and confirmed GPU milestones
@@ -48,7 +64,7 @@ The visible result is nevertheless expected to look much simpler than the origin
 
 **Target-GPU smoke result (user run, 2026-12-01):** the two-pass harness reported two RGBA16F targets at 1056×594, matching same-slot Post descriptors, `B8G8R8A8_UNORM` swapchain, FIFO presentation, 604 presented frames in 10 seconds, zero swapchain recreations, zero X11 resize events, zero Vulkan validation errors and zero warnings. This confirms target-device creation/use of the Scene→HDR→Post path and execution of the analytic Scene shader with the harness's synthetic LUTs. It does **not** establish final lensing, image quality, equivalence to the CPU quadrature corpus, production binary LUT loading, or application integration.
 
-**Performance boundary:** 604 presents over 10 seconds is consistent with the 60 Hz FIFO present limit; it is not a GPU-time or utilization measurement. The two HDR images occupy about 9.57 MiB total at 1056×594/RGBA16F. Scene shader cost is still unmeasured; GPU timestamp queries for Scene and Post are required before drawing conclusions.
+**Performance boundary:** the latest concurrent activity sample reports GFX 6% average / 12% P95 / 13% maximum and Memory 1.8% average / 3% P95 / 4% maximum over 72 samples at 500 ms. Because the 36-second sample spans the 30-second live test plus startup and idle tail, treat these only as coarse device-global activity. They do not measure shader duration, isolate this process, or explain a different task-manager engine graph. The two HDR images occupy about 9.57 MiB total at 1056×594/RGBA16F. Add per-pass Vulkan timestamp queries before judging Scene or Post cost.
 
 ### Other implemented native owners
 
@@ -74,12 +90,16 @@ The visible result is nevertheless expected to look much simpler than the origin
 
 ### Next actions
 
-1. Generate and load the real deflection/material LUT assets in the smoke instead of the synthetic 16-entry test arrays; validate the file metadata against the fixed scene UBO.
-2. Correct the lens mapping for the background: when the ray passes the lens, sample the sky using the properly derived deflected/asymptotic direction rather than the current unmodified `rayDirection`. Validate bend sign and orientation against a simple high-contrast star/coordinate background before restoring rich detail.
-3. Capture a deterministic target image and compare it with the original legacy scene. Then port selected disk grooves/turbulence, arcs, meteors and holographic layers separately; keep volumetric raymarching disabled.
-4. Add Vulkan timestamp queries around Scene and Post independently. The 604-frame FIFO result is not a performance benchmark. Profile representative hit/miss rays and compare GPU time at 55%, 70% and 100% Scene resolution.
-5. Compare GLSL quadrature against the CPU reference corpus (vertical, shallow, steep, negative vertical direction, both annulus intervals and both broken-ray legs). Record worst-case/observed node counts; optimize per-node work and nested loop bounds before adding more detail.
-6. Integrate actual decoded LUT files and fixed scene metadata into the native application lifecycle. Only after that application builds and runs, remove Sokol/Slang and unused upstream runtime pieces in controlled stages. Do not re-import upstream.
+1. Add Vulkan timestamp queries to the diagnostic two-pass harness, measuring Scene Render and Post independently. Keep query slots per frame in flight; read results only after the corresponding frame fence signals; avoid per-frame device-idle waits.
+2. Convert timestamp ticks to milliseconds using `timestampPeriod`, respect `timestampValidBits` and counter wrap, discard warm-up frames, and print aggregate median/P95/max (plus sample count) rather than per-frame logs.
+3. Run one instrumented target-GPU sample at the current 55% Scene scale. Then compare selected 70% and 100% Scene scales to separate Scene pixel cost from the full-resolution Post pass.
+4. Replace synthetic 16-entry LUT arrays with generated/decoded `GARG1DLT` and `GARG1DMT` assets in the probe. Validate file metadata against the Scene UBO. Do not commit generated binaries until the asset path and parameters are stable.
+5. Correct the background mapping so stars/nebula use the properly derived deflected/asymptotic direction; first verify bend sign/orientation with a high-contrast coordinate background.
+6. Compare GLSL quadrature against the CPU reference corpus, including negative vertical direction, shallow/steep paths, both annulus intervals and both broken-ray legs. Record observed node counts and optimize only against the numerical error budget.
+7. Capture deterministic output and compare against the legacy visual reference; add disk grooves/turbulence, arcs, meteors and holographic layers separately. Keep volumetric raymarching disabled.
+8. Integrate the verified Scene/Post owners into the existing application lifecycle. Only then proceed with staged Sokol/Slang removal; do not re-import upstream.
+
+
 
 ### Do not repeat
 
@@ -277,10 +297,9 @@ The descriptor implementation has not yet been confirmed by the user's target GP
 
 ### Next engineering steps
 
-1. Confirm current Actions for descriptor C++ compile, frame-loop link and the Scene Render descriptor GLSL probe.
-2. Run the updated frame-loop smoke once on RX 5600 XT with Synchronization Validation. Require both LUT upload lines, the new descriptor creation line, 0 validation errors/warnings and clean shutdown.
-3. Add a diagnostic graphics pipeline that binds set 0 and actually samples both 1D LUTs. Keep it a diagnostic probe, not the final scene renderer.
-4. Implement the production analytic Scene Render pass to per-frame linear HDR `RGBA16F` targets and a separate Post pass to the swapchain.
-5. Connect analytic ray construction, annulus intervals, Gaussian-coordinate disk integration and front-to-back transfer. Preserve a single transmittance value over both broken-ray legs.
-6. Only later integrate these owners into the existing application lifecycle and remove Sokol/Slang/audio/unneeded upstream features. Do not re-enable the old volumetric raymarch for disk thickness.
-
+1. The target-device Scene → HDR → Post smoke is now complete. Do not repeat the same synthetic-data probe merely to collect another FIFO frame count.
+2. Implement non-blocking Vulkan timestamp queries for Scene Render and Post; add a concise aggregate report and preserve fence-safe query reuse.
+3. Replace the synthetic 16-texel tables with strict binary-file reads and the real generated LUT payloads; validate physical metadata and UBO agreement.
+4. Fix background lens remapping and verify orientation with a diagnostic coordinate/star field.
+5. Validate GLSL quadrature against the CPU corpus and measure observed node counts before restoring procedural detail.
+6. Continue toward the native application lifecycle only after these diagnostic stages. Keep direct Vulkan 1.2 + Xlib/XRandR, the separate HDR/Post invariant, and the no-raymarch/no-audio constraints.
