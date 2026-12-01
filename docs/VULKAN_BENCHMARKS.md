@@ -10,7 +10,7 @@ The user ran the default profile with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_EN
 - Both per-frame HDR targets were created for every run. GPU timestamps were enabled with 64 valid bits and a 10 ns timestamp period.
 - Each variant presented 604–605 frames and produced 604–605 timestamp records before warm-up removal. The summary retained 484–485 samples per variant after discarding the first 120 frames.
 - All 12 harness runs passed. Each reported 0 Vulkan validation errors and 0 warnings.
-- The pasted console output does not explicitly identify whether `VK_LAYER_KHRONOS_validation` was enabled for this particular benchmark process. The environment variable was set, but the result's `system_info.txt` / run logs should be checked for explicit layer activation before describing this as a confirmed Synchronization Validation pass.
+- The validation-layer activation is confirmed from the implementation and host evidence: `tests/vulkan_scene_probe_smoke.cpp` sets `VulkanContext::Config::enable_validation = true`; `VulkanContext::createInstance()` enumerates the available layers and includes `VK_LAYER_KHRONOS_validation` in `VkInstanceCreateInfo` when present; both run manifests list the installed layer version 1.3.275. The user set `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, which is supported by this layer version. Therefore these were Synchronization Validation runs, and all variants reported 0 errors / 0 warnings.
 
 | Scene scale | Post | Samples | Scene median ms | Post median ms | Combined P95 ms |
 |---:|---|---:|---:|---:|---:|
@@ -67,7 +67,7 @@ Result directory: `/tmp/gargantua-vulkan-bench-20261201-194428`.
 - Scene median increases monotonically with scale. From 65% to 75%, Scene time increases by about 35.4%, close to the 33.1% increase in pixel count. This is consistent with the current Scene shader being substantially pixel-workload-bound over this range.
 - Post `minimal` remains relatively flat because the Post pass stays at full output extent for all Scene scales.
 - This is a focused 3-scale / 1-Post-profile repeat, not a three-repeat repetition of the entire 12-variant matrix. It reduces uncertainty around the 70% anomaly but does not characterize all scale/Post combinations statistically.
-- The command set the Synchronization Validation enable environment variable, and the harness reported zero diagnostics. The supplied console excerpt still does not explicitly state that `VK_LAYER_KHRONOS_validation` was enabled; inspect `system_info.txt` / run logs before claiming a confirmed SyncVal pass.
+- The command set the Synchronization Validation enable environment variable. Layer activation is confirmed by the same source-code path (`enable_validation = true`, with the available layer added to `VkInstanceCreateInfo`) and the 1.3.275 layer listed in this run's `system_info.txt`. All 9 variants reported 0 errors / 0 warnings under Synchronization Validation.
 
 ## One-command workflow
 
@@ -92,7 +92,7 @@ For target-device synchronization validation, start it with the loader's synchro
 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/run_vulkan_benchmarks.sh
 ~~~
 
-This only provides validation evidence when VK_LAYER_KHRONOS_validation is installed and actually enabled. Check each run log for the validation-layer status and require zero reported validation errors/warnings; a zero count with the layer unavailable is not a validation pass.
+This only provides validation evidence when VK_LAYER_KHRONOS_validation is installed and actually enabled by the application. This harness requests validation explicitly; it enables the layer when available. Require zero reported validation errors/warnings. Note: Khronos deprecated the legacy `VK_LAYER_ENABLES` option starting with Vulkan 1.4.335 SDK; the target machine currently reports layer version 1.3.275, for which the command used above is supported. See [Khronos migration notes](https://github.com/KhronosGroup/Vulkan-ValidationLayers/blob/main/docs/updating_from_VK_EXT_validation_features.md) before changing SDK/layer versions.
 
 The runner checks that the configured XRandR output is connected and asks for confirmation before starting the live GPU runs. Each run creates a temporary diagnostic window over that output. Do not pass --yes until the overlay warning has been reviewed.
 
