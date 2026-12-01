@@ -5,79 +5,65 @@
 ### Remote review state
 
 - Active development PR: [#5 — add analytic LUT data and native Vulkan upload](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/5).
-- Base: `integration/upstream-azpepoze-dbc43d6`, original base checkpoint `8d1e70afa945bb88433710129db0fe86a874303d`.
-- Head branch: `work/native-lut-binary-loader`. PR #5 remains Draft and is not merged; the integration branch has not been modified by this work.
+- Base: `integration/upstream-azpepoze-dbc43d6`; feature branch: `work/native-lut-binary-loader`.
+- PR #5 remains open and Draft; the integration branch has not been modified by this work.
 - The branch selectively ports compatible analytic lensing/disk improvements from divergent PR #2. Do not merge PR #2 wholesale.
-- The user ran the live descriptor-enabled frame-loop on local source through commit `54918d9), then ran the diagnostic shader-sampling test on that source. The remote branch received a later no-op resize-event filter and documentation updates; check the current CI/head before requesting another local pull.
+- The user's target-GPU sampling log confirms the sampling-probe revision was built and run, but the pasted terminal output did not include `git rev-parse HEAD`. Do not infer the exact local SHA or dirty state. Before another local build, check `git status --short --branch` and fetch/switch/pull without discarding changes.
 
 ### Target machine and confirmed GPU milestones
 
-- Linux Mint 22.3 Cinnamon/X11, display `:0`, output HDMI-A-0 at 1920×1080.
-- AMD Radeon RX 5600 XT (RADV NAVI10), Mesa 25.2.8; device API 1.4.318.
-- `VK_LAYER_KHRONOS_validation` is available. Synchronization Validation is enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
+- Linux Mint 22.3 Cinnamon/X11, output HDMI-A-0 at 1920×1080.
+- AMD Radeon RX 5600 XT (RADV NAVI10); device API 1.4.318.
+- `VK_LAYER_KHRONOS_validation` is available. Synchronization Validation was enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
 
-**1) LUT upload and descriptor setup passed on target GPU.** The 10-second descriptor-enabled frame-loop test reported:
+**1) LUT upload and descriptor setup passed.** The 10-second frame-loop test reported both synthetic 16-texel 1D images uploaded, two descriptor sets created, both frame-slot UBOs updated, 604 presented frames, and zero validation errors/warnings.
 
-| Measurement | Result |
-|---|---:|
-| Deflection image | `R32_SFLOAT`, 16 texels, uploaded |
-| Material image | `R32G32B32A32_SFLOAT`, 16 texels, uploaded |
-| Descriptor sets | 2 created |
-| Per-frame UBO writes | 2 completed |
-| Presented frames | 604 |
-| Swapchain recreations | 0 |
-| Validation errors / warnings | 0 / 0 |
-
-This confirms image upload/layout transition, descriptor creation, and per-slot UBO preparation. It did not by itself prove shader sampling.
-
-**2) Descriptor-backed fragment shader sampling passed on target GPU.** The user then ran `tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0` with Synchronization Validation. The log reported both shader stages compiled and SPIR-V validated, both LUT images uploaded, descriptor sets/UBOs created, graphics pipeline bound, and:
-
-| Measurement | Result |
-|---|---:|
-| GPU | AMD Radeon RX 5600 XT (RADV NAVI10) |
-| Swapchain | 1920×1080, B8G8R8A8_UNORM |
-| Presented frames | 608 |
-| Swapchain recreations | 2 |
-| X11 resize events | 2 |
-| Validation errors / warnings | 0 / 0 |
-| Harness result | passed |
-
-The two logged ConfigureNotify events had the same 1920×1080 extent as the swapchain. The diagnostic harness initially treated every `Resized` event as a real resize, so it unnecessarily recreated the swapchain twice. Commit `5fb60bc` fixes this by ignoring no-op ConfigureNotify events. GitHub Actions run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750) passed all checks with this fix included.
+**2) Descriptor-backed shader sampling passed.** The user ran `tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. It created the pipeline, bound each matching frame-slot descriptor set, called both texelFetch-based LUT helpers and presented 608 frames. Synchronization Validation reported zero errors and zero warnings. The first run saw two same-extent 1920×1080 ConfigureNotify events and unnecessarily recreated the swapchain twice; commit `5fb60bc` filters those no-op events, and CI #91 passed with that correction.
 
 ### Interpreting the diagnostic image
 
-The user reported a black circle on a blue background. This is consistent with the current probe shader and is not a failure:
+The reported black circle on a blue background is expected from the synthetic probe; it is not the final accretion disk:
 
-- Pixels with `impact <= bCritical` take the capture branch and output near-black.
-- The surrounding background uses the synthetic disk material table, whose repeated entries are `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}). The deflection fixture contains small synthetic values from 0 to 0.015 radians. The shader's intentionally dim material/deflection false-color formula therefore looks blue.
-- The probe is specifically a descriptor/sampler execution test. It samples both LUTs with `texelFetch` through `gargSampleDeflectionLut` and `gargSampleDiskMaterialLut`, but it does not calculate disk annulus coverage or render a visible accretion disk. It is not expected to resemble the final wallpaper.
+- Pixels with `impact <= bCritical` take the near-black capture branch.
+- The surrounding pixels use repeated synthetic material entries `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}`; the deflection fixture only spans 0 to 0.015 radians.
+- The shader samples both LUTs but does not calculate the disk annulus or integrate disk radiance into the image.
 
-### Implementation on work/native-lut-binary-loader
+### New HDR Scene Render target owner — implementation added, verification pending
 
-CPU and upload path:
-- `src/app/graphics/vulkan/lut_binary.h/.cpp`: strict little-endian v1 decoders and filesystem readers for `GARG1DLT` (72-byte header + float32 samples) and `GARG1DMT` (88-byte header + RGBA32F samples).
-- `src/app/graphics/vulkan/vulkan_lut_textures.h/.cpp`: validates physical-device format/extent support, allocates device-local 1D images, stages payloads, transitions to `SHADER_READ_ONLY_OPTIMAL`, and owns image views plus a shared nearest/clamp sampler.
-- `src/app/graphics/vulkan/scene_render_ubo.h/.glsl`: five 16-byte `vec4` fields, fixed 80-byte std140 ABI with C++ offset assertions.
-- `src/app/graphics/vulkan/vulkan_scene_descriptors.h/.cpp`: descriptor set 0 binding 0 per-frame UBO; binding 1 deflection `sampler1D`; binding 2 disk-material `sampler1D`. Two independent descriptor sets and persistently mapped UBOs match the two presenter frame slots.
-- `src/app/graphics/vulkan/vulkan_scene_probe_pipeline.h/.cpp`: diagnostic-only fullscreen graphics pipeline owner using a borrowed render pass and descriptor-set layout.
-- `tests/vulkan_scene_probe_smoke.cpp` and `tools/test_vulkan_scene_probe.sh`: opt-in live GPU sampling test. Default script execution compiles both shaders, validates SPIR-V, and builds the harness; passing arguments runs it and temporarily covers the selected output.
-- `VulkanPresenter` can optionally bind the diagnostic pipeline and select the descriptor set matching its current frame slot. Normal frame-loop behavior remains clear-only unless explicitly attached.
+- `src/app/graphics/vulkan/vulkan_scene_render_targets.h/.cpp` adds `VulkanSceneRenderTargets`.
+- Owns two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one for each of the two frame slots.
+- Each image has color-attachment + sampled usage. The owner checks RGBA16F color-attachment, sampled-image and linear-filter support plus the 2D image-format extent/sample limits.
+- A dedicated Scene Render render pass clears/stores linear HDR color, starts with `UNDEFINED` and ends in `SHADER_READ_ONLY_OPTIMAL`. The external dependencies order an earlier Post read before a later write and make the scene write available to a fragment-stage Post read.
+- Output extent is scaled to 55%, rounded to a pixel and then rounded up when odd so dimensions stay even: 1920×1080 → 1056×594.
+- `resize()` waits for device idle before retiring/recreating the per-frame images. The caller must defer zero-sized/minimized extents and rebuild any descriptors that reference the old views before destroying them.
+- `tests/vulkan_scene_probe_smoke.cpp` now creates both HDR targets and executes one clear-only Scene Render pass into each frame slot. This exercises image allocation, framebuffers and render-pass layout transitions; it does not yet sample the HDR images in a Post pass.
+- Source/CI work is new. The latest workflow triggered by the HDR target changes is run [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670); check its conclusion before treating the code as CI-verified. No target-GPU result exists yet for RGBA16F target creation or execution.
+
+### Other implemented native owners
+
+- `lut_binary.h/.cpp`: strict little-endian v1 decoders and filesystem readers for `GARG1DLT` (72-byte header + float32 samples) and `GARG1DMT` (88-byte header + RGBA32F samples).
+- `vulkan_lut_textures.h/.cpp`: 1D device-local LUT images, staging uploads, image views and shared sampler.
+- `scene_render_ubo.h/.glsl`: five 16-byte `vec4` fields, fixed 80-byte std140 ABI with C++ offset assertions.
+- `vulkan_scene_descriptors.h/.cpp`: set 0 binding 0 per-frame UBO, binding 1 deflection `sampler1D`, binding 2 disk-material `sampler1D`; two sets and two persistently mapped UBOs.
+- `vulkan_scene_probe_pipeline.h/.cpp`: diagnostic-only fullscreen graphics pipeline, separate from the production Scene Render pipeline.
 
 ### CI evidence
 
-- Run [#78](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46639496030) passed the descriptor owner, existing LUT/shader tests and continuous frame-loop harness before the sampling probe was added.
-- Run [#86](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46642387290) passed all checks including compilation of the new probe harness and both probe shader SPIR-V validations. This run covered commit `54918d9).
-- The subsequent no-op resize-event filter and documentation updates are newer than run #86; fetch the latest run for the current PR head before claiming them CI-verified.
-- CI does not build the complete `linux-wallpaperengine` application target.
+- Run [#78](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46639496030): descriptor owner + frame-loop compile passed.
+- Run [#86](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46642387290): diagnostic sampling pipeline/harness + probe GLSL/SPIR-V passed.
+- Run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750): no-op ConfigureNotify filter and full test suite passed.
+- Run [#92](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46644178626): documentation checkpoint passed.
+- Run [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670): first CI run including HDR Scene Render target owner and runtime-clear smoke; currently check the live result.
+- CI still does not build the complete upstream `linux-wallpaperengine` application target.
 
 ### Next actions
 
-1. Confirm CI for the no-op ConfigureNotify filter and latest docs.
-2. Do not repeat the upload/descriptor/sampling target tests as generic progress: all three stages have target-device evidence with zero validation messages.
-3. Proceed to the production native graphics path: allocate per-frame linear HDR `RGBA16F` Scene Render images/views/framebuffers, followed by a separate Post-processing pass to the swapchain. Ensure render-pass dependencies and per-frame synchronization are explicit.
-4. Production Scene Render must calculate analytic camera rays, critical capture, broken-ray approximation, annulus intersections, Gaussian-coordinate quadrature, material LUT sampling and directional source integration. Keep transmittance continuous across both bent-ray legs. Do not re-enable volumetric raymarch to obtain disk thickness.
-5. Keep generated LUT binary file loading and validation separate from this synthetic smoke; integrate production assets after the actual runtime parameter block and file paths are fixed.
-6. Integrate native context/platform/resource owners into the existing application lifecycle only after their interfaces are stable; then remove Sokol/Slang/audio and unused universal runtime features in controlled stages.
+1. Confirm CI #96 for the new HDR target owner and updated live smoke harness.
+2. Run the updated Scene probe once on the target GPU with Synchronization Validation after safely updating the local feature branch. Expect logs for two RGBA16F targets at 1056×594 and two executed clear passes, plus the existing LUT sampling result; require zero validation errors/warnings.
+3. Add a separate Post-processing pass that samples the matching frame-slot HDR image and writes to the acquired swapchain image. Keep the two passes separate and use explicit render-pass dependencies/layouts.
+4. Only then replace the diagnostic probe shader with the production analytic Scene Render fragment shader: camera rays, critical capture, broken-ray approximation, annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
+5. Keep generated LUT binary loading separate from this synthetic smoke. Integrate actual decoded production assets after the runtime parameter block and asset path are fixed.
+6. Integrate native context/platform/resource owners into the existing application lifecycle; then remove Sokol/Slang/audio and unused universal runtime features in controlled stages.
 
 ### Do not repeat
 
