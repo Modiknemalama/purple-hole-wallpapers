@@ -1,12 +1,11 @@
 # План разработки Purple Hole Wallpapers
 
-## Текущая контрольная точка — 2026-12-01 — ревизия проекта (code checkpoint 3621abe; docs refreshed afterwards)
+## Текущая контрольная точка — 2026-12-01 — background lensing + active starfield (HEAD c152686)
 
 ### GitHub и CI
-- Code-bearing review checkpoint: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; documentation-only audit commits follow on `work/native-lut-binary-loader`.
-- База: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; feature branch is ahead of integration and 0 commits behind; the ahead count includes shared Git history, not just new feature work.
+- Feature branch: `work/native-lut-binary-loader`, current HEAD `c1526861b81e74685083cf8880c34eafbd4cebfc`.
 - PR #5 открыт, Draft, не слит.
-- CI code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510) — success. Он проверяет компонентные C++ harnesses, Python, static analysis, GLSL/SPIR-V, Xlib и Vulkan smoke/probe compile-link; полный main target не собирается и не запускается. Последующие docs-only commits имеют отдельные Actions runs; проверяй current PR head перед утверждением, что они прошли.
+- Current-head Actions run [#46711153767](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46711153767) — `success` на точном HEAD `c152686`. Прошли Python reference tests, C++ LUT reader, Vulkan LUT uploader, production Scene shader compile/SPIR-V validation, Xlib/Vulkan harnesses, HDR extent test и двухпроходный Scene→Post probe build. Полный main executable всё ещё не собирается и не запускается этим CI.
 
 ### Реально выполнено
 - Native Xlib/XRandR + Vulkan 1.2 context/swapchain/frame-loop и test harnesses.
@@ -23,7 +22,7 @@
 - Sync Validation подтверждена источником harness, включением `VK_LAYER_KHRONOS_validation`, переменной `VK_LAYER_ENABLES` и наличием слоя 1.3.275 в обоих `system_info.txt`.
 
 ### Открытые пункты
-1. Background direction selection and the active legacy multi-scale starfield are now wired: lensed pixels use the bent outgoing direction, direct pixels retain the incoming direction. The default-disabled nebula/atmosphere remain omitted. New Python regression checks and production Scene shader CI compile gate are added; updated-head CI and RX 5600 XT visual verification are pending. Existing Scene benchmark timings predate this starfield port.
+1. Background direction selection and the active legacy multi-scale starfield are wired: lensed pixels use the bent outgoing direction, direct pixels retain the incoming direction. The default-disabled nebula/atmosphere remain omitted. Four local Python regression tests and direct production Scene shader compile/SPIR-V validation passed; current-head CI also passed. RX 5600 XT visual verification is still pending. Existing Scene benchmark timings predate this starfield port.
 2. Численная GPU/CPU сверка фактического GLSL quadrature, adversarial rays и bounds стоимости shader loops.
 3. Deterministic screenshots, A/B с legacy reference и visual acceptance; Scene scale не выбран.
 4. Production LUT/typed SceneState и Vulkan lifecycle ещё не подключены к `src/app/main.cpp`.
@@ -39,14 +38,15 @@ Key findings:
 - Legacy `uThick=0.01` does not enter the old volume branch (`uThick > 0.01`); the active disk base is sampled at plane crossings. Do not revive the old thickness march.
 - The replacement uses offline GARG1DLT deflection data, a two-segment broken-ray approximation, analytic annulus intersections, bounded Gaussian-coordinate quadrature, a radial GARG1DMT material profile and ordered Beer–Lambert transfer.
 - The averaged material LUT preserves the smooth radial core, not the instantaneous azimuthal turbulence. The active legacy starfield is now ported into the analytic shader and uses the bent background direction; target-GPU A/B remains pending. Active disk arcs, meteors, cyan accents, dust/embers and enabled Post effects still need selective restoration/A-B review.
-- The analytic diagnostic background now selects the bent outgoing direction for lensed rays and the current shader ports the active legacy starfield. Updated-head shader/test CI and RX 5600 XT visual verification remain pending.
+- The analytic diagnostic background selects the bent outgoing direction for lensed rays and ports the active legacy starfield. Updated-head CI, local regression tests and direct shader/SPIR-V checks passed; RX 5600 XT visual verification remains pending.
 
 ### Следующий порядок работ
-1. Запустить новые background-direction regression tests и production Scene shader compile на обновлённом PR head; затем проверить фон на RX 5600 XT с детерминированным direction-coded/starfield capture.
-2. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus и записать error budget.
-3. Сделать deterministic analytic-core vs legacy-reference A/B с одинаковыми camera/phase/output/color settings; оценить тень, диск, far-side crossings и photon ring, прежде чем выбирать Scene scale.
-4. Только после visual acceptance smooth core восстанавливать активные детали старой сцены по одной как отдельные ограниченные overlays; старый volume raymarch не возвращать.
-5. Подключить production Scene/Post, LUT assets и typed SceneState к main application lifecycle, затем добавить full executable build/run gate и контролируемо сузить source/dependency set.
+1. Запустить native Scene→HDR→Post probe на RX 5600 XT с настоящими GARG1DLT/GARG1DMT LUT и фиксированными camera/phase; проверить направление и смещение звёздного фона. Python regression, production Scene shader compile/SPIR-V и current-head CI уже пройдены.
+2. Сделать deterministic analytic-core vs legacy-reference A/B с одинаковыми camera/phase/output/color settings; оценить тень, диск, far-side crossings и photon ring, прежде чем принимать smooth core или выбирать Scene scale.
+3. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus и записать error budget.
+4. Повторить Scene GPU timings: прежние замеры RX 5600 XT сделаны до starfield port.
+5. Только после visual acceptance smooth core восстанавливать активные детали старой сцены по одной как отдельные ограниченные overlays; старый volume raymarch не возвращать.
+6. Подключить production Scene/Post, LUT assets и typed SceneState к main application lifecycle, затем добавить full executable build/run gate и контролируемо сузить source/dependency set.
 
 > Следующие датированные checkpoint-разделы ниже сохранены как история. Их старые TODO и “pending” формулировки описывают более раннюю стадию и superseded этой контрольной точкой.
 
