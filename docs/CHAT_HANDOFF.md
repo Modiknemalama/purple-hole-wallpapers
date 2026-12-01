@@ -191,3 +191,36 @@ Next tasks:
 - Keep source import, baseline build, Vulkan renderer, shader optimization and dependency removal as separate commits.
 - Do not run destructive Git commands in `~/src/linux-wallpaperengine`; it contains user diagnostic changes.
 - Never claim unperformed builds, captures, benchmarks or tests.
+
+
+## New development checkpoint — 2026-12-01 — Native CPU LUT reader
+
+The active GitHub integration branch was verified at 8d1e70afa945bb88433710129db0fe86a874303d. A dedicated branch work/native-lut-binary-loader was created from that exact integration HEAD. Do not assume the user's local checkout is at either revision; inspect its branch/status before local commands.
+
+### Selective analytic prototype port
+
+PR #2 could not be merged as a whole: its source branch diverged from integration (99 commits ahead and 794 behind). The relevant files are being ported selectively. The feature branch includes the corrected deflection LUT normalization for scene uLens=0.9 (M_eff=0.45), finite-observer local-angle flat reference, local tangent impact domain, radial material LUT generator, strict Python readers, expanded quadrature/transfer tests, and a fuller GLSL include test fixture.
+
+### Native C++ CPU decoder
+
+Added on work/native-lut-binary-loader:
+- src/app/graphics/vulkan/lut_binary.h/.cpp — explicit little-endian v1 decoders and file readers for GARG1DLT (72-byte header + float32 payload) and GARG1DMT (88-byte header + RGBA32F payload).
+- tests/lut_binary_reader.cpp — valid inputs and invalid magic/version/count, malformed size, invalid physical/material domains, NaN/Inf and negative payloads.
+- tools/test_lut_binary_reader.sh — C++20 test runner with warnings promoted to errors.
+
+Both decoders validate the full input before publishing the decoded output, and do not call Vulkan. The source file is picked up by the current xmake src/**.cpp source glob. This still does not prove the full application target compiles. The reader is not wired into startup, there are no committed binary LUT assets, and no Vulkan 1D image upload or descriptors exist yet.
+
+### CI added on the feature branch
+
+The workflow now has a native C++ LUT reader test step and compiles/validates tools/tests/shaders/analytic_disk_include_test.frag for Vulkan 1.2. The existing Python reference tests and Xlib/Vulkan smoke compile steps remain. The branch PR's Actions result must be inspected before treating any new test as passing.
+
+### Next engineering steps
+
+1. Resolve any CI/compiler findings from the native parser tests; add malformed-file cases as needed.
+2. Review native Vulkan physical-device support for 1D optimal-tiled sampled + transfer-destination images in R32_SFLOAT and R32G32B32A32_SFLOAT.
+3. Implement staging uploads, image/view/sampler ownership and in-flight lifetime handling for both LUTs; retain float32 first.
+4. Define the actual production Scene Render UBO/descriptor contract and fragment shader entry point, then connect the helper functions.
+5. Add per-frame linear HDR RGBA16F Scene Render targets and keep Post as a separate pass.
+6. Only after a complete app build and target-GPU shader execution, request scene screenshots/A-B and per-pass GPU timestamps.
+
+Do not re-import upstream or merge PR #2 blindly. Do not repeat the already-passed static presenter tests. Keep old disk volume raymarch disabled and preserve the no-audio constraint.
