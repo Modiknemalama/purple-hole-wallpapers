@@ -84,7 +84,11 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 - This is a new extension-specific lifecycle test, not a repetition of the already-passed legacy resize test. Run it at most once as a targeted acceptance check if the branch needs full local verification.
 - Present fences permit safe reuse/destruction of associated presentation resources and wait-semaphore payloads; they do not necessarily imply physical scanout completion.
 - The acquire/layout SyncVal hazard was fixed by aligning the external render-pass dependency with the `COLOR_ATTACHMENT_OUTPUT` acquire wait stage. Validation counters now make the harness fail when validation errors are reported.
-- The current presenter is still clear-only. It does not yet contain HDR targets, descriptors or the final Scene Render/Post passes. Before building those, close or explicitly accept the extension-specific resize gap; retain two frames in flight and image-indexed present semaphores.
+- The presenter remains a clear-only swapchain stage; it is not the production Scene Render/Post renderer.
+- Separate owners now exist for LUT images, Scene Render descriptors/UBOs, the diagnostic sampling pipeline, and initial per-frame HDR Scene Render targets.
+- Target-GPU LUT upload, descriptor setup and diagnostic fragment sampling have passed on the RX 5600 XT with Synchronization Validation (608 frames, 0 validation errors/warnings). The diagnostic shader still does not render the disk annulus or the wallpaper.
+- `VulkanSceneRenderTargets` has been added with two RGBA16F images/views/framebuffers at 55% even-rounded extent and a Scene Render render pass ending in `SHADER_READ_ONLY_OPTIMAL`. Its new CI/runtime smoke is pending; do not describe the HDR target owner as target-tested yet.
+- The extension-specific swapchain resize path with present fences remains a separate WSI gap. It should be closed before full application integration; it does not prevent isolated offscreen target development.
 
 ### Analytic Scene Render reference
 
@@ -121,3 +125,30 @@ A fixed renderer is easier to audit with explicit Vulkan objects and a small set
 - Update a frame-slot UBO only after that slot's fence signals. Non-coherent memory must be flushed. Destroy descriptor pool/UBOs before LUT textures and their views/sampler; destroy pipeline layout before descriptor layout.
 - The descriptor owner and probe shader are newer than the target-GPU upload test. Do not describe them as target-tested until the updated harness runs with SyncVal.
 - The diagnostic shader fixture is not the final Scene Render. Preserve the fixed two-pass pipeline: linear RGBA16F Scene Render followed by a separate Post pass.
+
+
+## HDR Scene Render target owner checkpoint — 2026-12-01
+
+### Implemented resource boundary
+
+- `VulkanSceneRenderTargets` borrows `VulkanContext` and owns exactly two independent frame-slot targets.
+- Format: `VK_FORMAT_R16G16B16A16_SFLOAT`. Usage: `COLOR_ATTACHMENT | SAMPLED`. Require optimal-tiling color-attachment, sampled-image and linear-filter features, plus supported image extent and sample count.
+- Each slot owns one image, device-local memory, 2D color view and framebuffer against the shared Scene Render render pass.
+- Output-to-scene scale is 55%. Round to the nearest pixel, then round odd results upward to even. Example: 1920×1080 -> 1056×594. Do not silently substitute RGBA8.
+- Render pass attachment: clear + store, initial layout `UNDEFINED`, subpass layout `COLOR_ATTACHMENT_OPTIMAL`, final layout `SHADER_READ_ONLY_OPTIMAL`.
+- Incoming external dependency orders a previous fragment-stage sample before a later color-attachment write. Outgoing dependency makes the subpass color write visible to a following fragment-stage sample.
+- The resize method waits for device idle before retiring graphics-only images/framebuffers. Zero-sized/minimized extents are deferred. Before future Post descriptor sets reference the views, destroy/rebuild those descriptor references before target resize/destruction.
+
+### Smoke and what it proves
+
+- The diagnostic smoke harness creates both HDR targets and records/submits one clear-only Scene Render pass to each frame slot. A fence is waited before returning.
+- This validates format/image allocation, memory binding, view/framebuffer creation, render-pass execution and final layout transition once CI and target-device tests pass.
+- It does not bind a Scene Render pipeline to these framebuffers, sample either HDR image, tone-map, or execute the production analytic shader.
+- The separate Post pass is still required. It must sample the HDR image from the same frame slot and write to the acquired swapchain image.
+
+### Required next steps
+
+1. Confirm CI and run the updated offscreen target smoke with Synchronization Validation on the RX 5600 XT.
+2. Add the separate Post pass, sampler/descriptors, pipeline and per-frame pairing.
+3. Replace the diagnostic scene probe with the analytic Scene Render pipeline while keeping the legacy raymarch disabled.
+4. Integrate both passes into the native application lifecycle only after resize, descriptor lifetime and per-frame synchronization are verified.
