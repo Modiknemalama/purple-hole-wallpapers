@@ -1,6 +1,6 @@
 # GARGANTUA 1D LUT binary formats
 
-Status: version-1 CPU format contract, strict Python readers, and a native C++20 CPU decoder are implemented on work/native-lut-binary-loader. Vulkan image upload, descriptors and production shader callsites remain unimplemented.
+Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Descriptor integration and production shader callsites remain unimplemented; target-GPU upload verification is pending.
 
 ## Common rules
 
@@ -182,7 +182,7 @@ The strict reference implementation currently performs these checks in decode_de
 
 ## Implementation boundary
 
-This document and the Python decoder define a version-1 CPU contract. They do **not** implement a C++ loader, Vulkan image creation, descriptors or shader callsites. The next native integration must read this document and mirror its validation before uploading assets. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
+This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs, does not parse file headers, and does not create descriptors or production shader callsites. Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
 
  
 
@@ -199,4 +199,4 @@ The reader decodes into a temporary result and only publishes the output object 
 
 The PR also ports the tested material-LUT generator, strict Python reference decoder, extended math/transfer tests, and the directional-source GLSL fixture. Their CI results must be checked on this feature branch before merge.
 
-Next step after acceptance: query the selected physical device for 1D optimal-tiled sampled + transfer-destination support for R32_SFLOAT and R32G32B32A32_SFLOAT, then implement staging upload and image/view/sampler lifetime. No generated binary assets are committed at this stage.
+The uploader implementation now queries 1D optimal-tiled sampled + transfer-destination support for R32_SFLOAT and R32G32B32A32_SFLOAT, checks maxImageDimension1D/image-format limits, allocates device-local images, stages float32 data, and transitions both images to SHADER_READ_ONLY_OPTIMAL. CI compile and target-GPU upload verification are separate gates; the latter has not yet been run. No generated binary assets are committed at this stage.
