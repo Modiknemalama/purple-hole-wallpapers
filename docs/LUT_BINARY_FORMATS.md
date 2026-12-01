@@ -1,6 +1,6 @@
 # GARGANTUA 1D LUT binary formats
 
-Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Descriptor integration and production shader callsites remain unimplemented; target-GPU upload verification is pending.
+Status: version-1 CPU format contract, strict Python readers, native C++20 decoders, and a standalone Vulkan 1D image uploader are implemented on work/native-lut-binary-loader. Both 1D formats have passed a 10-second RX 5600 XT Synchronization Validation upload smoke (604 presents, 0 validation errors and 0 warnings). Descriptor integration and production shader sampling remain unimplemented.
 
 ## Common rules
 
@@ -199,4 +199,4 @@ The reader decodes into a temporary result and only publishes the output object 
 
 The PR also ports the tested material-LUT generator, strict Python reference decoder, extended math/transfer tests, and the directional-source GLSL fixture. Their CI results must be checked on this feature branch before merge.
 
-The uploader implementation now queries 1D optimal-tiled sampled + transfer-destination support for R32_SFLOAT and R32G32B32A32_SFLOAT, checks maxImageDimension1D/image-format limits, allocates device-local images, stages float32 data, and transitions both images to SHADER_READ_ONLY_OPTIMAL. CI compile and target-GPU upload verification are separate gates; the latter has not yet been run. No generated binary assets are committed at this stage.
+The uploader implementation queries 1D optimal-tiled sampled + transfer-destination support for R32_SFLOAT and R32G32B32A32_SFLOAT, checks maxImageDimension1D/image-format limits, allocates device-local images, stages float32 data, and transitions both images to SHADER_READ_ONLY_OPTIMAL. CI compile passed, and the target RX 5600 XT test confirmed both 16-texel test images uploaded without validation messages. No generated binary assets are committed; the smoke still uses synthetic in-memory arrays, not the production files.
