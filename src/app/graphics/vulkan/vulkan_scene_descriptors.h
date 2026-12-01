@@ -57,7 +57,6 @@ class VulkanSceneDescriptors {
         VkBuffer buffer = VK_NULL_HANDLE;
         VkDeviceMemory memory = VK_NULL_HANDLE;
         void* mapped = nullptr;
-        VkDeviceSize allocation_size = 0;
         bool host_coherent = false;
     };
 
