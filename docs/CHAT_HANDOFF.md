@@ -57,8 +57,8 @@ Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUA
 3. Capture deterministic analytic-core and legacy-reference images at identical camera/phase settings. Review shadow, disk silhouette, far-side crossing and photon-ring before selecting Scene scale.
 4. Repeat Scene GPU timings because the existing benchmark predates the starfield port.
 5. Only after the smooth analytic core passes visual A/B, restore active disk details as separate bounded overlays (arcs, cyan highlights, meteors, dust/embers) and compare each independently.
-4. Integrate Xlib/Vulkan owners, production LUT asset path and typed SceneState into the main application lifecycle.
-5. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
+6. Integrate Xlib/Vulkan owners, production LUT asset path and typed SceneState into the main application lifecycle.
+7. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
 
 ### Local checkout caveat
 The latest user-confirmed local pull was to `2d6a8ca`; the remote feature branch has since advanced through the code checkpoint and documentation audit commits. The current local worktree/dirty state has not been inspected in this turn. Before local work, run `git status --short --branch`, then `git pull --ff-only`; preserve uncommitted changes.
