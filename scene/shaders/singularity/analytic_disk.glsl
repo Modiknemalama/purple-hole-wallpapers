@@ -62,6 +62,31 @@ float gargSampleDeflectionLut(
     return mix(a, b, f);
 }
 
+// Radial material profile format: R=effective Gaussian extinction K(r),
+// GBA=mean base source radiance S0.rgb. The profile is generated offline.
+// Manual interpolation avoids requiring a linear-filterable LUT format.
+vec4 gargSampleDiskMaterialLut(
+    sampler1D diskMaterialLut,
+    float radius,
+    float innerRadius,
+    float outerRadius)
+{
+    int count = textureSize(diskMaterialLut, 0);
+    if (count < 2 || outerRadius <= innerRadius)
+        return vec4(0.0);
+
+    float u = clamp(
+        (radius - innerRadius) / (outerRadius - innerRadius),
+        0.0, 1.0
+    );
+    float texel = u * float(count - 1);
+    int i0 = int(floor(texel));
+    int i1 = min(i0 + 1, count - 1);
+    float f = fract(texel);
+    vec4 a = texelFetch(diskMaterialLut, i0, 0);
+    vec4 b = texelFetch(diskMaterialLut, i1, 0);
+    return mix(a, b, f);
+}
 // Impact parameter measured by a static observer in Schwarzschild coordinates.
 // rayDirection must be normalized and point toward the black hole.
 float gargImpactParameter(vec3 observerPosition, vec3 rayDirection, float mass)
@@ -78,6 +103,17 @@ vec3 gargRotateAroundAxis(vec3 value, vec3 axis, float angle)
     float c = cos(angle);
     float s = sin(angle);
     return value * c + cross(n, value) * s + n * dot(n, value) * (1.0 - c);
+}
+
+// Background is viewed along the ray's outgoing asymptotic direction after
+// lensing. Direct/non-lensed rays retain their incoming camera direction.
+// Captured rays return before the background is evaluated by the Scene shader.
+vec3 gargSelectBackgroundDirection(
+    int rayStatus,
+    vec3 incomingDirection,
+    vec3 outgoingDirection)
+{
+    return rayStatus == 1 ? outgoingDirection : incomingDirection;
 }
 
 // Thin-lens approximation: retain the incoming straight segment up to its
@@ -129,6 +165,24 @@ int gargBuildBrokenRay(
         rayDirection, angularMomentum / angularMomentumLength, deflection
     ));
     return 1;
+}
+
+// Length of the incoming straight leg up to its Euclidean closest approach.
+// Captured rays retain this near-side segment so disk radiance accumulated
+// before capture is not discarded. This is a bounded approximation: it does
+// not reconstruct the post-turn captured geodesic or any far-side crossings.
+float gargIncomingLegLength(vec3 observerPosition, vec3 rayDirection)
+{
+    return max(-dot(observerPosition, rayDirection), 0.0);
+}
+
+// Invert the Schwarzschild turning-point relation for the outer root r >= 3M.
+// With bCritical = 3*sqrt(3)*M, the cubic has the closed-form solution below.
+float gargSchwarzschildTurningRadius(float impact, float bCritical)
+{
+    float b = max(impact, bCritical);
+    float angle = acos(clamp(-bCritical / b, -1.0, 1.0)) / 3.0;
+    return (2.0 * b / sqrt(3.0)) * cos(angle);
 }
 
 // Return code: 0 = not a lensing ray, 1 = valid broken ray, 2 = captured.
@@ -244,7 +298,6 @@ float gargGaussianColumnDensity(
     // exp(-1.4*y^2/H^2) == exp(-y^2/(2*sigma^2)), sigma=H/sqrt(2.8).
     float sigma = H * inversesqrt(2.8);
     float invSqrtTwoSigma = 1.0 / (GARG_SQRT_TWO * sigma);
-    // The column integral must remain positive for either ray direction.
     float erfDelta = abs(
         gargErf(y1 * invSqrtTwoSigma)
       - gargErf(y0 * invSqrtTwoSigma)
@@ -265,4 +318,61 @@ float gargOpticalOpacity(float columnDensity, float extinction)
 vec3 gargIntegratedDiskRadiance(vec3 sourceRadiance, float opacity)
 {
     return sourceRadiance * clamp(opacity, 0.0, 1.0);
+}
+
+// Apply the legacy base-disk directional correction to the offline-calibrated
+// source function. The caller evaluates diskTint(r, 0) and diskTint(r, toward)
+// using the scene material parameters, then passes both values here.
+// Returns false for invalid inputs or an unsafe tint denominator.
+bool gargApplyDirectionalDiskSource(
+    vec3 calibratedSource,
+    vec3 tintAtZero,
+    vec3 tintTowardObserver,
+    float toward,
+    out vec3 directionalSource)
+{
+    directionalSource = vec3(0.0);
+    if (any(isnan(calibratedSource)) || any(isinf(calibratedSource))
+        || isnan(toward) || isinf(toward)
+        || toward < -1.0 || toward > 1.0)
+        return false;
+
+    // Avoid a needless multiply/divide and preserve exact LUT values at zero.
+    if (toward == 0.0)
+    {
+        directionalSource = calibratedSource;
+        return true;
+    }
+
+    if (any(isnan(tintAtZero)) || any(isinf(tintAtZero))
+        || any(isnan(tintTowardObserver)) || any(isinf(tintTowardObserver))
+        || any(lessThanEqual(tintAtZero, vec3(1.0e-8)))
+        || any(lessThanEqual(tintTowardObserver, vec3(1.0e-8))))
+        return false;
+
+    float beam = pow(clamp(1.0 + 0.6 * toward, 0.25, 2.2), 3.0);
+    directionalSource = calibratedSource * beam
+        * (tintTowardObserver / tintAtZero);
+    if (any(isnan(directionalSource)) || any(isinf(directionalSource)))
+    {
+        directionalSource = vec3(0.0);
+        return false;
+    }
+    return true;
+}
+
+// Accumulate one ordered homogeneous segment using Beer-Lambert transfer.
+// Reuse the same inout transmittance for every node, annulus interval and
+// both straight legs of a broken ray; never reset it at a leg boundary.
+vec3 gargAccumulateDiskSegment(
+    vec3 accumulatedRadiance,
+    inout float transmittance,
+    vec3 sourceFunction,
+    float segmentOpticalDepth)
+{
+    float segmentTransmittance = exp(-max(segmentOpticalDepth, 0.0));
+    float segmentOpacity = 1.0 - segmentTransmittance;
+    accumulatedRadiance += transmittance * sourceFunction * segmentOpacity;
+    transmittance *= segmentTransmittance;
+    return accumulatedRadiance;
 }

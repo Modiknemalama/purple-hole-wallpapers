@@ -7,7 +7,7 @@ description: Keep Purple Hole Wallpapers focused, verify each stage, make safe r
 
 ## Before starting a task
 
-1. Read AGENTS.md, docs/CHAT_HANDOFF.md, docs/UPSTREAM_FORK.md and the relevant part of docs/DEVELOPMENT_PLAN.md. Confirm whether the upstream tree is actually present; do not assume the repository is already a GitHub fork.
+1. Read AGENTS.md, docs/CHAT_HANDOFF.md, docs/UPSTREAM_FORK.md, docs/NATIVE_BACKEND_MIGRATION_MAP.md and the relevant part of docs/DEVELOPMENT_PLAN.md. The pinned upstream tree is already imported on integration/upstream-azpepoze-dbc43d6; distinguish it from the older default main branch and from the separate ~/src/linux-wallpaperengine checkout.
 2. Inspect current GitHub branch head and files. Do not assume the previous chat's commit is still HEAD.
 3. Identify the current roadmap stage and its acceptance criteria.
 4. Make the smallest change that advances that stage.
@@ -34,7 +34,7 @@ description: Keep Purple Hole Wallpapers focused, verify each stage, make safe r
 - Keep commits focused and messages descriptive.
 - Verify the new commit and branch head after every write sequence.
 - Do not overwrite concurrent user changes; use expected-head checks where available.
-- Preserve source asset provenance and licenses. Distinguish the current preparation repository from the not-yet-imported upstream codebase.
+- Preserve source asset provenance and licenses. The integration branch contains the imported source; the feature PR must be based on its current head and should not re-import upstream.
 
 ## Handoff maintenance
 

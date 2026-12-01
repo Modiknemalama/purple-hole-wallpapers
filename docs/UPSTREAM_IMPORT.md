@@ -1,77 +1,56 @@
-# Upstream source import — completed locally
+# Upstream source import
 
-Status: the pinned upstream source import was completed and committed in the user's local integration branch. It has not been pushed to GitHub. This document distinguishes the verified local Git state from the remote repository state.
+## Current status — 2026-12-01
 
-## Source
+The pinned AzPepoze source import is present and published on the active integration branch:
 
-- Repository: https://github.com/AzPepoze/linux-wallpaperengine
-- Exact imported commit: `dbc43d6447609a8845817fe0d5fb5bc473bee625`
 - Target repository: https://github.com/Modiknemalama/purple-hole-wallpapers
-- Local integration branch: `integration/upstream-azpepoze-dbc43d6`
-- Local import merge commit: `b2cc18fec415a054c7aced032fa503cf2ba583a8`
-- Merge parents:
-  - target parent: `f1e5faa80600da4e162cfe0508ecb5c210dad42c`
-  - upstream parent: `dbc43d6447609a8845817fe0d5fb5bc473bee625`
+- Active branch: integration/upstream-azpepoze-dbc43d6
+- Verified integration HEAD at this checkpoint: 8d1e70afa945bb88433710129db0fe86a874303d
+- Upstream repository: https://github.com/AzPepoze/linux-wallpaperengine
+- Pinned upstream commit: dbc43d6447609a8845817fe0d5fb5bc473bee625
+- Original import merge: b2cc18fec415a054c7aced032fa503cf2ba583a8
+- Subsequent analytic lensing/disk prototype merge: 58efff82d7360cab01fd3e86f5e2c1b7019f6707
 
-## User-confirmed import checks
+The original import joined the target history and the pinned upstream history as a Git merge; it was not a file copy. The imported source includes the C++20 application tree and xmake.lua. The current GitHub integration branch is published. The default main branch remains a separate, older documentation/scene-preparation line and must not be used as evidence for the integration branch's source contents.
 
-The user ran the import and verification commands in `~/src/purple-hole-wallpapers`. Their terminal output confirmed:
+## What this status proves — and does not prove
 
-- `git rev-parse --verify MERGE_HEAD` returned the pinned upstream SHA before the merge commit.
-- Required files existed: `AGENTS.md`, `README.md`, `docs/CHAT_HANDOFF.md`, `docs/DEVELOPMENT_PLAN.md`, `docs/UPSTREAM_IMPORT.md`, `scene/scene.json`, `src/app/main.cpp`, `xmake.lua`, `LICENSE`, `.gitmodules`.
-- `scene/scene.json` had no audio/sound/music/volume references.
-- `git ls-files -u` printed no unmerged paths.
-- No staged deletions.
-- `git diff --cached --check` reported only pre-existing trailing whitespace in imported third-party file `third_party/fxaa/FXAA3_11.h`; it was intentionally not edited during the import.
-- Staged change counts: 497 added, 0 modified, 0 deleted.
-- Target README was kept when resolving the one expected add/add conflict.
-- Merge commit was created successfully.
-- `git log -1 --format='%H%n%P%n%s'` showed the two expected parents.
-- `git merge-base HEAD dbc43d6447609a8845817fe0d5fb5bc473bee625` returned the exact pinned upstream SHA.
+It proves that the pinned source history and source tree are reachable from the published integration branch. It does not prove that the complete application target currently builds or that the final renderer exists.
 
-This is a genuine unrelated-histories merge preserving both Git histories, not a file copy.
+Current distinctions:
 
-## What this import does and does not prove
+- The imported main executable still uses upstream Sokol App/GFX and runtime Slang.
+- The direct Vulkan/Xlib implementation is a separately compiled clear-only smoke path. It is not yet the main application lifecycle or production renderer; the LUT upload sub-path is target-device tested but is not sampled in a shader.
+- Native Vulkan/Xlib smoke tests have been exercised on the user's RX 5600 XT; see docs/CHAT_HANDOFF.md.
+- The analytic lensing/disk code and compile fixtures exist. The development branch now has CPU binary readers plus a standalone Vulkan 1D LUT image/view/sampler uploader. A fixed Scene Render descriptor layout and per-frame UBOs are now added on the feature branch, but no production shader callsite or RGBA16F render target exists yet. The 1D upload path has passed the target-GPU SyncVal smoke.
+- CPU-only native readers for the two version-1 LUT formats are being developed on work/native-lut-binary-loader; do not treat them as merged into integration until their PR is reviewed and merged.
 
-It proves that the pinned source tree and target project history were joined in the user's local repository. It does NOT prove:
-- that the local branch has been pushed;
-- that the imported upstream baseline builds on the workstation;
-- that the imported executable launches;
-- that the native Vulkan renderer exists;
-- that any dependency has already been removed.
+## Import provenance
 
-Do not describe the project as built or runtime-validated.
+Pinned upstream: AzPepoze/linux-wallpaperengine at dbc43d6447609a8845817fe0d5fb5bc473bee625.
 
-## Remote state
+Original merge:
+- Target parent: f1e5faa80600da4e162cfe0508ecb5c210dad42c
+- Upstream parent: dbc43d6447609a8845817fe0d5fb5bc473bee625
+- Import commit: b2cc18fec415a054c7aced032fa503cf2ba583a8
 
-At the time of this documentation update, the GitHub remote `main` had not yet received local merge commit `b2cc18f`. Documentation-only commits are being made on remote `main` separately. The user's integration branch remains local until explicitly pushed.
+The original import added 497 upstream files and preserved the target README. The follow-on analytic prototype merge is a distinct later milestone; neither import needs to be repeated.
 
-Before merging/pushing anything:
-1. Run `git status --short --branch` in the local target clone.
-2. Run `git log --graph --oneline --decorate --all -12`.
-3. Fetch `origin` and inspect the new remote `main` commit(s).
-4. Merge remote documentation changes into the local integration branch without overwriting local source/import work.
-5. Do not force-push.
+## Safe continuation rules
+
+1. Work on integration/upstream-azpepoze-dbc43d6 or a short-lived feature branch based on its current HEAD.
+2. Before editing locally, inspect git status --short --branch, git fetch origin, and the local/remote commit graph. Do not assume the workstation clone is synchronized with GitHub.
+3. Preserve uncommitted changes. The user's separate ~/src/linux-wallpaperengine checkout is not interchangeable with ~/src/purple-hole-wallpapers.
+4. Never force-push or overwrite a branch that has moved. Use normal fast-forward updates and reviewable PRs.
+5. Do not re-import upstream or re-merge the analytic prototype.
 
 ## License and submodule
 
-- Upstream root `LICENSE` was imported.
-- `.gitmodules` was imported.
-- The upstream Wayland submodule pointer `third_party/wlr-protocols` is retained for provenance but was not initialized. Initial product target remains X11-only.
-- Review third-party license notices before removing or retaining third-party source files in the final distribution.
-- Preserve copyright/license headers in retained source.
+- Preserve the upstream GPL-3.0 license and all copyright headers/notices for retained code.
+- Preserve relevant third-party license notices.
+- third_party/wlr-protocols is an upstream Wayland gitlink. The initial target remains X11-only; do not initialize or link Wayland code without an explicit design change.
 
-## Import result
+## Next development stage
 
-The local target branch contains 497 upstream files added, no target files modified or deleted by the merge, and a merge commit with the pinned upstream commit as its second parent. This stage is complete locally.
-
-## Next stage: baseline and dependency audit
-
-1. Confirm local working tree is clean; the last observed status showed three accidental untracked files created by terminal command entry. The user was instructed to remove only these exact files, but a post-removal status has not yet been supplied:
-   - `-files -u`
-   - `e --verify MERGE_HEAD`
-   - `tatus --short --branch`
-2. Inspect `xmake.lua` and determine the exact default target/configuration.
-3. Attempt a baseline build of the imported pinned upstream before renderer replacement, if feasible. Record tool versions, exact commands and all failures.
-4. Complete source-level dependency mapping: target source inclusion, includes, symbols, call sites, plugin registration, asset paths, test targets and dynamic dependencies.
-5. Keep baseline build, native Vulkan renderer, shader optimization and dependency removal as separate commits.
+Continue with descriptor/shader sampling integration after the accepted CPU and target-GPU upload gates. The 1D sampled images and staging uploader are implemented; the fixed UBO/descriptor owner is under CI/target verification. Keep Scene Render and Post as separate passes; do not re-enable volume raymarching for disk thickness.

@@ -25,6 +25,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cppcheck glslang-tools spirv-tools libx11-dev libxrandr-dev libvulkan-dev
+      - name: Run Vulkan benchmark runner/report tests
+        run: bash tools/test_vulkan_benchmarks.sh
       - uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest
@@ -32,8 +34,26 @@ jobs:
         run: xmake check
       - name: Python reference math tests
         run: python3 -m unittest discover -s tools/tests -v
+      - name: Native C++ LUT binary reader tests
+        run: bash tools/test_lut_binary_reader.sh
+      - name: Native Vulkan 1D LUT uploader compile test
+        run: bash tools/test_vulkan_lut_textures.sh
       - name: Compile analytic GLSL and validate SPIR-V
         run: xmake validate-shaders
+      - name: Compile and validate production analytic Scene Render shader
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Isrc -Iscene/shaders/singularity scene/shaders/singularity/scene_analytic.frag -o "$RUNNER_TEMP/scene_analytic.frag.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/scene_analytic.frag.spv"
+      - name: Compile and validate Scene Render descriptor GLSL contract probe
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Isrc -Iscene/shaders/singularity tools/tests/shaders/scene_render_descriptor_probe.vert -o "$RUNNER_TEMP/scene_render_descriptor_probe.vert.spv"
+          glslangValidator -V --target-env vulkan1.2 -Isrc -Iscene/shaders/singularity tools/tests/shaders/scene_render_descriptor_probe.frag -o "$RUNNER_TEMP/scene_render_descriptor_probe.frag.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/scene_render_descriptor_probe.vert.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/scene_render_descriptor_probe.frag.spv"
+      - name: Compile and validate full analytic disk helper fixture
+        run: |
+          glslangValidator -V --target-env vulkan1.2 -Iscene/shaders/singularity tools/tests/shaders/analytic_disk_include_test.frag -o "$RUNNER_TEMP/analytic_disk_include_test.spv"
+          spirv-val --target-env vulkan1.2 "$RUNNER_TEMP/analytic_disk_include_test.spv"
       - name: Compile and run native Xlib platform tests
         run: bash tools/test_xlib_platform.sh
       - name: Compile native Vulkan/Xlib bootstrap smoke test
@@ -42,3 +62,7 @@ jobs:
         run: bash tools/test_vulkan_present.sh
       - name: Compile native Vulkan continuous frame-loop smoke test
         run: bash tools/test_vulkan_frame_loop.sh
+      - name: Test HDR Scene Render target extent rounding
+        run: bash tools/test_vulkan_scene_targets_math.sh
+      - name: Compile Vulkan Scene Render and Post two-pass probe
+        run: bash tools/test_vulkan_scene_probe.sh

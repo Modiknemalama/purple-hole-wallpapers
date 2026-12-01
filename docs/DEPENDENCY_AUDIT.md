@@ -1,6 +1,6 @@
 # Dependency audit — Purple Hole Wallpapers
 
-Status: pinned upstream source tree was imported and merge-verified in the user's local integration branch `integration/upstream-azpepoze-dbc43d6` (merge commit `b2cc18fec415a054c7aced032fa503cf2ba583a8`). The branch is not pushed. This document contains a preliminary static xmake inventory and scene/shader review; the complete include/call graph, baseline build and binary dependency audit are still pending.
+Status: the pinned upstream source tree is published on `integration/upstream-azpepoze-dbc43d6` (original import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`). This document contains a preliminary static xmake inventory and scene/shader review; a complete include/call graph, full main-target build and binary dependency audit remain pending.
 
 ## Purpose
 
@@ -65,7 +65,7 @@ Required capability groups:
 - EWMH desktop state and active-window maximize detection;
 - XInput2 raw button press only if click pulse needs global input;
 - Vulkan 1.2 instance/device/surface/swapchain;
-- fixed raymarch and post pipelines;
+- fixed analytic Scene Render and separate Post pipelines;
 - RGBA16F intermediate image;
 - typed SceneState and fixed uniforms;
 - logging, timing, frame pacing and orderly shutdown;
@@ -121,9 +121,15 @@ For each dependency, record:
 - verification command and result;
 - commit that performed the change.
 
+## Current native renderer status
+
+The active integration branch contains native Vulkan/Xlib context, swapchain and frame-loop smoke components. The PR #5 feature branch additionally has an opt-in diagnostic Scene→HDR RGBA16F→Post path, native LUT readers/upload, frame descriptors and GPU timestamps; this has been exercised on the RX 5600 XT. These components remain separate from the main application lifecycle: `src/app/main.cpp` continues to use upstream Sokol App/GFX and runtime Slang, and CI does not build the full main target. Do not mark Sokol, Slang, miniaudio, QuickJS, FFmpeg/VA-API, Wayland or other universal-engine dependencies removed until target sources, callsites and the resulting binary prove they are absent.
+
+PR #5 adds C++20 CPU LUT decoders and malformed-file tests, a standalone Vulkan 1D image/view/sampler owner, and a fixed two-frame Scene Render descriptor/UBO owner. Beyond the original 10-second upload smoke, the target-GPU timestamp harness now loads generated GARG1DLT/GARG1DMT benchmark files and exercises descriptor-backed shader sampling through the diagnostic Scene→HDR→Post path under Synchronization Validation. These owners are still separate from the main application and production startup. Keep CPU format validation, Vulkan resource ownership and main-app lifecycle integration as distinct work items.
+
 ## Removal sequence
 
-1. [Completed locally] Import pinned upstream source and preserve license/provenance; see `UPSTREAM_IMPORT.md`. The merge branch is not pushed.
+1. [Completed and published on integration] Import pinned upstream source and preserve license/provenance; see `UPSTREAM_IMPORT.md`.
 2. Build the unmodified pinned baseline where feasible; not yet confirmed.
 3. Identify the executable target and feature/build options.
 4. Create a dependency graph before editing.

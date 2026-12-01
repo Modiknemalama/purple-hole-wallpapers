@@ -27,6 +27,9 @@ fi
   "$repo_root/src/app/platform/x11_platform/xlib_platform.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_context.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_presenter.cpp" \
+  "$repo_root/src/app/graphics/vulkan/vulkan_lut_textures.cpp" \
+  "$repo_root/src/app/graphics/vulkan/vulkan_scene_descriptors.cpp" \
+  "$repo_root/src/app/graphics/vulkan/vulkan_scene_render_targets.cpp" \
   -o "$build_dir/vulkan_frame_loop_smoke" \
   -lX11 -lXrandr -lvulkan
 

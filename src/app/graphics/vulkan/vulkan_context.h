@@ -56,6 +56,7 @@ class VulkanContext {
 
     std::uint32_t graphicsQueueFamilyIndex() const noexcept { return graphics_queue_family_; }
     std::uint32_t presentQueueFamilyIndex() const noexcept { return present_queue_family_; }
+    std::uint32_t graphicsTimestampValidBits() const noexcept { return graphics_timestamp_valid_bits_; }
 
     const VkPhysicalDeviceProperties& physicalDeviceProperties() const noexcept { return properties_; }
     const VkSurfaceCapabilitiesKHR& surfaceCapabilities() const noexcept { return surface_capabilities_; }
@@ -81,6 +82,7 @@ class VulkanContext {
 
     std::uint32_t graphics_queue_family_ = UINT32_MAX;
     std::uint32_t present_queue_family_ = UINT32_MAX;
+    std::uint32_t graphics_timestamp_valid_bits_ = 0;
     VkPhysicalDeviceProperties properties_{};
     VkSurfaceCapabilitiesKHR surface_capabilities_{};
     std::vector<VkSurfaceFormatKHR> surface_formats_;
