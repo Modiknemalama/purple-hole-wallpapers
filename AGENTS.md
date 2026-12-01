@@ -29,6 +29,8 @@ This repository is a single-scene Linux wallpaper renderer fork in active develo
 - Do not add VMA, vk-bootstrap, Volk, Vulkan-Hpp, SDL, GLFW or render graph unless a concrete requirement is demonstrated.
 - Do not change raymarch/post visual mathematics during the Vulkan API port unless the task explicitly asks for a visual change.
 - Current user-approved visual refactor: replace runtime raymarching for lensing and disk thickness with a 1D impact-parameter deflection LUT and analytic disk integration. Keep two passes and preserve the separate post pass; retain the old raymarch shader as an A/B reference until validated.
+- Keep one HDR RGBA16F Scene Render image per frame slot. The separate Post pass must sample the same frame slot's HDR image; never cross-pair in-flight frames.
+- The current presenter and fullscreen LUT probe are diagnostic/clear-only infrastructure, not the production Scene Render or Post renderer.
 - Do not silently replace RGBA16F with RGBA8.
 - Never assume fullscreen equals maximized. Pause policy requires both _NET_WM_STATE_MAXIMIZED_HORZ and _NET_WM_STATE_MAXIMIZED_VERT.
 - Do not claim source import, build, runtime, screenshot capture or test success without direct evidence.
@@ -57,6 +59,7 @@ This repository is a single-scene Linux wallpaper renderer fork in active develo
 ## Current repository source boundary
 
 - The active integration branch is published as integration/upstream-azpepoze-dbc43d6 and contains the pinned imported C++20/xmake source tree. The default main branch remains an older docs/scene-preparation line; do not confuse the two.
-- The working branch work/native-lut-binary-loader is a review branch based on the integration branch. It adds CPU-side readers/tests for GARG1DLT and GARG1DMT and ports tested analytic LUT/math improvements. It is not merged into integration until its PR is reviewed.
-- The main linux-wallpaperengine executable still uses the upstream Sokol App/GFX and runtime Slang path. The native Vulkan/Xlib helpers are separate clear-only smoke tests, not the production application renderer.
+- The working branch work/native-lut-binary-loader is a review branch based on the integration branch. It adds CPU-side readers/tests for GARG1DLT and GARG1DMT, native Vulkan LUT uploads, two-frame UBO/descriptors, a target-GPU-tested diagnostic LUT sampling pipeline, and an initial per-frame HDR RGBA16F Scene Render target owner. It is not merged into integration until its PR is reviewed.
+- The HDR target owner and clear-pass smoke have been added after the last target-GPU sampling run. Check current CI and request a fresh local GPU run before claiming these new resources are runtime-verified.
+- The main linux-wallpaperengine executable still uses the upstream Sokol App/GFX and runtime Slang path. Native Vulkan/Xlib owners and probes remain separate from the production application renderer.
 - Do not infer the workstation clone's branch, HEAD or dirty state from GitHub. Inspect the local target clone before any local build or destructive action.
