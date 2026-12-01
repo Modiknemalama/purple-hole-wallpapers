@@ -24,9 +24,11 @@ The current one-angle-per-impact LUT can reproduce total deflection but does not
 Next: design a bounded CPU trajectory profile \(r(b,\phi)\) (or equivalent), including finite-observer and near-critical behavior. Validate its interpolation/convergence against both the original 80-step visual algorithm and a higher-resolution CPU reference; separate the old shader's step-size error from the target metric. Only after error bounds exist should the GPU consume a compact trajectory lookup. Do not restore the full per-pixel gravitational ODE loop or the old disk-volume march.
 
 ### Verification status
-- The audit and tests are committed; the final-head Actions result must be checked before saying the tests passed.
+- Code/test commit 248d294b33bb63c09e40b162dc667b7ef20c7ba3 passed GitHub Actions run [#46735957737](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46735957737). The job completed successfully with all 39 workflow steps green.
+- The Python reference step ran 62 tests in 11.501 seconds; all passed. This includes the six-ray legacy ODE vs analytic broken-ray CPU replay and its source/trajectory regressions.
+- Native C++ LUT reader, Vulkan LUT uploader, analytic/production GLSL and SPIR-V, descriptors/helpers, Xlib/Vulkan smoke tests, HDR extent and Scene→HDR→Post probe also passed.
 - CPU uses Python double precision and evaluates the analytic generator function directly; it is not bit-identical GPU float arithmetic and does not include GARG1DLT texture interpolation in the trajectory comparison. Existing LUT tests cover interpolation separately.
-- The diagnostic Vulkan Scene→HDR→Post path is still not integrated into the main app; \`src/app/main.cpp\` uses upstream Sokol/Slang. PR #5 remains Draft.
+- The diagnostic Vulkan Scene→HDR→Post path is still not integrated into the main app; src/app/main.cpp uses upstream Sokol/Slang. CI does not build the complete main application, and no new RX 5600 XT screenshot has been accepted. PR #5 remains Draft.
 
 > Historical sections below retain their original dated context and are superseded by this current checkpoint.
 

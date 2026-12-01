@@ -90,3 +90,10 @@ Before wiring such a profile into GLSL:
 4. Only then add the small shader lookup and preserve ordered disk transfer. Do not restore the full scene raymarch or the legacy disk-volume march.
 
 This audit documents a measured path mismatch. It does not claim that a new trajectory LUT has already been implemented or that the visual defect has been fixed.
+
+
+## Automated verification
+
+Code/test commit 248d294b33bb63c09e40b162dc667b7ef20c7ba3 passed GitHub Actions run [#46735957737](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46735957737). The run completed with all 39 workflow steps successful. The Python reference step executed 62 tests in 11.501 seconds; all passed. C++ LUT readers/uploaders, GLSL/SPIR-V, Xlib/Vulkan harnesses, HDR target and Scene→HDR→Post probe checks also passed.
+
+The run validates the CPU comparator and existing build contracts. It does not execute the GPU trajectory profile or establish visual acceptance on the RX 5600 XT.

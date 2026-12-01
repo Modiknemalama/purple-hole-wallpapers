@@ -12,7 +12,7 @@ A second grazing ray misses a legacy annulus crossing entirely in the current br
 
 **Next stage:** design and validate a bounded trajectory profile \(r(b,\phi)\) (or equivalent) on CPU first. Compare LUT-interpolated radius and disk-plane crossing locations against both the original 80-step visual algorithm and a higher-resolution CPU reference. Only after convergence/error bounds are established should a compact GPU lookup replace the Euclidean broken path. Do not restore the full per-pixel gravitational ODE loop or the old disk-volume march.
 
-Verification boundary at this checkpoint: the new source/test files and audit were committed to the feature branch; the final-head GitHub Actions result must be checked before calling the tests passed. The main executable remains on Sokol/Slang and PR #5 remains Draft/unmerged.
+Verification: code/test commit 248d294b33bb63c09e40b162dc667b7ef20c7ba3 passed GitHub Actions [#46735957737](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46735957737), with all 39 job steps successful. The Python reference step ran 62 tests and all passed, including the new six-ray trajectory replay/regressions. Native C++ LUT/Vulkan uploader, GLSL/SPIR-V, Xlib/Vulkan smoke tests, HDR extent and the two-pass Scene→HDR→Post probe also passed. This is build/test verification only: no GPU image has been accepted, the diagnostic path is not integrated into the main application, and the complete main executable is not built by CI. PR #5 remains Draft/unmerged.
 
 ---
 
