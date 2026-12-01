@@ -1,6 +1,6 @@
 # Analytic disk integration audit
 
-Status: CPU-reference design plus an initial GLSL Scene Render implementation. The analytic shader and two-pass harness compile/SPIR-V validation passed CI #141; RGBA16F target execution, GPU/CPU numerical agreement and target image validation remain pending.
+Status: CPU-reference design plus an initial GLSL Scene Render implementation. The analytic Scene→HDR→Post smoke now executes on the RX 5600 XT with two RGBA16F targets and zero Vulkan validation errors/warnings. Real LUT assets, visible background lensing, GPU/CPU numerical agreement, production image validation and per-pass GPU timings remain pending.
 
 ## Implementation checkpoint — 2026-12-01 — Initial analytic GLSL Scene core
 
@@ -11,11 +11,26 @@ The current feature branch now has an initial Scene Render entry point and conne
 - Nodes are processed in increasing path distance for either sign of (d_y). The material LUT is sampled at every node for (K(r), S₀(r)). Legacy `beamF) and `diskTint) directional correction changes source radiance only.
 - One (T) is carried continuously through all nodes, both annulus intervals and both straight legs of the broken ray.
 - The bend at the Euclidean closest point remains an approximation, not an exact Schwarzschild geodesic.
-- CI [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) compiled and SPIR-V validated `scene_analytic.frag`, `post_probe.frag` and the complete two-pass harness. This is not GPU execution.
-- The smoke still uses synthetic 16-texel LUTs. The RGBA16F allocation, Scene→Post sample path, quadrature agreement with CPU and visible result have not been tested on the RX 5600 XT.
+- CI [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) and full rerun [#148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46655045123) compiled and SPIR-V validated `scene_analytic.frag`, `post_probe.frag` and the two-pass harness.
+- The user ran the live smoke on the RX 5600 XT: two RGBA16F targets at 1056×594, matching frame-slot Post descriptors, `B8G8R8A8_UNORM`/FIFO swapchain, 604 presents in 10 s, zero recreations/resizes, and zero Synchronization Validation errors/warnings. This confirms the harness's Scene→HDR→Post execution on target hardware.
+- The smoke still uses synthetic 16-texel LUTs. It does not prove the generated LUT values, CPU/GPU quadrature equivalence, production app integration or final image quality.
 - Old high-frequency grooves, arcs, meteors, holographic sweep and other overlays are not part of this smooth core. Add these later as separate bounded layers; do not put high-frequency noise into every core quadrature node.
 
 This checkpoint supersedes later historical statements in this audit that say the Scene Render entry point or LUT shader callsite does not exist yet.
+
+## Target-GPU visual and performance findings — 2026-12-01
+
+The first RX 5600 XT two-pass smoke exposed three independent reasons why the output does not resemble the intended lensing scene:
+
+1. **Synthetic lens table.** `tests/vulkan_scene_probe_smoke.cpp` creates 16 deflection samples as `index * 0.001`, i.e. only 0–0.015 radians. The smoke does not load the generated `GARG1DLT` profile, so this run cannot validate realistic bending strength.
+2. **Background is not remapped.** `scene_analytic.frag` calls `gargSceneBackground(rayDirection, phase)` even when `gargBuildBrokenRay()` has produced a deflected `outgoingDirection`. The latter currently affects the outgoing disk-integration leg, not the background lookup. The visible stars/nebula therefore remain on the unbent camera ray. Implement the asymptotic/background direction mapping and validate its sign with a coordinate test before visual tuning.
+3. **Synthetic flat disk material.** The harness fills every material entry with the same `{K,S0.r,S0.g,S0.b}={0.25,0.12,0.20,0.35}`. This intentionally removes radial heat/color/opacity changes. The current smooth core also omits legacy grooves, turbulence, arcs, meteors and holographic effects. The photon-ring contribution is a Gaussian visual heuristic, not a full lensed higher-order image.
+
+### Performance is not yet measured
+
+The harness reports 604 presents over 10 seconds while using FIFO. That is approximately the display's 60 Hz pacing, not a GPU-time or utilization result. The two Scene HDR images at 1056×594/RGBA16F occupy about 9.57 MiB combined. This target allocation is not, by itself, evidence of high VRAM pressure.
+
+The likely shader cost centre is the fragment-stage quadrature: for each valid broken ray, both legs can test up to two annulus intervals; each interval is split into as many as 12 radial bands; each band can use up to four subdivisions; steep subdivisions can contain up to four transformed sections with three Gauss nodes each. Those are loop bounds, not an observed per-pixel node count. The shader also performs LUT sampling, radius/height evaluation and directional tint/beaming for each accepted node. No Vulkan timestamp queries or per-pass GPU measurements have been collected yet. Add independent Scene and Post timestamp queries, record hit/miss cases and observed node counts, then optimize only against a CPU-reference error budget.
 
 ## 1. Why one midpoint per annulus interval is not enough
 
