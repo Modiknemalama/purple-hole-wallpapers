@@ -83,10 +83,10 @@ class BackgroundLensingTests(unittest.TestCase):
 
     def test_glsl_helper_has_direct_ray_fallback(self) -> None:
         helper = HELPER.read_text(encoding="utf-8")
-        self.assertRegex(
+        self.assertIn("vec3 gargSelectBackgroundDirection(", helper)
+        self.assertIn(
+            "return rayStatus == 1 ? outgoingDirection : incomingDirection;",
             helper,
-            "vec3 gargSelectBackgroundDirection(" in helper
-            and "return rayStatus == 1 ? outgoingDirection : incomingDirection;" in helper,
         )
 
     def test_production_scene_samples_selected_direction(self) -> None:
