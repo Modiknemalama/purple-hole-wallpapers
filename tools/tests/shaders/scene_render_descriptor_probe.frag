@@ -73,7 +73,7 @@ void main() {
     float lensEnergy = clamp(impact / max(scene.lutDomain.w, 1.0), 0.0, 1.0);
     vec3 color = material.gba * (0.25 + 0.75 * bend)
                + vec3(0.025, 0.008, 0.05) * lensEnergy;
-    color += vec3(float(rayStatus == 1) * 1.0e-3);
+    color += vec3((rayStatus == 1 ? 1.0 : 0.0) * 1.0e-3);
     color += vec3(materialEnergy * 1.0e-4
                 + abs(verifiedImpact - impact) * 1.0e-5
                 + abs(verifiedDeflection - deflection) * 1.0e-5
