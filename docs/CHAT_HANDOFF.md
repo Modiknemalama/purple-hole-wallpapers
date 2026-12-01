@@ -28,16 +28,20 @@ The reported black circle on a blue background is expected from the synthetic pr
 - The surrounding pixels use repeated synthetic material entries `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}`; the deflection fixture only spans 0 to 0.015 radians.
 - The shader samples both LUTs but does not calculate the disk annulus or integrate disk radiance into the image.
 
-### New HDR Scene Render target owner — implementation added, verification pending
+### HDR Scene Render + separate Post diagnostic path — implementation added, target test pending
 
-- `src/app/graphics/vulkan/vulkan_scene_render_targets.h/.cpp` adds `VulkanSceneRenderTargets`.
-- Owns two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one for each of the two frame slots.
-- Each image has color-attachment + sampled usage. The owner checks RGBA16F color-attachment, sampled-image and linear-filter support plus the 2D image-format extent/sample limits.
-- A dedicated Scene Render render pass clears/stores linear HDR color, starts with `UNDEFINED` and ends in `SHADER_READ_ONLY_OPTIMAL`. The external dependencies order an earlier Post read before a later write and make the scene write available to a fragment-stage Post read.
-- Output extent is scaled to 55%, rounded to a pixel and then rounded up when odd so dimensions stay even: 1920×1080 → 1056×594.
-- `resize()` waits for device idle before retiring/recreating the per-frame images. The caller must defer zero-sized/minimized extents and rebuild any descriptors that reference the old views before destroying them.
-- `tests/vulkan_scene_probe_smoke.cpp` now creates both HDR targets and executes one clear-only Scene Render pass into each frame slot. This exercises image allocation, framebuffers and render-pass layout transitions; it does not yet sample the HDR images in a Post pass.
-- CI run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479) passed all 17 main steps, including the HDR extent rounding test and compilation of the live Scene probe harness with the HDR target owner. The run did not execute Vulkan on the workstation GPU. No target-GPU result exists yet for RGBA16F target creation or render-pass execution.
+- `src/app/graphics/vulkan/vulkan_scene_render_targets.h/.cpp` adds `VulkanSceneRenderTargets`: two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one per frame slot.
+- Both images use color-attachment + sampled usage. The owner checks RGBA16F color-attachment, sampled-image and linear-filter support plus extent/sample/resource limits.
+- Scene extent is 55% of output, rounded to the nearest pixel and then up to an even value when odd: 1920×1080 → 1056×594.
+- Scene Render render pass starts in `UNDEFINED`, clears/stores HDR color and ends in `SHADER_READ_ONLY_OPTIMAL`. Its two external dependencies are whole-image dependencies (no `BY_REGION`): prior Post fragment reads are ordered before a later slot write, and the Scene color write is made visible to the following Post fragment read.
+- `vulkan_post_descriptors.h/.cpp` owns one linear/clamp sampler and two descriptor sets; each set references the HDR image view for the same frame slot. After a target resize, the owner waits for GPU idle and updates both descriptors to the recreated views.
+- `VulkanPresenter` has an opt-in two-pass diagnostic mode. In one command buffer and one submit it renders the existing LUT descriptor probe into the current frame's HDR target, then binds the matching Post set and renders a separate fullscreen tone-map/sRGB conversion pass to the acquired swapchain image.
+- `tools/tests/shaders/post_probe.frag` is a diagnostic Post shader (Reinhard mapping + linear-to-sRGB). It is not the final look/grade and does not replace the required production Post shader.
+- `tests/vulkan_scene_probe_smoke.cpp` and `tools/test_vulkan_scene_probe.sh` compile/validate both fragment stages and build the full harness. Live execution is opt-in because it covers the selected desktop output.
+
+**CI evidence:** [run #133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed all 17 main steps: legacy clear-only frame-loop compile, 55% even-extent tests, Post GLSL/SPIR-V validation, and compilation/linking of the two-pass harness. This run does not execute Vulkan on the workstation GPU.
+
+**Target-GPU boundary:** no user run has yet confirmed RGBA16F allocation, the Scene render-pass layout transition, Post descriptor sampling, or the two-pass image on the RX 5600 XT. The previously accepted LUT upload/descriptor and earlier standalone LUT sampling runs remain separate evidence.
 
 ### Other implemented native owners
 
@@ -58,11 +62,11 @@ The reported black circle on a blue background is expected from the synthetic pr
 
 ### Next actions
 
-1. Run the updated Scene probe once on the target GPU with Synchronization Validation after safely updating the local feature branch. Expect logs for two RGBA16F targets at 1056×594 and two executed clear passes, plus the existing LUT sampling result; require zero validation errors/warnings.
-3. Add a separate Post-processing pass that samples the matching frame-slot HDR image and writes to the acquired swapchain image. Keep the two passes separate and use explicit render-pass dependencies/layouts.
-4. Only then replace the diagnostic probe shader with the production analytic Scene Render fragment shader: camera rays, critical capture, broken-ray approximation, annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
-5. Keep generated LUT binary loading separate from this synthetic smoke. Integrate actual decoded production assets after the runtime parameter block and asset path are fixed.
-6. Integrate native context/platform/resource owners into the existing application lifecycle; then remove Sokol/Slang/audio and unused universal runtime features in controlled stages.
+1. After checking local `git status --short --branch`, safely update `~/src/purple-hole-wallpapers` to the current PR head; preserve any uncommitted local work.
+2. Run `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. Expect two RGBA16F targets at 1056×594, Scene pipeline + LUT sampling, Post descriptors for both slots, separate Post pass, nonzero presents, and zero validation errors/warnings.
+3. Inspect the visible output. The current diagnostic Scene uses synthetic LUT data; the Post pass only tone-maps it. This is not the accretion disk or production wallpaper.
+4. Implement the production analytic Scene Render fragment shader using camera rays, critical capture, the broken-ray approximation, analytic annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
+5. Keep the Post pass separate and add production tone mapping/grade after the Scene shader is accepted. Then integrate the native objects into the application lifecycle; Sokol/Slang removal comes later in controlled steps.
 
 ### Do not repeat
 
