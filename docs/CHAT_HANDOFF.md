@@ -1,6 +1,60 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample
+## Текущая контрольная точка — 2026-12-01 — GPU timestamps / полный benchmark sweep
+
+### Последний результат на целевом GPU
+
+Пользователь выполнил:
+
+```bash
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/run_vulkan_benchmarks.sh --skip-tests
+```
+
+- Целевая карта: AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080.
+- Все 12 вариантов прошли: Scene 55/65/70/75/80/100% × Post `minimal`/`spatial27`.
+- Два HDR `RGBA16F` frame-slot target создавались при каждом варианте.
+- GPU timestamps: enabled, valid bits=64, period=10 ns; 604–605 presented frames на прогон.
+- После отсечения первых 120 кадров сводка содержит 484–485 samples на вариант.
+- Каждый вариант сообщает 0 Vulkan validation errors и 0 warnings. В присланном console output нет явного сообщения, подтверждающего, что validation layer была активна именно в этих прогонах. Проверь `system_info.txt` и файлы из `/tmp/gargantua-vulkan-bench-20261201-193531/logs/` перед тем, как считать это подтверждённым SyncVal pass.
+
+### Итоги замеров
+
+| Scale | Post | Samples | Scene median ms | Post median ms | Combined P95 ms |
+|---:|---|---:|---:|---:|---:|
+| 55% | minimal | 485 | 0.9903 | 0.1241 | 1.1379 |
+| 55% | spatial27 | 484 | 0.9918 | 0.8815 | 1.8955 |
+| 65% | minimal | 485 | 1.0570 | 0.1287 | 1.8260 |
+| 65% | spatial27 | 485 | 1.1227 | 1.1521 | 2.3343 |
+| 70% | minimal | 485 | 1.2964 | 0.6872 | 2.3147 |
+| 70% | spatial27 | 485 | 1.2868 | 0.9031 | 2.7776 |
+| 75% | minimal | 485 | 1.4322 | 0.1439 | 2.2680 |
+| 75% | spatial27 | 485 | 1.4300 | 0.9496 | 2.8240 |
+| 80% | minimal | 485 | 1.5645 | 0.1429 | 1.7297 |
+| 80% | spatial27 | 485 | 1.5668 | 0.9765 | 2.9821 |
+| 100% | minimal | 485 | 2.2292 | 0.1441 | 2.4280 |
+| 100% | spatial27 | 484 | 2.2235 | 0.8108 | 3.4340 |
+
+Scene median: 0.9903 ms (55%) → 2.2292 ms (100%). `spatial27` Post: 0.8108–1.1521 ms median. Для `minimal` Post пять запусков дали 0.124–0.144 ms, но вариант 70% — 0.6872 ms. Пока это единичный выброс; один repeat на комбинацию недостаточен. 80% (~1.56 ms Scene) — кандидат, не выбранный default.
+
+Результаты измеряют только GPU интервалы текущего диагностического Scene shader и synthetic Post workloads. Они не подтверждают визуальное качество, финальную стоимость production Post, работу полного приложения или compositor/scanout latency. FIFO frame count — не uncapped FPS.
+
+### GitHub / PR state
+
+- Репозиторий: `Modiknemalama/purple-hole-wallpapers`.
+- PR #5: открыт, Draft; base `integration/upstream-azpepoze-dbc43d6`, head `work/native-lut-binary-loader`. Не мержить без согласия пользователя.
+- При последней проверке remote branch head: `3218c7883e51b1287d05c7f3be1708e279e202c9` (`Run xmake shader task with correct CLI syntax`).
+- GitHub Actions run [#46692855091](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46692855091) на этом commit завершился `success`.
+- Пользовательский benchmark output не содержит manifest contents или `git rev-parse HEAD`; чтобы точно привязать эти GPU measurements к SHA, проверь `benchmark_manifest.txt` в result directory. Не предполагай local clean state.
+
+### Следующие шаги
+
+1. Повторить сравнение минимум с 3 повторами и проверить нестабильность `minimal` Post на 70%.
+2. Посмотреть `system_info.txt` и run logs первого result directory на предмет явной активации validation layer.
+3. Снять детерминированные кадры и сравнить 55/75/80/100% по резкости тонких структур; затем выбрать default Scene scale.
+4. Продолжить background lens mapping, numerical validation и интеграцию реальных LUT/typed SceneState в приложение.
+5. Сохранить PR #5 Draft и не трогать integration branch до отдельного решения пользователя.
+
+## Earlier checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample (before timestamp benchmark)
 
 ### Latest target run and device-activity sample — 2026-12-01
 
