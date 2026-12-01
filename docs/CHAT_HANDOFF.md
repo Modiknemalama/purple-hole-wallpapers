@@ -28,20 +28,21 @@ The reported black circle on a blue background is expected from the synthetic pr
 - The surrounding pixels use repeated synthetic material entries `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}`; the deflection fixture only spans 0 to 0.015 radians.
 - The shader samples both LUTs but does not calculate the disk annulus or integrate disk radiance into the image.
 
-### HDR Scene Render + separate Post diagnostic path — implementation added, target test pending
+### HDR Scene Render + Post with initial analytic disk core — target test pending
 
-- `src/app/graphics/vulkan/vulkan_scene_render_targets.h/.cpp` adds `VulkanSceneRenderTargets`: two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one per frame slot.
-- Both images use color-attachment + sampled usage. The owner checks RGBA16F color-attachment, sampled-image and linear-filter support plus extent/sample/resource limits.
-- Scene extent is 55% of output, rounded to the nearest pixel and then up to an even value when odd: 1920×1080 → 1056×594.
-- Scene Render render pass starts in `UNDEFINED`, clears/stores HDR color and ends in `SHADER_READ_ONLY_OPTIMAL`. Its two external dependencies are whole-image dependencies (no `BY_REGION`): prior Post fragment reads are ordered before a later slot write, and the Scene color write is made visible to the following Post fragment read.
-- `vulkan_post_descriptors.h/.cpp` owns one linear/clamp sampler and two descriptor sets; each set references the HDR image view for the same frame slot. After a target resize, the owner waits for GPU idle and updates both descriptors to the recreated views.
-- `VulkanPresenter` has an opt-in two-pass diagnostic mode. In one command buffer and one submit it renders the existing LUT descriptor probe into the current frame's HDR target, then binds the matching Post set and renders a separate fullscreen tone-map/sRGB conversion pass to the acquired swapchain image.
-- `tools/tests/shaders/post_probe.frag` is a diagnostic Post shader (Reinhard mapping + linear-to-sRGB). It is not the final look/grade and does not replace the required production Post shader.
-- `tests/vulkan_scene_probe_smoke.cpp` and `tools/test_vulkan_scene_probe.sh` compile/validate both fragment stages and build the full harness. Live execution is opt-in because it covers the selected desktop output.
+- `VulkanSceneRenderTargets` owns two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one per frame slot. Scene extent is 55% of output, rounded to the nearest pixel and then up to an even value when odd (1920×1080 → 1056×594).
+- Scene render pass starts `UNDEFINED`, clears/stores HDR and ends in `SHADER_READ_ONLY_OPTIMAL`. The external dependencies are whole-image scoped (no `BY_REGION`): previous Post fragment reads are ordered before a later slot write, and the Scene color write is visible to the following Post fragment read.
+- `VulkanPostDescriptors` owns one linear/clamp sampler and two descriptor sets; each set references the HDR image view for the same frame slot. Resize waits for GPU idle and refreshes both views.
+- `VulkanPresenter` records Scene → HDR → Post → swapchain in one command buffer and submit. The Scene and Post pipelines bind descriptor sets selected with the same `current_frame_`.
+- `tools/tests/shaders/post_probe.frag` performs diagnostic Reinhard tone mapping and linear-to-sRGB conversion. It is not the final grade.
+- **New analytic core:** `scene/shaders/singularity/analytic_disk_quadrature.glsl` implements the CPU reference's ordered Gaussian-coordinate nodes. It splits annulus intersections at the radial profile boundaries and horizontal closest point; subdivides radial changes; uses 3-point Gauss-Legendre on shallow path pieces, transformed Gaussian-coordinate quadrature on steep pieces, and exact erf integration for a vertical path. Nodes are visited in increasing path distance, including for negative vertical direction.
+- `scene/shaders/singularity/scene_analytic.frag` uses that integration for both straight legs of the LUT-driven broken ray. It samples `K(r), S₀(r)` from the material LUT, applies the legacy `diskTint/beamF` correction to the source function only, and keeps one `T` across all intervals and both legs. The bend remains a Euclidean closest-point approximation, not an exact Schwarzschild geodesic.
+- The two-pass smoke script now compiles and uses this analytic Scene shader rather than the earlier LUT false-color fixture. It still uses synthetic 16-texel LUTs; the output is an early smooth-core image, not final scene acceptance.
+- Procedural grooves, arcs, meteors, holographic sweep, foreground volume and other visual overlays are deliberately not part of this core yet.
 
-**CI evidence:** [run #133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed all 17 main steps: legacy clear-only frame-loop compile, 55% even-extent tests, Post GLSL/SPIR-V validation, and compilation/linking of the two-pass harness. This run does not execute Vulkan on the workstation GPU.
+**CI status:** run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`. Run #140 is checking the corrected shader. The previous two-pass infrastructure passed run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763).
 
-**Target-GPU boundary:** no user run has yet confirmed RGBA16F allocation, the Scene render-pass layout transition, Post descriptor sampling, or the two-pass image on the RX 5600 XT. The previously accepted LUT upload/descriptor and earlier standalone LUT sampling runs remain separate evidence.
+**Target-GPU boundary:** no user run has yet confirmed RGBA16F allocation, Scene/Post layout transitions, the new Gaussian quadrature, or the analytic output on the RX 5600 XT. The previously accepted LUT upload/descriptor and earlier standalone LUT sampling runs remain separate evidence.
 
 ### Other implemented native owners
 
@@ -65,8 +66,10 @@ The reported black circle on a blue background is expected from the synthetic pr
 1. After checking local `git status --short --branch`, safely update `~/src/purple-hole-wallpapers` to the current PR head; preserve any uncommitted local work.
 2. Run `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. Expect two RGBA16F targets at 1056×594, Scene pipeline + LUT sampling, Post descriptors for both slots, separate Post pass, nonzero presents, and zero validation errors/warnings.
 3. Inspect the visible output. The current diagnostic Scene uses synthetic LUT data; the Post pass only tone-maps it. This is not the accretion disk or production wallpaper.
-4. Implement the production analytic Scene Render fragment shader using camera rays, critical capture, the broken-ray approximation, analytic annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
-5. Keep the Post pass separate and add production tone mapping/grade after the Scene shader is accepted. Then integrate the native objects into the application lifecycle; Sokol/Slang removal comes later in controlled steps.
+4. Confirm CI #140, then run the updated two-pass smoke on the RX 5600 XT with Synchronization Validation. Inspect disk visibility and require zero validation errors/warnings.
+5. Compare the GLSL Gaussian quadrature against the existing CPU reference corpus, including negative vertical direction and both annulus intervals; inspect worst cases before enabling overlays.
+6. Add smooth-core visual A/B, then port selected legacy surface overlays (arcs/grooves/meteors) as separate bounded layers. Keep the volume raymarch disabled.
+7. Integrate actual decoded LUT files, then integrate both passes into the native application lifecycle. Sokol/Slang removal comes later in controlled steps.
 
 ### Do not repeat
 
