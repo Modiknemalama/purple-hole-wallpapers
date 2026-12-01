@@ -9,14 +9,15 @@
 - CI for the code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable. Documentation-only commits after that checkpoint trigger separate PR Actions runs; verify the current head run before claiming those commits passed.
 - Default `main` is an older docs/scene-preparation line; imported application source is on integration and the PR feature branch.
 
-### Latest source update — background direction fix
+### Latest source update — background lensing + active starfield
 
-- Current feature branch HEAD: `bacea1351b266ecc1933b470e50d48daccb1650e`; PR #5 remains Open/Draft and is not merged.
-- `analytic_disk.glsl`: added `gargSelectBackgroundDirection()`. Lensed status 1 selects `outgoingDirection`; direct status 0 keeps `rayDirection`. Captured rays return before the background lookup.
-- `scene_analytic.frag`: the background procedural field now uses the selected direction, matching the old shader's use of its post-bend direction.
-- Added `tools/tests/test_background_lensing.py` for positive bend sign, direct-ray fallback and production callsite routing. Updated the helper compile fixture. CI now compiles `scene_analytic.frag` itself and validates its SPIR-V.
-- Updated `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`, `docs/DEVELOPMENT_PLAN.md`, `docs/LEGACY_SCENE_VISUAL_AUDIT.md` and `AGENTS.md`.
-- **Verification boundary:** this session had no local checkout mounted. The GitHub workflow-run and combined-status queries returned no records for this head. Do not claim the new Python test or shader compilation passed until an actual run is visible. No target-GPU capture has been made. The background art remains a placeholder, not the legacy starfield/nebula.
+- Latest code checkpoint: `4cac572a7bd3a3a07c7bf12c2e2b12aed84ff533`; subsequent commits refresh documentation. PR #5 remains Open/Draft and is not merged.
+- `analytic_disk.glsl`: added `gargSelectBackgroundDirection()`. Lensed status 1 selects `outgoingDirection`; direct status 0 keeps `rayDirection`. Captured rays return before background evaluation.
+- `scene_analytic.frag`: the background samples the selected direction and now ports the active legacy starfield: original 7.3 seed, four grid scales, cluster boosts, star tint/twinkle and bright-star spikes. The legacy nebula and atmosphere remain omitted because the checked-in material disables them (`uNebula=0`, `uAtmo=0`).
+- Added `tools/tests/test_background_lensing.py` for positive bend sign, direct-ray fallback, source routing and starfield callsite. Updated the helper compile fixture. CI now has a compile + SPIR-V validation step for the production `scene_analytic.frag`.
+- Updated `docs/ANALYTIC_LENSING_COORDINATE_AUDIT.md`, `docs/LEGACY_SCENE_VISUAL_AUDIT.md`, `docs/DEVELOPMENT_PLAN.md`, `docs/VULKAN_BENCHMARKS.md` and `AGENTS.md`.
+- **Verification boundary:** this session had no local checkout mounted. GitHub workflow-run and combined-status queries returned no records for the then-current head. Do not claim the new Python test or shader compilation passed until an actual run is visible. No target-GPU capture has been made.
+- The previous RX 5600 XT Scene timings were collected before the active starfield port; they do not measure the current shader's background cost and need a repeat after validation.
 
 ### Implemented
 - Native Xlib/XRandR and Vulkan 1.2 context, swapchain presenter, frame slots and synchronization test harnesses.
@@ -43,7 +44,7 @@ Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUA
 ### Not complete
 - `src/app/main.cpp` still uses upstream Sokol App/GFX and runtime Slang. Native Vulkan helpers and diagnostic Scene/Post pipelines are not attached to the main application lifecycle.
 - CI and the benchmark runner do not build or launch the complete wallpaper executable.
-- Background direction selection is now wired to use the bent outgoing ray for lensed pixels and the incoming camera ray for direct pixels. The updated production Scene shader has a CI compile gate and a new Python regression test; neither has yet been confirmed on this new head. The actual background remains a simplified placeholder rather than the legacy starfield/nebula.
+- Background direction selection and the active legacy starfield are now wired into the production analytic Scene shader. The default-disabled nebula/atmosphere are omitted. Updated-head CI and RX 5600 XT visual verification remain pending.
 - The closest-point broken-ray bend is an approximation, not a full Schwarzschild geodesic.
 - GPU/CPU numerical equivalence for the actual GLSL quadrature and adversarial ray convergence remain unverified.
 - No deterministic screenshot A/B or visual acceptance has been completed. Smooth core detail layers are incomplete.
@@ -51,10 +52,11 @@ Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUA
 - Sokol/Slang/audio and universal upstream features have not been removed. Full callgraph audit and app lifecycle migration remain open.
 
 ### Next order
-1. Verify the background-direction fix on the target GPU with a deterministic direction-coded/starfield capture; check screen orientation and positive/negative ray offsets.
+1. Run the new Python regression and production Scene shader compile/SPIR-V checks; then capture the bent legacy starfield on RX 5600 XT with fixed camera/phase to verify star displacement and orientation.
 2. Compare actual GPU quadrature against the CPU reference on adversarial rays; document error budget and shader node bounds.
 3. Capture deterministic analytic-core and legacy-reference images at identical camera/phase settings. Review shadow, disk silhouette, far-side crossing and photon-ring before selecting Scene scale.
-4. Only after the smooth analytic core passes visual A/B, restore the active legacy details as separate bounded overlays (arcs, cyan highlights, meteors, dust/embers) and compare each independently.
+4. Repeat Scene GPU timings because the existing benchmark predates the starfield port.
+5. Only after the smooth analytic core passes visual A/B, restore active disk details as separate bounded overlays (arcs, cyan highlights, meteors, dust/embers) and compare each independently.
 4. Integrate Xlib/Vulkan owners, production LUT asset path and typed SceneState into the main application lifecycle.
 5. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
 
