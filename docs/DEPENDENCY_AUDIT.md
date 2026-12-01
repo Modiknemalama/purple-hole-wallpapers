@@ -65,7 +65,7 @@ Required capability groups:
 - EWMH desktop state and active-window maximize detection;
 - XInput2 raw button press only if click pulse needs global input;
 - Vulkan 1.2 instance/device/surface/swapchain;
-- fixed raymarch and post pipelines;
+- fixed analytic Scene Render and separate Post pipelines;
 - RGBA16F intermediate image;
 - typed SceneState and fixed uniforms;
 - logging, timing, frame pacing and orderly shutdown;
