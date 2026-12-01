@@ -195,9 +195,10 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    std::cout << "[OK]   Scene Render descriptor sets: "
+    std::cout << "[OK]   Scene Render descriptor sets created and UBOs updated for "
               << VulkanSceneDescriptors::kFramesInFlight
-              << " frame slots; binding 0 UBO + bindings 1/2 LUT samplers.\n";
+              << " frame slots (binding 0 UBO; bindings 1/2 LUT samplers).\n";
+    std::cout << "[INFO] Descriptor sets are prepared but not yet bound to a graphics pipeline.\n";
 
     VulkanPresenter presenter;
     if (!presenter.initialize(vulkan, static_cast<std::uint32_t>(platform.width()),
