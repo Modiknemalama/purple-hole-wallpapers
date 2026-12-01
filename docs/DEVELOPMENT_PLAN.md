@@ -37,6 +37,63 @@
 4. Продолжить исправление background lens mapping и сверку GPU quadrature с CPU reference corpus.
 5. После стабилизации диагностической сцены интегрировать native Scene/Post, production LUT assets и typed SceneState в application lifecycle. Не удалять Sokol/Slang до успешной сборки и запуска native application.
 
+## Текущая контрольная точка — 2026-12-01 — повторный GPU benchmark: аномалия Post не воспроизвелась
+
+### Повторный запуск
+
+Пользователь запустил на AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080:
+
+```bash
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
+bash tools/run_vulkan_benchmarks.sh --skip-tests \
+  --scales "65 70 75" \
+  --post-modes minimal \
+  --seconds 20 \
+  --repeats 3
+```
+
+Результат: `/tmp/gargantua-vulkan-bench-20261201-194428`.
+
+- Все 9 прогонов прошли; каждый сообщает 0 Vulkan validation errors и 0 warnings.
+- Временные метки GPU работали: valid bits=64, period=10 ns; 1204–1205 timestamp records на каждый прогон.
+- После отсечения 120 warm-up кадров отчёт содержит 3254–3255 samples на каждый Scene scale, суммарно по трём повторам.
+- Второй повтор меняет порядок Scene scales; результаты не показывают систематического скачка Post на 70%.
+- Как и в предыдущем запуске, в переданном консольном фрагменте нет явного подтверждения, что `VK_LAYER_KHRONOS_validation` действительно включён. Переменная включения SyncVal задана, но для строгого подтверждения проверить `system_info.txt` / run logs.
+
+### Повторные результаты
+
+| Scene scale | Samples | Scene median ms | Post minimal median ms | Combined P95 ms |
+|---:|---:|---:|---:|---:|
+| 65% | 3254 | 1.0487 | 0.1284 | 1.2020 |
+| 70% | 3255 | 1.1945 | 0.1323 | 1.3458 |
+| 75% | 3254 | 1.4203 | 0.1430 | 1.5891 |
+
+### Выводы
+
+- Первоначальное значение Post minimal 0.6872 ms при 70% не воспроизвелось. Три повтора дали 0.1323 ms — рядом с 65% (0.1284 ms) и 75% (0.1430 ms). Считать исходный скачок постоянной стоимостью 70% больше нельзя; это единичный transient/outlier.
+- Scene median растёт монотонно. Между 65% и 75% время выросло примерно на 35.4%, тогда как число пикселей — примерно на 33.1%. Это ожидаемая близкая к пиксельной нагрузке зависимость для текущего analytic diagnostic shader.
+- Post minimal остаётся почти постоянным, так как Post всегда работает в полном 1920×1080 extent независимо от Scene scale.
+- Это три повтора только для 65/70/75% и Post minimal; это не полный трёхкратный повтор всей матрицы из 12 вариантов. Финальное разрешение пока не выбрано.
+
+### Предыдущий полный sweep
+
+Первый полный benchmark `/tmp/gargantua-vulkan-bench-20261201-193531` включал 55/65/70/75/80/100% и Post minimal/spatial27 по одному повтору. Все 12 вариантов прошли, и получены первые independent Scene/Post GPU timings. Первый 70% / minimal Post result оказался единичным выбросом, как показал retest выше. Детальная таблица обоих запусков находится в `docs/VULKAN_BENCHMARKS.md`.
+
+### GitHub / CI
+
+- PR #5 остаётся open/Draft; integration branch не изменялась.
+- Feature head документации: `5f2ce0e302916ca40708b0481d6300bbff1f9e42`.
+- GitHub Actions run [46694379148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46694379148) на этом HEAD завершился `success`.
+- Пользовательский фрагмент benchmark не показывает содержимое `benchmark_manifest.txt` и `git rev-parse HEAD`; manifest из нового result directory может подтвердить точную ревизию, на которой был сделан тест.
+
+### Следующие шаги
+
+1. Проверить явную активацию validation layer в `system_info.txt` и run logs обоих benchmark directories.
+2. Выполнить deterministic image capture и сравнить резкость/алиасинг тонкого диска, дуг и photon-ring при 55/75/80/100%; только после этого выбирать default Scene scale.
+3. Продолжить background lens mapping и сверку GPU quadrature с CPU reference corpus.
+4. Интегрировать native Scene/Post, production LUT assets и typed SceneState в application lifecycle; не удалять Sokol/Slang до успешной сборки и запуска native application.
+5. Сохранить PR #5 Draft; не мержить без отдельного согласия пользователя.
+
 ## Historical checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample (before timestamp benchmark)
 
 ### Implemented and exercised on the target GPU
