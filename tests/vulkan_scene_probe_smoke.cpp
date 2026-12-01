@@ -259,7 +259,6 @@ int main(int argc, char** argv) {
     }
 
     if (!lut_textures.initialize(vulkan, deflection_lut, material_lut, error)) {
-    if (!lut_textures.initialize(vulkan, deflection_lut, material_lut, error)) {
         std::cerr << "[FAIL] VulkanLutTextures::initialize: " << error << '\n';
         return cleanup(false);
     }
@@ -286,7 +285,7 @@ int main(int argc, char** argv) {
         std::cerr << "[FAIL] VulkanPostDescriptors::initialize: " << error << '\n';
         return cleanup(false);
     }
-    std::cout << "[OK]   Created two Post descriptor sets for matching HDR frame slots.\\n";
+    std::cout << "[OK]   Created two Post descriptor sets for matching HDR frame slots.\n";
 
     const VkExtent2D scene_extent = scene_targets.extent();
     const VkExtent2D expected_scene_extent =
