@@ -47,6 +47,10 @@ glslangValidator -V --target-env vulkan1.2 \
   "$repo_root/tools/tests/shaders/post_probe.frag" \
   -o "$build_dir/post_probe.frag.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/post_probe.frag.spv"
+glslangValidator -V --target-env vulkan1.2 \
+  "$repo_root/tools/tests/shaders/post_probe_spatial.frag" \
+  -o "$build_dir/post_probe_spatial.frag.spv"
+spirv-val --target-env vulkan1.2 "$build_dir/post_probe_spatial.frag.spv"
 
 "$cxx" -std=c++20 -Wall -Wextra -Wpedantic \
   -I"$repo_root/src" \
