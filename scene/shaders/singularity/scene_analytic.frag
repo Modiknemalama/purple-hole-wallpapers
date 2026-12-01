@@ -17,30 +17,94 @@ vec2 gargRotate2(vec2 value, float angle) {
     return mat2(c, s, -s, c) * value;
 }
 
-float gargHash31(vec3 point) {
-    return fract(sin(dot(point, vec3(127.1, 311.7, 74.7))) * 43758.5453123);
+const float GARG_BACKGROUND_SEED = 7.3;
+
+const vec3 GARG_CLUSTER_1 = vec3(0.626, 0.222, -0.747);
+const vec3 GARG_CLUSTER_2 = vec3(-0.724, 0.357, 0.591);
+const vec3 GARG_CLUSTER_3 = vec3(0.182, -0.424, 0.887);
+const vec3 GARG_CLUSTER_CORE = vec3(0.914, -0.193, 0.356);
+
+float gargHash13(vec3 point) {
+    point += GARG_BACKGROUND_SEED * 0.317;
+    point = fract(point * 0.1031);
+    point += dot(point, point.yzx + 33.33);
+    return fract((point.x + point.y) * point.z);
+}
+
+float gargClusterBoost(vec3 direction) {
+    float cluster =
+        exp(-dot(direction - GARG_CLUSTER_1,
+                 direction - GARG_CLUSTER_1) * 22.0)
+      + exp(-dot(direction - GARG_CLUSTER_2,
+                 direction - GARG_CLUSTER_2) * 30.0) * 0.8
+      + exp(-dot(direction - GARG_CLUSTER_3,
+                 direction - GARG_CLUSTER_3) * 16.0) * 0.65;
+    cluster += exp(-dot(direction - GARG_CLUSTER_CORE,
+                        direction - GARG_CLUSTER_CORE) * 7.0) * 1.2;
+    return cluster;
+}
+
+// Port of the active legacy starfield. The default legacy scene sets
+// uNebula=0 and uAtmo=0, so neither disabled contribution is evaluated here.
+vec3 gargStarfield(vec3 direction, float phase) {
+    float cluster = gargClusterBoost(direction);
+    vec3 color = vec3(0.0);
+
+    for (int level = 0; level < 4; ++level) {
+        if (level == 3 && cluster < 0.04)
+            continue;
+
+        float scale = 26.0 + float(level) * 46.0;
+        vec3 position = direction * scale;
+        vec3 cell = floor(position);
+        vec3 fraction = fract(position);
+        float hash = gargHash13(cell + float(level) * 17.0);
+        float threshold = 0.82 - clamp(cluster, 0.0, 1.0) * 0.10
+                        - (level == 3 ? 0.05 : 0.0);
+
+        if (hash > threshold) {
+            vec3 starPosition = vec3(
+                gargHash13(cell + 1.7),
+                gargHash13(cell + 3.1),
+                gargHash13(cell + 5.3)
+            ) * 0.6 + 0.2;
+            vec2 delta2 = fraction.xy - starPosition.xy;
+            float distanceToStar = length(fraction - starPosition);
+            float brightness = (hash - threshold) / (1.0 - threshold);
+            float twinkle = 0.85 + 0.15 * sin(
+                6.28318530718
+                * (phase * (1.0 + floor(brightness * 7.0)) + hash * 9.0)
+            );
+            float star = exp(
+                -distanceToStar * distanceToStar
+                * (150.0 + 280.0 * brightness)
+            ) * brightness * brightness * 2.4 * twinkle
+              * (1.0 + cluster * 1.5);
+            float tintHash = gargHash13(cell + 11.3);
+            vec3 tint = mix(
+                vec3(0.62, 0.72, 1.0),
+                vec3(1.0, 0.92, 0.80),
+                smoothstep(0.2, 0.8, tintHash)
+            );
+            if (tintHash > 0.93)
+                tint = vec3(1.0, 0.55, 0.38);
+
+            color += star * tint;
+            if (brightness > 0.78 && level < 2) {
+                float spike =
+                    (exp(-abs(delta2.x) * 58.0)
+                   + exp(-abs(delta2.y) * 58.0))
+                   * exp(-distanceToStar * 7.0);
+                color += tint * spike * brightness * 0.28 * twinkle;
+            }
+        }
+    }
+
+    return color;
 }
 
 vec3 gargSceneBackground(vec3 direction, float phase) {
-    vec3 galacticAxis = normalize(vec3(0.2126, 0.9664, 0.145));
-    float latitude = dot(direction, galacticAxis);
-    float band = exp(-latitude * latitude * 8.0);
-    float cloud = 0.5 + 0.5 * sin(direction.x * 17.0
-                                 + direction.z * 13.0
-                                 + sin(direction.y * 11.0 + phase * 0.08));
-    vec3 color = vec3(0.008, 0.003, 0.018);
-    color += vec3(0.11, 0.025, 0.21) * band * cloud * 0.26;
-    color += vec3(0.012, 0.045, 0.075)
-           * exp(-pow(latitude + 0.18, 2.0) * 24.0) * cloud * 0.12;
-
-    vec3 cell = floor(direction * 260.0);
-    float starHash = gargHash31(cell);
-    float star = step(0.9965, starHash);
-    float twinkle = 0.72 + 0.28 * sin(phase * 6.2831853 * 0.17 + starHash * 80.0);
-    vec3 starTint = mix(vec3(0.48, 0.57, 1.0), vec3(1.0, 0.76, 0.58),
-                        gargHash31(cell + 19.7));
-    color += star * twinkle * starTint * 1.5;
-    return color;
+    return gargStarfield(normalize(direction), phase) * 0.82;
 }
 
 void main() {
