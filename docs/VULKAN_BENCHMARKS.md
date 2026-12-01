@@ -1,6 +1,6 @@
 # Native Vulkan benchmark harness
 
-Status: the 12-variant target-device sweep and a focused three-repeat Scene-scale retest completed on the RX 5600 XT on 2026-12-01. The first 70% `minimal` Post spike did not reproduce; the results remain diagnostic GPU timings, not visual or full-application acceptance. Explicit validation-layer activation and visual acceptance remain outstanding.
+Status: the 12-variant sweep and focused three-repeat retest completed on the RX 5600 XT on 2026-12-01. Synchronization Validation activation is confirmed for both sessions; the original 70% `minimal` Post spike did not reproduce. These are diagnostic GPU timings, not visual or full-application acceptance. The benchmark loads generated benchmark-profile GARG1DLT/GARG1DMT files through the native C++ readers; it does not integrate production assets into the main application's startup.
 
 ## First full target-device run — 2026-12-01
 
@@ -10,7 +10,7 @@ The user ran the default profile with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_EN
 - Both per-frame HDR targets were created for every run. GPU timestamps were enabled with 64 valid bits and a 10 ns timestamp period.
 - Each variant presented 604–605 frames and produced 604–605 timestamp records before warm-up removal. The summary retained 484–485 samples per variant after discarding the first 120 frames.
 - All 12 harness runs passed. Each reported 0 Vulkan validation errors and 0 warnings.
-- The validation-layer activation is confirmed from the implementation and host evidence: `tests/vulkan_scene_probe_smoke.cpp` sets `VulkanContext::Config::enable_validation = true`; `VulkanContext::createInstance()` enumerates the available layers and includes `VK_LAYER_KHRONOS_validation` in `VkInstanceCreateInfo` when present; both run manifests list the installed layer version 1.3.275. The user set `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, which is supported by this layer version. Therefore these were Synchronization Validation runs, and all variants reported 0 errors / 0 warnings.
+- The validation-layer activation is confirmed from the implementation and host evidence: `tests/vulkan_scene_probe_smoke.cpp` sets `VulkanContext::Config::enable_validation = true`; `VulkanContext::createInstance()` enumerates the available layers and includes `VK_LAYER_KHRONOS_validation` in `VkInstanceCreateInfo` when present; both `system_info.txt` files list the installed layer version 1.3.275. The user set `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, which is supported by this layer version. Therefore these were Synchronization Validation runs, and all variants reported 0 errors / 0 warnings.
 
 | Scene scale | Post | Samples | Scene median ms | Post median ms | Combined P95 ms |
 |---:|---|---:|---:|---:|---:|
@@ -210,8 +210,8 @@ The runner does not run the entire application target. It builds the diagnostic 
 
 ## Next benchmark improvements
 
-1. Repeat the full 12-variant matrix at least 3 times only when a statistically comparable result across all Scene/Post profiles is needed; the focused 65/70/75% `minimal` retest has already resolved the original 70% spike as non-reproducible.
-2. Inspect `system_info.txt` and run logs from both result directories to record explicit validation-layer activation; zero diagnostics without an enabled validation layer are not a SyncVal pass.
+1. The focused three-repeat test resolved the original 70% `minimal` Post spike as non-reproducible. Repeat the entire 12-variant matrix three times only when a statistically comparable full-matrix distribution is needed.
+2. Synchronization Validation activation is confirmed from the harness configuration, `VK_LAYER_ENABLES` invocation and installed layer evidence in both `system_info.txt` files. Keep SyncVal enabled for future synchronization/resource-lifetime changes.
 3. Add deterministic image captures and a visual sharpness/aliasing comparison for thin disk/arc/ring details before choosing a default Scene scale. Treat 80% as a candidate only.
 4. Only after the production Post shader is ported, replace the synthetic `spatial27` workload with exact production Post benchmarks.
 5. Keep RGA/RGP or RADV tracing as a separate shader/ISA investigation stage; do not make those tools a prerequisite for the timestamp suite.

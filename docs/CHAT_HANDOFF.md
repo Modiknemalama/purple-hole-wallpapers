@@ -1,6 +1,57 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Текущая контрольная точка — 2026-12-01 — GPU timestamps / полный benchmark sweep
+## CURRENT SOURCE OF TRUTH — 2026-12-01 — audit at feature HEAD 3621abe
+
+### GitHub state
+- Review branch: `work/native-lut-binary-loader`, HEAD `3621abe1bb4312d75e0d89b702d544dfdd86b664`.
+- Base: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; comparison is 211 ahead / 0 behind (Git history comparison, not a count of newly authored feature commits).
+- PR [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/5) is open, Draft, and not merged. Do not merge without explicit user approval.
+- Latest CI on this exact HEAD: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable.
+- Default `main` is an older docs/scene-preparation line; imported application source is on integration and the PR feature branch.
+
+### Implemented
+- Native Xlib/XRandR and Vulkan 1.2 context, swapchain presenter, frame slots and synchronization test harnesses.
+- Strict Python/C++20 GARG1DLT/GARG1DMT readers; Vulkan 1D uploads.
+- Fixed 80-byte Scene UBO ABI, per-frame Scene descriptors, HDR RGBA16F targets and matching Post descriptors.
+- Optional diagnostic Scene→HDR→Post path in `VulkanPresenter`; same-frame-slot HDR sampling is exercised by `tests/vulkan_scene_probe_smoke.cpp`.
+- Analytic Scene fragment shader with 1D-LUT broken-ray approximation and ordered Gaussian-coordinate disk integration.
+- Fence-safe per-frame Scene/Post GPU timestamp queries and a benchmark runner with CSV/JSON/Markdown summaries.
+
+### Target-GPU evidence
+Machine: AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080.
+
+- Full sweep: 12/12 variants passed (Scene 55/65/70/75/80/100% × Post minimal/spatial27), 10 seconds each; 64 timestamp-valid bits, 10 ns period, 484–485 post-warm-up samples per variant.
+- Focused retest: 9/9 variants passed (65/70/75% × minimal Post × 3 repeats × 20 seconds); 3254–3255 post-warm-up samples per scale.
+- Focused retest medians: Scene 1.0487 / 1.1945 / 1.4203 ms; Post 0.1284 / 0.1323 / 0.1430 ms; combined P95 1.2020 / 1.3458 / 1.5891 ms for 65/70/75%.
+- The first 70% minimal-Post reading of 0.6872 ms did not reproduce; three repetitions measured 0.1323 ms.
+- Sync Validation is confirmed by the harness validation config, instance enablement of `VK_LAYER_KHRONOS_validation`, the `VK_LAYER_ENABLES` invocation, and the 1.3.275 layer listed in both `system_info.txt` files. All 21 variants reported 0 errors and 0 warnings.
+- The timestamp harness generates GARG1DLT/GARG1DMT benchmark files and passes them through native readers/uploader. This confirms diagnostic benchmark-profile file loading, not production asset packaging or main-app startup.
+
+Full data: [docs/VULKAN_BENCHMARKS.md](VULKAN_BENCHMARKS.md). Analytic limitations: [docs/ANALYTIC_DISK_INTEGRATION_AUDIT.md](ANALYTIC_DISK_INTEGRATION_AUDIT.md).
+
+### Not complete
+- `src/app/main.cpp` still uses upstream Sokol App/GFX and runtime Slang. Native Vulkan helpers and diagnostic Scene/Post pipelines are not attached to the main application lifecycle.
+- CI and the benchmark runner do not build or launch the complete wallpaper executable.
+- Background stars/nebula still use the unbent camera ray; background lens remapping is unfinished.
+- The closest-point broken-ray bend is an approximation, not a full Schwarzschild geodesic.
+- GPU/CPU numerical equivalence for the actual GLSL quadrature and adversarial ray convergence remain unverified.
+- No deterministic screenshot A/B or visual acceptance has been completed. Smooth core detail layers are incomplete.
+- No production LUT assets are committed or loaded by main-app startup; benchmark-profile files are only used by the diagnostic runner.
+- Sokol/Slang/audio and universal upstream features have not been removed. Full callgraph audit and app lifecycle migration remain open.
+
+### Next order
+1. Correct/test background remapping, including direction and coordinate-space regressions.
+2. Compare actual GPU quadrature against the CPU reference on adversarial rays; document error budget and shader node bounds.
+3. Add deterministic target-GPU captures and analytic-vs-legacy A/B; only then select Scene scale.
+4. Integrate Xlib/Vulkan owners, production LUT asset path and typed SceneState into the main application lifecycle.
+5. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
+
+### Local checkout caveat
+The latest user-confirmed local pull was to `2d6a8ca`; remote feature branch has since advanced to `3621abe`. The current local worktree/dirty state has not been inspected in this turn. Before local work, run `git status --short --branch`, then `git pull --ff-only`; preserve uncommitted changes.
+
+> Dated checkpoint sections below are chronological history. Their old “next steps” and pending statements describe the state at that time and are superseded by this current snapshot.
+
+## Historical checkpoint — 2026-12-01 — first full GPU timestamp sweep
 
 ### Последний результат на целевом GPU
 
@@ -54,7 +105,7 @@ Scene median: 0.9903 ms (55%) → 2.2292 ms (100%). `spatial27` Post: 0.8108–1
 4. Продолжить background lens mapping, numerical validation и интеграцию реальных LUT/typed SceneState в приложение.
 5. Сохранить PR #5 Draft и не трогать integration branch до отдельного решения пользователя.
 
-## Текущая контрольная точка — 2026-12-01 — retest Scene/Post timestamps
+## Historical checkpoint — 2026-12-01 — focused Scene/Post timestamp retest
 
 ### Последний результат на целевом GPU
 
@@ -340,7 +391,7 @@ User clarification (2026-11-29): the old disk volume was deliberately disabled a
 
 ### Remaining renderer integration
 
-The helper and generator are present in the integration branch, but the analytic path is not yet wired into the production Vulkan renderer. There is no confirmed runtime LUT loading, final Scene Render shader/descriptor contract, target-device scene image, A/B acceptance, or per-pass GPU timing.
+At that earlier integration checkpoint, the analytic path was not wired into the production application. The later PR #5 feature branch now contains an opt-in diagnostic Scene→HDR→Post path, generated-binary LUT loading in the timestamp harness, and independent Scene/Post GPU timings. The main application lifecycle remains on Sokol/Slang; production asset startup, background remapping, screenshot A/B and visual acceptance are still open.
 
 Next tasks:
 
@@ -362,7 +413,7 @@ Next tasks:
 - Never claim unperformed builds, captures, benchmarks or tests.
 
 
-## Development branch checkpoint — 2026-12-01 — CPU LUT, Vulkan upload and descriptors
+## Historical development checkpoint — 2026-12-01 — CPU LUT, Vulkan upload and descriptors
 
 The review branch is `work/native-lut-binary-loader`, based directly on integration. PR #5 remains a draft. Do not describe it as merged.
 
@@ -396,7 +447,7 @@ Files:
 - `scene_render_descriptor_probe.vert/.frag` compile fixture keeps UBO/sampler binding and the analytic helper include call graph under SPIR-V validation.
 - The frame-loop smoke now uploads both LUTs, creates descriptor sets and updates finite UBO test values for both slots before presenting.
 
-The descriptor implementation has not yet been confirmed by the user's target GPU. It has not yet been bound to a graphics pipeline, and no shader has sampled the images on-device. Descriptor sets/UBOs must be destroyed before LUT image views/sampler; any future pipeline layout must be destroyed before the descriptor-set layout.
+Historical status at the time this descriptor checkpoint was written: it had not yet been confirmed on the target GPU. This was subsequently superseded by the diagnostic Scene→HDR→Post runs and timestamp benchmarks under Synchronization Validation. The lifetime rule remains: destroy descriptor sets/UBOs before LUT image views/sampler, and destroy pipeline layouts before descriptor-set layouts.
 
 ### CI evidence and new checks
 

@@ -1,6 +1,45 @@
 # План разработки Purple Hole Wallpapers
 
-## Текущая контрольная точка — 2026-12-01 — первый полный GPU timestamp sweep на RX 5600 XT
+## Текущая контрольная точка — 2026-12-01 — ревизия проекта на HEAD 3621abe
+
+### GitHub и CI
+- Рабочая review-ветка: `work/native-lut-binary-loader`, HEAD `3621abe1bb4312d75e0d89b702d544dfdd86b664`.
+- База: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; feature branch ahead 211 / behind 0.
+- PR #5 открыт, Draft, не слит.
+- Последний CI на текущем HEAD: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510) — success. Он проверяет компонентные C++ harnesses, Python, static analysis, GLSL/SPIR-V, Xlib и Vulkan smoke/probe compile-link; полный main target не собирается и не запускается.
+
+### Реально выполнено
+- Native Xlib/XRandR + Vulkan 1.2 context/swapchain/frame-loop и test harnesses.
+- Строгие Python/C++20 декодеры GARG1DLT/GARG1DMT, Vulkan 1D upload и фиксированный Scene UBO/descriptor ABI.
+- Два per-frame HDR RGBA16F Scene targets, отдельный Post descriptor/pipeline и opt-in Scene→HDR→Post путь в диагностическом presenter.
+- Analytic Scene GLSL с LUT broken-ray аппроксимацией и ordered Gaussian-coordinate disk integration.
+- GPU timestamp queries для Scene и Post; runner генерирует benchmark LUT binary files, загружает их через native reader и сохраняет per-frame CSV/сводки.
+- Sync Validation target runs на RX 5600 XT подтверждены: 12/12 полного sweep и 9/9 focused retest успешны, у всех 0 validation errors/warnings.
+
+### Benchmark evidence
+- Полный sweep: Scene 55/65/70/75/80/100% × Post minimal/spatial27, один повтор. Scene median 0.9903 ms (55%) → 2.2292 ms (100%); spatial27 Post median 0.8108–1.1521 ms.
+- Focused retest: 65/70/75% × minimal Post, 20 s × 3 повтора. Scene median 1.0487 / 1.1945 / 1.4203 ms; Post median 0.1284 / 0.1323 / 0.1430 ms; combined P95 1.2020 / 1.3458 / 1.5891 ms.
+- Первоначальный 70% Post spike 0.6872 ms не воспроизвёлся (retest 0.1323 ms). 80% — кандидат для visual A/B, не утверждённый default.
+- Sync Validation подтверждена источником harness, включением `VK_LAYER_KHRONOS_validation`, переменной `VK_LAYER_ENABLES` и наличием слоя 1.3.275 в обоих `system_info.txt`.
+
+### Открытые пункты
+1. Background lens mapping: текущий background lookup ещё использует исходный camera ray.
+2. Численная GPU/CPU сверка фактического GLSL quadrature, adversarial rays и bounds стоимости shader loops.
+3. Deterministic screenshots, A/B с legacy reference и visual acceptance; Scene scale не выбран.
+4. Production LUT/typed SceneState и Vulkan lifecycle ещё не подключены к `src/app/main.cpp`.
+5. Main executable по-прежнему Sokol App/GFX + runtime Slang; complete main-target build/run CI отсутствует.
+6. Sokol/Slang/audio и лишние generic upstream subsystems не удалялись; dependency/callgraph audit остаётся предварительным.
+
+### Следующий порядок работ
+1. Исправить background remapping и добавить orientation/sign regression tests.
+2. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus.
+3. Зафиксировать deterministic visual A/B; выбрать Scene scale только после проверки тонких деталей.
+4. Подключить production Scene/Post, LUT assets и typed SceneState к main application lifecycle.
+5. Добавить full executable build/run gate, затем контролируемо сузить source/dependency set.
+
+> Следующие датированные checkpoint-разделы ниже сохранены как история. Их старые TODO и “pending” формулировки описывают более раннюю стадию и superseded этой контрольной точкой.
+
+## Historical checkpoint — 2026-12-01 — first full GPU timestamp sweep on RX 5600 XT
 
 ### Что выполнено
 
@@ -37,7 +76,7 @@
 4. Продолжить исправление background lens mapping и сверку GPU quadrature с CPU reference corpus.
 5. После стабилизации диагностической сцены интегрировать native Scene/Post, production LUT assets и typed SceneState в application lifecycle. Не удалять Sokol/Slang до успешной сборки и запуска native application.
 
-## Текущая контрольная точка — 2026-12-01 — повторный GPU benchmark: аномалия Post не воспроизвелась
+## Historical checkpoint — 2026-12-01 — focused repeated GPU benchmark
 
 ### Повторный запуск
 
@@ -617,17 +656,18 @@ Source import acceptance criteria выполнены локально. Baseline 
 
 Ветка `integration/upstream-azpepoze-dbc43d6` опубликована на GitHub. Remote `main` остаётся отдельной веткой; наличие импортированного upstream tree подтверждено именно в integration branch, не в `main`.
 
-## Фактический статус разработки
+## Фактический статус разработки — актуализировано 2026-12-01
 
-- Source import: выполнен и проверен пользователем локально.
-- Baseline build импортированного upstream запускался, но заблокирован отсутствующим shader-Slang SDK header `slang-com-ptr.h`; X11 plugin target `x11` отдельно собрался успешно.
-- Native Vulkan renderer: не реализован.
-- Сборка и запуск целевого приложения: не проверены.
-- Native PNG capture, GPU timings и FPS baseline: не подтверждены.
-- Последняя проверка merge сообщила о trailing whitespace в `third_party/fxaa/FXAA3_11.h`; файл не редактировали, чтобы сохранить upstream import без незапланированных изменений.
-- Последний наблюдавшийся local status показывал три случайных untracked-файла, созданных вводом команд в терминале: `-files -u`, `e --verify MERGE_HEAD`, `tatus --short --branch`. Пользователю предложено удалить только их; чистота дерева после удаления ещё не подтверждена.
+- Source import: опубликован на `integration/upstream-azpepoze-dbc43d6`; feature branch `work/native-lut-binary-loader` содержит диагностические Vulkan/LUT изменения и PR #5 (Draft).
+- Native Vulkan/Xlib диагностический путь: реализован и target-tested. Это не означает, что он подключён к основному приложению.
+- Scene→HDR RGBA16F→Post probe: выполнен на RX 5600 XT с generated benchmark GARG1DLT/GARG1DMT binary inputs и Synchronization Validation.
+- Per-pass GPU timestamps: измерены. Полный sweep и focused three-repeat retest приведены в [VULKAN_BENCHMARKS.md](VULKAN_BENCHMARKS.md).
+- Полная сборка/запуск main application: не подтверждены; CI собирает отдельные harnesses, а `src/app/main.cpp` остаётся на upstream Sokol App/GFX + runtime Slang lifecycle.
+- Визуальный A/B, background lens remapping, GPU/CPU numerical equivalence, production asset/startup integration и окончательный Scene scale: не приняты.
+- Dependency audit и удаление Sokol/Slang/audio/unused universal runtime: не завершены; сначала требуется доказанная замена main application lifecycle и полный callgraph/build audit.
+- Local worktree status нельзя вывести из GitHub; перед локальной работой проверь `git status --short --branch`.
 
-Подробности: [UPSTREAM_IMPORT.md](UPSTREAM_IMPORT.md). Точный аудит зависимостей: [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md). Анализ shader pipeline: [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
+Подробности: [CHAT_HANDOFF.md](CHAT_HANDOFF.md), [UPSTREAM_FORK.md](UPSTREAM_FORK.md), [DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) и [SHADER_PIPELINE_OPTIMIZATION.md](SHADER_PIPELINE_OPTIMIZATION.md).
 
 
 ## 10. Shader pipeline performance and pass fusion
