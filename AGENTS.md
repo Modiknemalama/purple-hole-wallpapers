@@ -60,6 +60,6 @@ This repository is a single-scene Linux wallpaper renderer fork in active develo
 
 - The active integration branch is published as integration/upstream-azpepoze-dbc43d6 and contains the pinned imported C++20/xmake source tree. The default main branch remains an older docs/scene-preparation line; do not confuse the two.
 - The working branch work/native-lut-binary-loader is a review branch based on the integration branch. It adds CPU-side readers/tests for GARG1DLT and GARG1DMT, native Vulkan LUT uploads, two-frame UBO/descriptors, a target-GPU-tested diagnostic LUT sampling pipeline, and an initial per-frame HDR RGBA16F Scene Render target owner. It is not merged into integration until its PR is reviewed.
-- CI run #109 passed the HDR target owner compile and deterministic 55% even-extent tests. The updated clear-pass smoke has also compiled; request a fresh local GPU run before claiming RGBA16F image creation/render-pass execution is runtime-verified.
+- CI run #118 passed the HDR target owner compile and deterministic 55% even-extent tests. The updated clear-pass smoke has also compiled; request a fresh local GPU run before claiming RGBA16F image creation/render-pass execution is runtime-verified.
 - The main linux-wallpaperengine executable still uses the upstream Sokol App/GFX and runtime Slang path. Native Vulkan/Xlib owners and probes remain separate from the production application renderer.
 - Do not infer the workstation clone's branch, HEAD or dirty state from GitHub. Inspect the local target clone before any local build or destructive action.
