@@ -238,7 +238,7 @@ The following estimates are unpadded texel storage for `RGBA16F` (8 bytes/pixel)
 | 80% | 1536x864 | 64.00% | 10.13 MiB | 20.25 MiB |
 | 100% | 1920x1080 | 100.00% | 15.82 MiB | 31.64 MiB |
 
-A 25%-linear-resolution `RGBA16F` bloom image is about 0.99 MiB; a 50%-linear-resolution image is about 7.91 MiB. These are small relative to the RX 5600 XT's 6 GiB VRAM, but full-screen read/write bandwidth and shader execution still need measurement.
+A 25%-linear-resolution `RGBA16F` bloom image is about 0.99 MiB; a 50%-linear-resolution image is about 3.95 MiB (7.91 MiB for two frame-slot images). These are small relative to the RX 5600 XT's 6 GB VRAM, but full-screen read/write bandwidth and shader execution still need measurement.
 
 ### External references reviewed
 
