@@ -105,7 +105,8 @@ bool VulkanSceneRenderTargets::resize(VkExtent2D output_extent,
     }
 
     const VkExtent2D new_scene_extent = sceneExtentForOutput(output_extent);
-    if (new_scene_extent.width == scene_extent_.width &&
+    if (initialized() &&
+        new_scene_extent.width == scene_extent_.width &&
         new_scene_extent.height == scene_extent_.height) {
         output_extent_ = output_extent;
         return true;
