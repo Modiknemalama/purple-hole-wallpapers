@@ -53,6 +53,8 @@ struct Options {
     std::string timings_csv_path;
     std::uint32_t scene_scale_percent = 55;
     std::uint32_t warmup_frames = 120;
+    double disk_height_base = 0.10;
+    double disk_height_slope = 0.035;
 };
 
 bool parseOptions(int argc, char** argv, Options& options) {
@@ -62,7 +64,8 @@ bool parseOptions(int argc, char** argv, Options& options) {
             argument == "--vert-spv" || argument == "--frag-spv" ||
             argument == "--post-frag-spv" || argument == "--scene-scale" ||
             argument == "--warmup-frames" || argument == "--deflection-lut" ||
-            argument == "--material-lut" || argument == "--timings-csv") {
+            argument == "--material-lut" || argument == "--timings-csv" ||
+            argument == "--disk-height-base" || argument == "--disk-height-slope") {
             if (++i >= argc || argv[i][0] == '\0') {
                 std::cerr << "Missing value for " << argument << ".\n";
                 return false;
@@ -109,6 +112,32 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 options.material_lut_path = value;
             } else if (argument == "--timings-csv") {
                 options.timings_csv_path = value;
+            } else if (argument == "--disk-height-base" ||
+                       argument == "--disk-height-slope") {
+                double parsed_value = 0.0;
+                const auto parsed = std::from_chars(
+                    value.data(), value.data() + value.size(), parsed_value,
+                    std::chars_format::general
+                );
+                if (parsed.ec != std::errc{} ||
+                    parsed.ptr != value.data() + value.size() ||
+                    !std::isfinite(parsed_value)) {
+                    std::cerr << argument << " must be a finite number.\\n";
+                    return false;
+                }
+                if (argument == "--disk-height-base") {
+                    if (parsed_value <= 0.0) {
+                        std::cerr << "--disk-height-base must be positive.\\n";
+                        return false;
+                    }
+                    options.disk_height_base = parsed_value;
+                } else {
+                    if (parsed_value < 0.0) {
+                        std::cerr << "--disk-height-slope must be nonnegative.\\n";
+                        return false;
+                    }
+                    options.disk_height_slope = parsed_value;
+                }
             }
             continue;
         }
@@ -127,6 +156,7 @@ bool parseOptions(int argc, char** argv, Options& options) {
                      " --vert-spv VERT_SPV --frag-spv SCENE_FRAG_SPV"
                      " --post-frag-spv POST_FRAG_SPV [--scene-scale 1..100]"
                      " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
+                     " [--disk-height-base VALUE --disk-height-slope VALUE]"
                      " [--timings-csv FILE]\n";
         return false;
     }
@@ -222,8 +252,8 @@ int main(int argc, char** argv) {
             !close_enough(material_lut.seed, 7.3) ||
             !close_enough(material_lut.inner_radius, 2.9) ||
             !close_enough(material_lut.outer_radius, 10.8) ||
-            !close_enough(material_lut.height_base, 0.10) ||
-            !close_enough(material_lut.height_slope, 0.035) ||
+            !close_enough(material_lut.height_base, options.disk_height_base) ||
+            !close_enough(material_lut.height_slope, options.disk_height_slope) ||
             !close_enough(material_lut.color_mix, 0.08) ||
             !close_enough(material_lut.alpha_scale, 2.2) ||
             !close_enough(material_lut.max_alpha, 0.95)) {

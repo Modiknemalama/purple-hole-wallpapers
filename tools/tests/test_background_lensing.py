@@ -148,7 +148,15 @@ class BackgroundLensingTests(unittest.TestCase):
         )
         self.assertEqual(incoming_leg_length(observer, outward), 0.0)
 
-    def test_schwarzschild_turning_radius_round_trips_legacy_ring_radius(self) -> None:
+    def test_scene_shader_exposes_diagnostic_disk_profile_controls(self) -> None:
+        scene = SCENE.read_text(encoding="utf-8")
+        self.assertIn("#define GARG_DISK_HEIGHT_BASE 0.10", scene)
+        self.assertIn("#define GARG_DISK_HEIGHT_SLOPE 0.035", scene)
+        self.assertIn("#define GARG_ENABLE_ARTISTIC_RINGS 1", scene)
+        self.assertEqual(scene.count("GARG_DISK_HEIGHT_BASE"), 4)
+        self.assertEqual(scene.count("GARG_DISK_HEIGHT_SLOPE"), 4)
+
+    def test_schwarzschild_turning_radius_round_trips_legacy_ring_radius(self) -> None
         mass = 0.45
         twice_mass = 2.0 * mass
         critical_impact = 3.0 * math.sqrt(3.0) * mass

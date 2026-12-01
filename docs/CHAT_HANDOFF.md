@@ -537,3 +537,37 @@ The user uploaded a cropped black-hole image to the separate repository `Modikne
 Observed: the upper/back arc is comparatively distinct, while the lower bright structures merge into a broad cyan-violet bridge. Code comparison found a major shape mismatch: legacy `diskSample()` evaluates the thin `y=0` plane crossing; its volume branch is disabled by `uThick=0.01` with a strict `>0.01` guard. The analytic path instead uses a Gaussian volume `H=0.10+0.035r`, equivalent to FWHM about 0.284–0.673 scene units over the disk. Its LUT preserves normal-incidence integrated alpha, not the thin sheet's edge-on projected shape. The two-segment broken-ray path is also an approximation near the photon sphere; the radial glow is a third possible contributor.
 
 Next: controlled GPU A/B, changing one factor at a time (thin H with matching LUT metadata + shader H; then ring-glow off/on; then path-intersection diagnostics if needed). Do not combine changes or restore the legacy raymarch. See the latest section in `docs/LEGACY_SCENE_VISUAL_AUDIT.md`.
+
+## Controlled GPU A/B profile controls — 2026-12-01
+
+The diagnostic Scene probe now accepts compile-time environment controls while preserving exact defaults:
+- `GARG_DISK_HEIGHT_BASE` (default 0.10)
+- `GARG_DISK_HEIGHT_SLOPE` (default 0.035)
+- `GARG_ENABLE_ARTISTIC_RINGS` (default 1)
+
+The shader receives the height macros at GLSL compile time. The probe executable receives the same height values and rejects a GARG1DMT file whose `height_base/height_slope` metadata does not match, preventing a false A/B where the material LUT was generated for one Gaussian height but the shader integrates another. Ring enable is a shader-only compile-time switch. The production/default image is unchanged when variables are unset.
+
+For a controlled 25%-height profile, generate a matching material LUT:
+```bash
+python3 tools/generate_disk_material_lut.py \
+  --output /tmp/garg1dmt-thin.g1d \
+  --height-base 0.025 --height-slope 0.00875
+```
+
+With the same fixed deflection LUT, run three captures at identical camera/phase/scale/Post settings:
+1. Baseline: no profile environment variables, existing default `/tmp/garg1dmt.g1d`.
+2. Ring isolation: `GARG_ENABLE_ARTISTIC_RINGS=0`, same default material LUT.
+3. Thin-disk isolation: `GARG_DISK_HEIGHT_BASE=0.025 GARG_DISK_HEIGHT_SLOPE=0.00875`, use `/tmp/garg1dmt-thin.g1d`.
+
+Example live run:
+```bash
+GARG_DISK_HEIGHT_BASE=0.025 \
+GARG_DISK_HEIGHT_SLOPE=0.00875 \
+GARG_ENABLE_ARTISTIC_RINGS=1 \
+bash tools/test_vulkan_scene_probe.sh \
+  --seconds 20 --output HDMI-A-0 --scene-scale 100 \
+  --deflection-lut /tmp/garg1dlt.g1d \
+  --material-lut /tmp/garg1dmt-thin.g1d
+```
+
+This changes neither the deflection LUT nor the broken-ray path. Compare the lower-arc dark gap and bridge width. If thin H removes the merge, thickness is implicated. If ring-off removes it, the artistic halo is implicated. If neither changes it materially, proceed to lower-pixel intersection/path diagnostics; the two-segment orbit approximation becomes the leading candidate. The original gravitational/disk-volume raymarch remains disallowed.

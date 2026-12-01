@@ -11,6 +11,16 @@ layout(set = 0, binding = 2) uniform sampler1D diskMaterialLut;
 layout(location = 0) in vec2 vUv;
 layout(location = 0) out vec4 outColor;
 
+#ifndef GARG_DISK_HEIGHT_BASE
+#define GARG_DISK_HEIGHT_BASE 0.10
+#endif
+#ifndef GARG_DISK_HEIGHT_SLOPE
+#define GARG_DISK_HEIGHT_SLOPE 0.035
+#endif
+#ifndef GARG_ENABLE_ARTISTIC_RINGS
+#define GARG_ENABLE_ARTISTIC_RINGS 1
+#endif
+
 vec2 gargRotate2(vec2 value, float angle) {
     float c = cos(angle);
     float s = sin(angle);
@@ -154,7 +164,7 @@ void main() {
         capturedRadiance = gargIntegrateDiskLeg(
             capturedRadiance, capturedTransmittance, observer, rayDirection,
             incomingLength, diskMaterialLut, innerRadius, outerRadius,
-            0.10, 0.035, 0.08, 1.0
+            GARG_DISK_HEIGHT_BASE, GARG_DISK_HEIGHT_SLOPE, 0.08, 1.0
         );
         outColor = vec4(max(capturedRadiance, vec3(0.0)), 1.0);
         return;
@@ -203,6 +213,7 @@ void main() {
     vec3 background = gargSceneBackground(backgroundDirection, phase);
     radiance += transmittance * background;
 
+#if GARG_ENABLE_ARTISTIC_RINGS
     if (rayStatus == 1) {
         // The legacy accents were defined in closest-coordinate radius, not
         // impact-parameter space. Recover the analytic outer turning radius
@@ -220,6 +231,7 @@ void main() {
         radiance += ringTint * exp(-ring2Offset * ring2Offset)
                   * 0.45 * (0.5 + 0.5 * transmittance);
     }
+#endif
 
     outColor = vec4(max(radiance, vec3(0.0)), 1.0);
 }
