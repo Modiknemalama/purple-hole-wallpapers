@@ -23,7 +23,7 @@ Current distinctions:
 - The imported main executable still uses upstream Sokol App/GFX and runtime Slang.
 - The direct Vulkan/Xlib implementation is a separately compiled clear-only smoke path. It is not yet the main application lifecycle or production renderer; the LUT upload sub-path is target-device tested but is not sampled in a shader.
 - Native Vulkan/Xlib smoke tests have been exercised on the user's RX 5600 XT; see docs/CHAT_HANDOFF.md.
-- The analytic lensing/disk code and compile fixtures exist. The development branch now has CPU binary readers plus a standalone Vulkan 1D LUT image/view/sampler uploader. No production Scene Render shader callsite, RGBA16F render target, descriptor setup or actual target-GPU upload test is integrated yet.
+- The analytic lensing/disk code and compile fixtures exist. The development branch now has CPU binary readers plus a standalone Vulkan 1D LUT image/view/sampler uploader. A fixed Scene Render descriptor layout and per-frame UBOs are now added on the feature branch, but no production shader callsite or RGBA16F render target exists yet. The 1D upload path has passed the target-GPU SyncVal smoke.
 - CPU-only native readers for the two version-1 LUT formats are being developed on work/native-lut-binary-loader; do not treat them as merged into integration until their PR is reviewed and merged.
 
 ## Import provenance
@@ -53,4 +53,4 @@ The original import added 497 upstream files and preserved the target README. Th
 
 ## Next development stage
 
-Continue with the CPU-side LUT format integration and tests. Only after the native reader is accepted should the Vulkan backend add supported 1D sampled images, upload staging, descriptors and shader reads. Keep Scene Render and Post as separate passes; do not re-enable volume raymarching for disk thickness.
+Continue with descriptor/shader sampling integration after the accepted CPU and target-GPU upload gates. The 1D sampled images and staging uploader are implemented; the fixed UBO/descriptor owner is under CI/target verification. Keep Scene Render and Post as separate passes; do not re-enable volume raymarching for disk thickness.
