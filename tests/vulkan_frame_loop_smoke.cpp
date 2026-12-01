@@ -22,6 +22,8 @@ using gargantua::graphics::VulkanContext;
 using gargantua::graphics::VulkanLutTextures;
 using gargantua::graphics::SceneRenderUniforms;
 using gargantua::graphics::VulkanSceneDescriptors;
+
+static_assert(VulkanPresenter::kFramesInFlight == VulkanSceneDescriptors::kFramesInFlight);
 using gargantua::graphics::VulkanPresenter;
 using gargantua::platform::Event;
 using gargantua::platform::EventType;
