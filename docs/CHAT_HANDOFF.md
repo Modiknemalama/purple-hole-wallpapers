@@ -303,3 +303,20 @@ The descriptor implementation has not yet been confirmed by the user's target GP
 4. Fix background lens remapping and verify orientation with a diagnostic coordinate/star field.
 5. Validate GLSL quadrature against the CPU corpus and measure observed node counts before restoring procedural detail.
 6. Continue toward the native application lifecycle only after these diagnostic stages. Keep direct Vulkan 1.2 + Xlib/XRandR, the separate HDR/Post invariant, and the no-raymarch/no-audio constraints.
+
+
+## 2026-12-01 — One-command Vulkan benchmark checkpoint
+
+The feature branch now contains a draft benchmark harness. Read docs/VULKAN_BENCHMARKS.md before running it.
+
+- Runner: tools/run_vulkan_benchmarks.sh
+- Defaults: tools/vulkan_benchmark_profile.env
+- Report generator: tools/summarize_vulkan_benchmarks.py
+- Scene scale matrix: 55/65/70/75/80/100%.
+- Post comparison: minimal and synthetic spatial27 (27 texture-sampling operations).
+- Four GPU timestamp queries per frame slot measure Scene and Post separately; query reuse is fence-safe.
+- Real GARG1DLT/GARG1DMT file loading is supported by the Scene probe; no-argument smoke still uses synthetic 16-entry tables.
+- Default run is 12 × 10-second live variants, preceded by Python/C++/GLSL compile tests and binary LUT generation. A confirmation prompt appears before temporary desktop windows are mapped.
+- Reports are written to a timestamped /tmp/gargantua-vulkan-bench-* directory.
+
+The harness is diagnostic-only: Scene uses the current analytic probe shader, spatial27 is synthetic, and this is not final-app performance or visual acceptance. No target-device benchmark results have yet been collected for this new harness. Check the latest GitHub Actions run and the user's actual test output before marking it validated.
