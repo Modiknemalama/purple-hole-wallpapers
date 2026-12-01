@@ -7,9 +7,10 @@
 
 namespace gargantua::graphics {
 
-// Diagnostic-only graphics pipeline used to verify that Scene Render descriptors
-// can be bound and sampled by a real fragment shader. The supplied render pass and
-// descriptor-set layout are borrowed; the pipeline owns only its layout and pipeline.
+// Diagnostic-only fullscreen graphics pipeline. It can be instantiated for the
+// Scene Render diagnostic shader or the separate Post diagnostic shader. The supplied
+// render pass and descriptor-set layout are borrowed; the owner creates only pipeline
+// and layout objects compatible with those external resources.
 class VulkanSceneProbePipeline {
    public:
     VulkanSceneProbePipeline() = default;
