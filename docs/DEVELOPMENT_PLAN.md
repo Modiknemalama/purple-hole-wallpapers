@@ -1,3 +1,21 @@
+## Latest checkpoint — 2026-12-01 — CPU trajectory audit
+
+The disk-height/ring A/B did not remove the lower front/back merge. A CPU-only reference now replays the original variable-step loop from \`scene/shaders/singularity/raymarch.frag\` beside the current two-segment analytic path:
+
+- \`tools/compare_ray_trajectories.py\` compares the original 80-step ODE and the current LUT-angle / Euclidean-closest-point path for fixed camera rays from the committed material.
+- \`tools/tests/test_trajectory_comparison.py\` is discovered by the existing Python unittest CI step; no display, Vulkan device or GPU is required.
+- \`docs/RAY_TRAJECTORY_COMPARISON.md\` records the method, six-ray corpus, measurements and proposed next step.
+
+Key measured case, UV (0.620, 0.440): the legacy ODE crosses the disk plane at XZ radii 7.2601 and 10.6030. The current broken ray crosses at 7.2886 and 7.2655. The near crossing is close, but the far crossing is displaced by 3.3375 units and collapses onto the near crossing. For this ray, legacy minR=3.0082 and Schwarzschild r_turn=3.0470, whereas the analytic path bends at its Euclidean closest point B=3.5620.
+
+A second grazing ray misses a legacy annulus crossing entirely in the current broken-ray model. For weak-field rays that escape within the old 80-step budget, total bend angles are within about 0.02 rad in this sample set. Therefore the measured issue is primarily intermediate path shape / pericenter placement, not simply the far-field total bend angle.
+
+**Next stage:** design and validate a bounded trajectory profile \(r(b,\phi)\) (or equivalent) on CPU first. Compare LUT-interpolated radius and disk-plane crossing locations against both the original 80-step visual algorithm and a higher-resolution CPU reference. Only after convergence/error bounds are established should a compact GPU lookup replace the Euclidean broken path. Do not restore the full per-pixel gravitational ODE loop or the old disk-volume march.
+
+Verification boundary at this checkpoint: the new source/test files and audit were committed to the feature branch; the final-head GitHub Actions result must be checked before calling the tests passed. The main executable remains on Sokol/Slang and PR #5 remains Draft/unmerged.
+
+---
+
 # План разработки Purple Hole Wallpapers
 
 ## Текущая контрольная точка — 2026-12-01 — background lensing + active starfield (HEAD c152686)
