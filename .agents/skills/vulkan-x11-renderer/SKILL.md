@@ -65,16 +65,32 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 
 ## Current continuous-presenter checkpoint — 2026-12-01
 
-- One-shot dark-purple frame was visually confirmed. During the genuine 60-second resize run, the user confirmed the frame stayed visible throughout both mode changes and until test completion.
-- Genuine resize test passed after X11 race fix: 1920×1080 → 1680×1050 → 1920×1080; 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR geometry events, final 1920×1080.
-- User installed `vulkan-validationlayers` 1.3.275.0. SyncVal was enabled by `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; layer confirmed enabled.
-- Initial SyncVal run reported repeated `SYNC-HAZARD-WRITE-AFTER-READ` on swapchain image layout transition following acquire. Root cause: incoming render pass external dependency had `srcStageMask=TOP_OF_PIPE`, while acquire semaphore wait stage was `COLOR_ATTACHMENT_OUTPUT`.
-- Source commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2` aligns the external subpass dependency stage masks to `COLOR_ATTACHMENT_OUTPUT`, matching Khronos swapchain acquire/present synchronization examples.
-- Source commit `fa344a283b779132826b3b0188f4a941a4061946` counts validation warnings/errors and makes frame-loop smoke test fail if any validation errors are reported. This avoids success exit codes with SyncVal errors.
-- Both source commits require target-device compile-only and SyncVal retest; do not mark the hazard fixed until the user gets `Vulkan validation errors: 0`.
-- RX 5600 XT / RADV Mesa 25.2.8 advertises instance `VK_EXT_surface_maintenance1`, device `VK_EXT_swapchain_maintenance1` and feature `swapchainMaintenance1 = true`.
-- Implement the EXT present-fence feature path next. Present fences guarantee associated presentation resources / wait semaphore payloads are safe to recycle or destroy; they do not necessarily wait for actual scanout completion.
-- Current renderer remains clear-only. Keep two frames in flight and image-indexed present semaphores; don't add HDR targets or Scene Render/Post until SyncVal and present-resource retirement are resolved.
+### Verified resize path before present fences
+
+- Genuine visual resize passed: 1920×1080 → 1680×1050 → 1920×1080; 3587 accepted presents, 2 swapchain recreations, 2 X11 resize events and 2 RandR geometry events. The user confirmed the purple frame remained visible.
+- A 60-second Synchronization Validation resize run also passed on the prior image-reacquire-based presenter: 3583 accepted presents, 2 recreations, 1 X11 resize event, 2 RandR events, final 1920×1080, 0 validation errors and 0 warnings. The second recreation was triggered by acquire/present `SUBOPTIMAL`.
+- Do not treat this completed pre-present-fence resize test as pending or ask for it to be repeated.
+
+### Verified present-fence path
+
+- RX 5600 XT / RADV advertises instance `VK_EXT_surface_maintenance1`, device `VK_EXT_swapchain_maintenance1` and feature `swapchainMaintenance1 = true`.
+- The user ran the extension-enabled path with Synchronization Validation. The harness printed `VK_EXT_swapchain_maintenance1 present fences enabled`.
+- Static-extent results: 1805 frames / 30 seconds, then 3604 frames / 60 seconds twice; all runs had 0 swapchain recreations, 0 validation errors and 0 warnings.
+- The 60-second runs completed presenter shutdown without printed errors. They contained no actual resize events.
+
+### Remaining boundary
+
+- The combined scenario—real swapchain resize/recreation while `VK_EXT_swapchain_maintenance1` present fences are enabled—has not yet been run on the target GPU.
+- This is a new extension-specific lifecycle test, not a repetition of the already-passed legacy resize test. Run it at most once as a targeted acceptance check if the branch needs full local verification.
+- Present fences permit safe reuse/destruction of associated presentation resources and wait-semaphore payloads; they do not necessarily imply physical scanout completion.
+- The acquire/layout SyncVal hazard was fixed by aligning the external render-pass dependency with the `COLOR_ATTACHMENT_OUTPUT` acquire wait stage. Validation counters now make the harness fail when validation errors are reported.
+- The current presenter is still clear-only. It does not yet contain HDR targets, descriptors or the final Scene Render/Post passes. Before building those, close or explicitly accept the extension-specific resize gap; retain two frames in flight and image-indexed present semaphores.
+
+### Analytic Scene Render reference
+
+- The analytic lensing/disk prototype is already merged into the integration branch at `58efff82d7360cab01fd3e86f5e2c1b7019f6707`; do not re-import its feature branch.
+- `tools/tests/shaders/analytic_disk_compile.frag` compiles the helper call graph. CI runs `xmake validate-shaders` (glslang + SPIR-V validation), but the helper is not yet connected to the production Vulkan Scene Render pipeline.
+- The approved design remains a 1D deflection LUT + broken-ray approximation + analytic disk column integration, with the old raymarch retained only as an A/B reference.
 
 ## Keep the implementation small
 

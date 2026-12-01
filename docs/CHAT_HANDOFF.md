@@ -3,50 +3,52 @@
 ## Current checkpoint — 2026-12-01
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User pulled through `430bd4d` and ran the present-fence static test using that code; the subsequent newline-only fix `4597958` is CI-green and should be pulled before the next test.
-- Target: Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10), Mesa 25.2.8; application requests Vulkan 1.2.
-- Earlier visual resize run verified 1920×1080 → 1680×1050 → 1920×1080, with 2 swapchain recreations and 2 X11 ConfigureNotify events; user confirmed the purple frame stayed visible.
-- Latest 60-second resize run under Synchronization Validation: 3583 presented frames, 2 swapchain recreations, 1 X11 window resize event, 2 RandR output geometry events, final 1920×1080, 0 validation errors and 0 warnings. The return to 1920×1080 was triggered by acquire/present returning SUBOPTIMAL rather than a second logged ConfigureNotify; swapchain still recovered to the final extent.
-- Separate 30-second static-extent SyncVal run with `VK_EXT_swapchain_maintenance1` explicitly enabled on the RX 5600 XT: 1805 presented frames, 0 swapchain recreations, 0 validation errors and 0 warnings. Harness printed `[Vulkan][INFO] VK_EXT_swapchain_maintenance1 present fences enabled.`
-- User installed `vulkan-validationlayers` 1.3.275.0. SyncVal was enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; layer enablement was confirmed.
-- First SyncVal run produced repeated `SYNC-HAZARD-WRITE-AFTER-READ` at render-pass initial layout transition after WSI image acquire. Harness still printed passed because it previously ignored validation callback counts.
-- Source fix `a0f9382308b97dc0d093ddb6a4801e4b6f468de2`: align external render-pass subpass dependency stages to `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`, matching the acquire semaphore wait stage.
-- Source fix `fa344a283b779132826b3b0188f4a941a4061946`: count validation warnings/errors in VulkanContext and return failure from the smoke harness when validation errors are non-zero.
-- Present-fence implementation `8c6d820` passed all GitHub Actions checks (run 30). Follow-up `430bd4d` CI passed (run 31). The shutdown-log newline correction `4597958` also passed CI (run 32).
-- `vulkaninfo` confirms instance `VK_EXT_surface_maintenance1` revision 1, AMD device `VK_EXT_swapchain_maintenance1` revision 1 and `swapchainMaintenance1 = true`. llvmpipe also reports support, but physical-device scoring chooses the RX 5600 XT.
-- Present-fence semantics: signal means associated present-operation resources/wait-semaphore payloads can be safely recycled/destroyed; it does not necessarily mean physical presentation/scanout has finished.
+- Target workstation: Linux Mint 22.3 Cinnamon/X11, output HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10), Mesa 25.2.8; application requests Vulkan 1.2.
+- The Vulkan/Xlib continuous frame-loop harness is compiled and has been run on the target GPU. It is still a clear-only smoke harness, not the finished GARGANTUA-Δ9 renderer.
+- User installed `vulkan-validationlayers` 1.3.275.0. Synchronization Validation was enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; the harness confirmed `VK_LAYER_KHRONOS_validation enabled`.
+- The original acquire/layout hazard was fixed by commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2` (external render-pass dependency stage aligned with acquire wait stage). Commit `fa344a283b779132826b3b0188f4a941a4061946` added validation counters and makes the harness fail on validation errors.
 
-## Current implementation
+### Resize/recreation — successful before present fences were added
+
+These are completed tests and must not be described as pending or requested again:
+
+- Visual 60-second resize test: 1920×1080 → 1680×1050 → 1920×1080; 3587 presented frames, 2 swapchain recreations, 2 X11 resize events, 2 RandR geometry events, final 1920×1080. The user confirmed the dark-purple frame remained visible during the test.
+- Separate 60-second resize test with Synchronization Validation enabled on the pre-present-fence path: 3583 presented frames, 2 swapchain recreations, 1 X11 resize event, 2 RandR geometry events, final 1920×1080, 0 validation errors and 0 warnings. The first recreation followed the changed X11 extent; the return to 1920×1080 was triggered by acquire/present returning `SUBOPTIMAL`, not by a second logged ConfigureNotify.
+- These results prove the prior image-reacquire-based presenter handled real resize/recreation and returned to the original extent. They do not exercise the later `VK_EXT_swapchain_maintenance1` present-fence branch.
+
+### Present-fence path — successful static-extent tests
+
+The target GPU advertises instance `VK_EXT_surface_maintenance1`, device `VK_EXT_swapchain_maintenance1`, and `swapchainMaintenance1 = true`. The user’s live harness explicitly printed `VK_EXT_swapchain_maintenance1 present fences enabled`.
+
+All three extension-enabled runs below completed with 0 validation errors and 0 warnings:
+
+| Run | Presented frames | Duration | Swapchain recreations | Resize/RandR events |
+|---|---:|---:|---:|---:|
+| Static extent A | 1805 | 30 s | 0 | 0 / 0 |
+| Static extent B | 3604 | 60 s | 0 | 0 / 0 |
+| Static extent C | 3604 | 60 s | 0 | 0 / 0 |
+
+The 60-second runs also completed the harness shutdown path without printed shutdown errors. Since no resize occurred, these runs verify steady-state present-fence use and normal shutdown, not present-fence retirement during swapchain replacement.
+
+### Current implementation and exact remaining gap
 
 - Direct Vulkan 1.2 Xlib presenter, two frame slots and one render-finished semaphore per swapchain image.
-- RandR geometry and actual X11 client-window dimensions are separate; only real changed ConfigureNotify triggers recreation.
-- Clear-only swapchain render pass. No HDR, descriptor sets, offscreen targets or Scene Render/Post yet.
-- Current source enables `VK_EXT_surface_maintenance1` plus `VK_KHR_get_surface_capabilities2` where available, queries/enables `VK_EXT_swapchain_maintenance1` and its feature, and attaches one present fence per swapchain image. CI is green; static target-machine SyncVal passed with the extension enabled.
-- In the extension-enabled path, a per-image present fence is waited before its wait semaphore is reused; all outstanding present fences are waited before old swapchain resources are destroyed on recreation/shutdown. `vkDeviceWaitIdle` remains for graphics submissions, not as a substitute for presentation fences.
-- If the extension/feature is not exposed, the code reports that and retains the Vulkan 1.2 image-reacquire fallback.
+- `VK_EXT_surface_maintenance1` and its `VK_KHR_get_surface_capabilities2` dependency are enabled when available. The device queries/enables `VK_EXT_swapchain_maintenance1` and its feature.
+- In the extension path, one present fence is associated with each swapchain image. The fence is waited before that image’s render-finished semaphore is reused; pending present fences are waited before old swapchain-dependent resources are destroyed and during presenter shutdown. `vkDeviceWaitIdle` is used for graphics work, not as a substitute for present fences.
+- If the extension/feature is unavailable, the presenter reports that and retains the Vulkan 1.2 image-reacquire fallback.
+- **Not yet verified:** an actual resize/recreation while the extension-enabled present-fence path is active. This is the one remaining combined-path check; it is distinct from, and does not invalidate, the already-passed resize tests above. Do not repeat the old fallback resize test as though it had not been completed.
+- Present-fence signal permits safe reuse/destruction of associated presentation resources and wait-semaphore payloads; it does not necessarily mean physical scanout has completed.
 
-## Next local verification
+### Next local actions
 
-Pull the latest newline-log fix and compile without warnings:
-
-```bash
-cd ~/src/purple-hole-wallpapers
-git pull --ff-only
-bash tools/test_vulkan_frame_loop.sh
-```
-
-Static-extent Synchronization Validation has already passed on RX 5600 XT with `VK_EXT_swapchain_maintenance1 present fences enabled`: 1805 frames over 30 seconds; 0 validation errors and 0 warnings. The next required gate is the 60-second resize test under the same validation setting:
-
-```bash
-VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
-  bash tools/test_vulkan_frame_loop.sh --seconds 60 --output HDMI-A-0
-```
-
-While it runs, change resolution `1920×1080 → 1680×1050 → 1920×1080`. Require the extension-enabled path, 2 swapchain recreations, final extent 1920×1080, and 0 validation errors/warnings. The run's automatic exit exercises shutdown. Review any shutdown errors separately.
-
-Present-fence semantics: the fence signals after queued present work has completed and the presentation engine has taken references to associated objects; it permits safe recycling/destruction of wait semaphores and old swapchains, but does not guarantee physical scanout completion.
-
-Only after SyncVal and present-resource lifetime are clean should we add per-frame RGBA16F Scene Render targets and separate Post pass. Retain the approved analytic-lensing/disk route; do not restore runtime raymarching for disk thickness.
+1. Pull the latest integration branch and run the compile-only harness once to pick up the newline diagnostic fix and current documentation:
+   ```bash
+   cd ~/src/purple-hole-wallpapers
+   git pull --ff-only
+   bash tools/test_vulkan_frame_loop.sh
+   ```
+2. Do not repeat the already-passed pre-present-fence resize test or the already-passed static-extent tests. If the present-fence retirement path is to receive a separate target-device acceptance test, run one 60-second SyncVal session with the extension-enabled path and change 1920×1080 → 1680×1050 → 1920×1080 during that same run. Require 2 swapchain recreations, final 1920×1080, and 0 validation errors/warnings.
+3. After the retirement path is accepted (or explicitly waived with the limitation recorded), proceed to per-frame RGBA16F Scene Render targets and the separate Post pass. Keep the approved analytic-lensing/disk route; do not restore runtime raymarching for disk thickness.
 
 ## Project goal
 
@@ -144,45 +146,43 @@ Performance decision:
 - AMD Radeon RX 5600 XT / RADV NAVI10.
 - Previously used output: HDMI-A-0, 1920×1080.
 - Earlier xwininfo confirmed an old renderer window at 1920×1080. A native PNG capture was not confirmed.
-- No build of the imported merge or native Vulkan application has been reported.
-- No GPU timings, FPS baseline, validation-layer run or image A/B test exists yet.
-- Do not claim build/runtime/performance success without fresh user-provided evidence.
+- The Vulkan/Xlib smoke harness builds and runs on the target GPU, and VK_LAYER_KHRONOS_validation plus Synchronization Validation have been exercised as recorded above.
+- The complete application build, production Scene Render/Post integration, native scene screenshot/A/B comparison, GPU timestamp timings and final-scene performance baseline remain unverified.
+- Do not treat the smoke harness’s approximately 60 accepted presents per second as a final-scene performance benchmark.
 
-## Analytic lensing / disk prototype — current task
+## Analytic lensing / disk prototype — merged into integration branch; production runtime pending
 
-User clarification (2026-11-29): the old disk volume was deliberately disabled at uThick=0.01 to avoid artifacts. Do not re-enable the old volume branch and do not restore runtime raymarching for disk thickness. The approved target is analytic disk thickness integrated along a 1D-LUT-bent path.
+User clarification (2026-11-29): the old disk volume was deliberately disabled at `uThick=0.01` to avoid artifacts. Do not re-enable the old volume branch and do not restore runtime raymarching for disk thickness. The approved target is analytic disk thickness integrated along a 1D-LUT-bent path.
 
-Remote prototype branch: work/analytic-lensing-disk-prototype, created from public main 1051921bcd5eba3c98f37eebea020ad4b6ee693d. It is not merged into main and does not contain the imported engine source.
+### Integration status
 
-Added:
-- docs/ANALYTIC_LENSING_DISK.md — algorithm, assumptions, limitations and integration order.
-- tools/generate_deflection_lut.py — standard-library offline finite-observer Schwarzschild deflection table generator.
-- tools/tests/test_generate_deflection_lut.py — numerical/header/interpolation tests.
-- tools/tests/test_analytic_disk_math.py — annulus interval, Gaussian integral and optical-depth reference tests.
-- scene/shaders/singularity/analytic_disk.glsl — impact parameter, broken-ray direction, analytic cylinder/annulus intervals, 1D LUT sampling, erf approximation, Gaussian column density and optical-depth helpers.
-- Updated DEVELOPMENT_PLAN.md, KNOWLEDGE_BASE.md, REFERENCE_INDEX.md, UPSTREAM_FORK.md, AGENTS.md and Vulkan/shader skills to reflect the approved Scene Render path.
+- The prototype source originated on `work/analytic-lensing-disk-prototype`, created from public main `1051921bcd5eba3c98f37eebea020ad4b6ee693d`. That separate prototype branch is still not the product branch and is not merged into public `main`.
+- Its changes **are already merged into** `integration/upstream-azpepoze-dbc43d6` by merge commit `58efff82d7360cab01fd3e86f5e2c1b7019f6707` (first parent: upstream source-import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`). Do not fetch/re-merge the prototype branch as a pending task.
+- Integrated files include `docs/ANALYTIC_LENSING_DISK.md`, `tools/generate_deflection_lut.py`, numerical tests, and `scene/shaders/singularity/analytic_disk.glsl`.
+- `tools/tests/shaders/analytic_disk_compile.frag` is a compile-only GLSL 450 fixture that includes the helper. CI installs glslang/spirv-tools and runs `xmake validate-shaders`; this checks the helper call graph in the fixture, not a production Scene Render shader.
+- The original prototype implementation commit was `ff45e989aae3926b2c60c43317cefa038565dd01`; it is included in the merge history.
 
-Prototype implementation commit: ff45e989aae3926b2c60c43317cefa038565dd01 (single squashed commit based on public main; this handoff update will be a follow-up commit).
+### Verified prototype properties and limitations
 
-Verification actually performed in the editing environment:
-- python -m unittest -v tools/tests/test_generate_deflection_lut.py — 11 tests passed (5 LUT tests + 6 analytic disk math tests).
-- Default LUT generation — 2048 entries, 8264-byte output (72-byte header + 8192-byte float32 payload), all values finite.
-- Quadrature convergence spot checks at 512 vs 2048 Simpson intervals differed by less than 1e-7 radians for tested impact parameters; 1000-point hybrid-LUT interpolation sweep stayed below 0.001 rad maximum error.
-- glslangValidator and spirv-val were not installed; analytic_disk.glsl has NOT been compiled or validated as SPIR-V.
-- No Vulkan app integration, GPU run, screenshot A/B, or performance benchmark has been performed.
+- The initial Python reference suite had 11 tests (5 LUT tests + 6 analytic disk math tests); CI now runs the repository Python test discovery.
+- The default LUT is 2048 float32 samples. Its 72-byte header plus 8192-byte payload produces an 8264-byte file.
+- The documented numerical spot checks found less than 1e-7 rad difference between the tested 512- and 2048-step quadrature runs, and less than 0.001 rad maximum interpolation error in the 1000-point sweep.
+- The 1D LUT stores total deflection angle versus impact parameter for an observer radius near 24M. It does not store the full geodesic `r(phi)`; the initial path is a two-segment thin-lens/broken-ray approximation. If far-side lensing is inadequate, evaluate a 2D trajectory LUT, not runtime raymarching.
 
-Algorithm boundary: the 1D LUT stores total deflection angle versus impact parameter for an observer radius near 24M. It does not store the full geodesic r(phi). The initial renderer will use a two-segment thin-lens/broken-ray approximation, analytic cylinder-annulus intersections and Gaussian column integration. If far-side lensing is inadequate, evaluate a 2D trajectory LUT; do not fall back to runtime raymarching for disk thickness.
+### Remaining renderer integration
 
-## Next tasks
+The helper and generator are present in the integration branch, but the analytic path is not yet wired into the production Vulkan renderer. There is no confirmed runtime LUT loading, final Scene Render shader/descriptor contract, target-device scene image, A/B acceptance, or per-pass GPU timing.
 
-1. Re-check the user's local `~/src/purple-hole-wallpapers` status and HEAD; preserve any uncommitted changes and the known diagnostics in `~/src/linux-wallpaperengine`.
-2. Fetch `work/analytic-lensing-disk-prototype` and integrate it into the local upstream-import branch only after confirming the common base and a clean, understood diff.
-3. Compile the analytic helper through the actual Vulkan GLSL 450 Scene Render shader; install/use glslangValidator and spirv-val, then validate the UBO/descriptor contract.
-4. Implement impact-parameter calculation and the two-segment thin-lens path; add exact analytic cylinder-annulus interval solving.
-5. Connect generated LUT loading to the native Vulkan renderer, checking sampled-image format support and camera-radius tolerance.
-6. Implement analytic disk source function, Gaussian column integration and front-to-back optical-depth compositing.
-7. Preserve the old raymarch render as a reference and run fixed-time/camera A/B screenshots plus per-pass GPU timestamps on the RX 5600 XT.
-8. Only after visual/performance acceptance, switch the target Scene Render path; keep post-processing separate.
+Next tasks:
+
+1. Re-check the user's local `~/src/purple-hole-wallpapers` status and HEAD; preserve uncommitted changes and diagnostics in `~/src/linux-wallpaperengine`.
+2. Continue from the already-merged helper and compile fixture. Do not re-import or re-merge `work/analytic-lensing-disk-prototype`.
+3. Design the production Vulkan GLSL 450 Scene Render fragment shader and its UBO/descriptor contract; keep the compile fixture as a small isolated regression test.
+4. Implement binary LUT loading for the `GARG1DLT` format, validate header/range/camera-radius assumptions, and check sampled-image format support.
+5. Connect impact-parameter calculation, the broken-ray path, analytic annulus intervals, Gaussian column integration and optical-depth compositing in the production shader.
+6. Build per-frame RGBA16F Scene Render targets and keep the Post-processing pass separate.
+7. Preserve the old raymarch render as a reference; run fixed-time/camera A/B screenshots and per-pass GPU timestamp measurements on the RX 5600 XT.
+8. Only after visual/performance acceptance, switch the target Scene Render path; do not re-enable volumetric raymarching for disk thickness.
 
 ## Workflow rules
 

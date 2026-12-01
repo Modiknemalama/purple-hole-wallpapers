@@ -1,62 +1,47 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-12-01 — SyncVal обнаружил acquire/layout dependency hazard; исправление опубликовано
+## Current checkpoint — 2026-12-01 — Swapchain synchronization and present fences
 
-### Что показал первый запуск с Synchronization Validation
+### Fixed acquire/layout synchronization hazard
 
-Пользователь подтвердил работу `VK_LAYER_KHRONOS_validation` (в логе `[OK] VK_LAYER_KHRONOS_validation enabled`) и запустил harness с:
-`VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
+The first target-device Synchronization Validation run reported repeated `SYNC-HAZARD-WRITE-AFTER-READ` diagnostics on the acquired swapchain image’s automatic initial-layout transition. The old harness still returned success because it did not count callback errors.
 
-На AMD Radeon RX 5600 XT / RADV NAVI10, Mesa `25.2.8-0ubuntu0.24.04.5`:
-- 30 секунд;
-- 1804 accepted presents;
-- 0 swapchain recreations;
-- финальный extent 1920×1080;
-- базовый smoke-test напечатал `passed`, но SyncVal выдал повторяющиеся `SYNC-HAZARD-WRITE-AFTER-READ` на `vkQueueSubmit()`, текущий доступ — `SYNC_IMAGE_LAYOUT_TRANSITION` из `vkCmdBeginRenderPass`, предыдущий доступ — `SYNC_PRESENT_ENGINE_SYNCVAL_PRESENT_ACQUIRE_READ_SYNCVAL`.
+- Commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2` aligned the external render-pass dependency stage with the `COLOR_ATTACHMENT_OUTPUT` acquire-semaphore wait stage.
+- Commit `fa344a283b779132826b3b0188f4a941a4061946` added validation warning/error counters and made the smoke harness return failure when validation errors are present.
+- Subsequent target-device runs reported zero validation errors and zero warnings.
 
-Это не чистый validation run. Старый harness не считал validation callback ошибки и поэтому возвращал success несмотря на них.
+### Resize/recreation verification completed on the pre-present-fence path
 
-### Диагностика и исправления
+The resize test was already performed successfully; it is not an outstanding test for that implementation:
 
-Внешняя зависимость входа render pass использовала:
-- `srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT`;
-- acquire semaphore ожидался в `vkQueueSubmit` на `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`.
+- Visual 60-second run: 1920×1080 → 1680×1050 → 1920×1080; 3587 accepted presents, 2 swapchain recreations, 2 X11 resize events and 2 RandR geometry events. The user confirmed the dark-purple frame remained visible.
+- 60-second Synchronization Validation run on the prior image-reacquire-based presenter: 3583 accepted presents, 2 swapchain recreations, 1 X11 resize event, 2 RandR geometry events, final 1920×1080, 0 validation errors and 0 warnings.
+- The return to 1920×1080 in the SyncVal run was handled after acquire/present returned `SUBOPTIMAL`; it did not produce a second logged ConfigureNotify. The swapchain nevertheless recovered to the final extent.
 
-Для swapchain acquire Khronos synchronization examples задаёт external dependency с source stage, согласованным с wait stage семафора (`COLOR_ATTACHMENT_OUTPUT`); иначе автоматический initial-layout transition не получает корректную связь с acquire wait. Исправление опубликовано в source commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2`: обе стадии external subpass dependencies теперь используют `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`. См. [Khronos Synchronization Examples — Swapchain Image Acquire and Present](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples#swapchain-image-acquire-and-present).
+These results establish real resize handling and a clean SyncVal resize path for the implementation that preceded `VK_EXT_swapchain_maintenance1`.
 
-Source commit `fa344a283b779132826b3b0188f4a941a4061946` добавляет счётчики Vulkan validation warnings/errors в `VulkanContext` и выводит их после shutdown. Smoke harness теперь завершается с ошибкой, если число validation errors не равно нулю. Это предотвращает ложный итоговый `passed` при сообщениях validation layer.
+### Present-fence implementation and target-device tests
 
-Изменённые файлы в `a0f9382`:
-- `src/app/graphics/vulkan/vulkan_presenter.cpp`.
+The target RX 5600 XT advertises instance `VK_EXT_surface_maintenance1`, device `VK_EXT_swapchain_maintenance1` and the `swapchainMaintenance1` feature. The harness explicitly confirmed that the extension-enabled present-fence path was active.
 
-Изменённые файлы в `fa344a2`:
-- `src/app/graphics/vulkan/vulkan_context.h`;
-- `src/app/graphics/vulkan/vulkan_context.cpp`;
-- `tests/vulkan_frame_loop_smoke.cpp`.
+| Run | Duration | Accepted presents | Swapchain recreations | Resize events (X11 / RandR) | Validation errors / warnings |
+|---|---:|---:|---:|---:|---:|
+| Static A | 30 s | 1805 | 0 | 0 / 0 | 0 / 0 |
+| Static B | 60 s | 3604 | 0 | 0 / 0 | 0 / 0 |
+| Static C | 60 s | 3604 | 0 | 0 / 0 | 0 / 0 |
 
-### Поддержка swapchain maintenance1 подтверждена
+All three runs printed `VK_EXT_swapchain_maintenance1 present fences enabled`, confirmed `VK_LAYER_KHRONOS_validation enabled`, and passed. The two 60-second runs completed normal harness shutdown without printed shutdown errors.
 
-Пользовательский вывод `vulkaninfo`:
-- loader/instance Vulkan version: 1.3.275;
-- AMD Radeon RX 5600 XT, driver RADV, Mesa 25.2.8;
-- instance extension `VK_EXT_surface_maintenance1`, revision 1;
-- device extension `VK_EXT_swapchain_maintenance1`, revision 1;
-- `swapchainMaintenance1 = true` для AMD GPU (и также для llvmpipe; приложение выбирает discrete AMD GPU).
+The new code waits on an image-indexed present fence before reusing that image’s binary render-finished semaphore. During swapchain recreation and shutdown it waits for outstanding present fences separately from `vkDeviceWaitIdle`, which retires graphics submissions. If the extension/feature is absent, it retains the image-reacquire fallback.
 
-Следовательно, целевой extension path доступен на данной машине при соблюдении зависимостей: instance-level `VK_EXT_surface_maintenance1`, device-level `VK_EXT_swapchain_maintenance1` и включённый `VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT::swapchainMaintenance1`.
+### Remaining verification boundary
 
-Важная точность semantics: present fence подтверждает, что связанные queue/presentation operations и ссылки presentation engine на payload объектов дошли до точки, когда wait semaphores и старый swapchain можно безопасно уничтожить. Это **не обязательно означает, что само изображение уже завершило физический scanout на дисплее**. См. [VkSwapchainPresentFenceInfoKHR](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainPresentFenceInfoKHR.html) и [Swapchain Semaphore Reuse](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+- **Completed:** resize/recreation with SyncVal on the pre-present-fence path.
+- **Completed:** static-extent steady-state and shutdown checks with present fences enabled, at 30 seconds and twice at 60 seconds.
+- **Not yet completed:** resize/recreation with present fences enabled. The successful earlier resize test must remain recorded as passed; it must not be requested again as if never run. One extension-specific resize run is useful only to verify the new retirement branch under replacement.
+- Present fences establish safe reuse/destruction of associated presentation resources and wait-semaphore payloads; they do not prove physical scanout completion.
 
-### Следующая проверка
-
-1. Pull последних source commits.
-2. Запустить compile-only harness.
-3. Повторить 30-second SyncVal run с `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
-4. Проверить `Vulkan validation errors: 0`; если errors остаются, не продвигаться и анализировать все unique `SYNC-HAZARD`/VUID сообщения.
-5. Если обычный loop чистый, выполнить SyncVal resize test 1920×1080 → 1680×1050 → 1920×1080 и убедиться, что после двух swapchain recreations ошибки отсутствуют.
-6. Затем реализовать EXT present fences: включить зависимости, запросить feature, создавать/прикреплять fence к каждому `vkQueuePresentKHR`, ждать его перед повторным использованием соответствующих wait semaphores и перед уничтожением старого swapchain.
-
-До clean SyncVal run и present-fence retirement review renderer остаётся clear-only. HDR targets и Scene Render/Post не добавлять.
+Do not add HDR Scene Render resources solely because the static test passed. First decide whether to close the one extension-specific resize gap with a targeted run or explicitly accept it as a documented limitation. The older resize test remains valid evidence for the earlier acquire/reacquire path.
 
 ## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 
@@ -533,9 +518,9 @@ Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not alloc
 - аналитическая интеграция вертикального Gaussian density по найденным сегментам и optical-depth compositing;
 - сохранение второго Post-processing pass-а без преждевременного fusion.
 
-Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Ветка-прототип: work/analytic-lensing-disk-prototype. Прототип пока не подключён к runtime. 1D LUT не содержит полной траектории r(phi); если A/B покажет недостаточную точность дальней стороны диска, рассмотреть 2D trajectory LUT, но не runtime raymarching.
+Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Prototype changes уже влиты в integration branch merge-коммитом 58efff82d7360cab01fd3e86f5e2c1b7019f6707; повторно переносить ветку work/analytic-lensing-disk-prototype не нужно. GLSL helper проверяется отдельным compile fixture tools/tests/shaders/analytic_disk_compile.frag через xmake validate-shaders в CI. Это не означает, что он уже подключён к production renderer.
 
-Приоритет следующей интеграции: проверить локальную integration branch и baseline, затем подключить helper/LUT в Vulkan GLSL 450 Scene Render pass. Не менять старый shader до готовности A/B-сравнения.
+Прототип остаётся не подключённым к runtime. Следующий реальный шаг — спроектировать production Vulkan GLSL 450 Scene Render shader и UBO/descriptor contract, подключить binary LUT loader и только затем интегрировать broken-ray/analytic disk path. Старый raymarch shader сохранить для A/B-сравнения.
 
 
 ## Native Vulkan X11 presenter verification — 2026-12-01
@@ -549,13 +534,40 @@ User-confirmed live tests:
 
 This verifies the current acquire/render/present path and the tested swapchain recreation path under Synchronization Validation. The harness is still a dark-purple clear-only presenter; it is not the final Scene Render/Post renderer and does not verify HDR targets or scene shaders.
 
-Next gate: compile and run the `VK_EXT_swapchain_maintenance1` present-fence path. Query the extension and feature, enable the required instance dependency `VK_EXT_surface_maintenance1` with `VK_KHR_get_surface_capabilities2`, associate a present fence with each present operation, wait before reusing per-image present semaphores, and wait all outstanding present fences before destroying old swapchain resources. Require SyncVal-clean static, resize/recreation and shutdown runs before adding offscreen HDR scene targets.
+The present-fence implementation is compiled in CI and has passed target-device static-extent SyncVal runs at 30 seconds and twice at 60 seconds. The earlier real-resize SyncVal test passed before this extension was added. The remaining extension-specific check is one resize/recreation run with present fences enabled; do not repeat the already-passed legacy resize test.
 
 
-## Present-fence target verification — 2026-12-01
+## Present-fence target verification — 2026-12-01 (updated)
 
-The user ran the new VK_EXT_swapchain_maintenance1 path on the AMD Radeon RX 5600 XT (RADV NAVI10):
-- Harness confirmed: `VK_EXT_swapchain_maintenance1 present fences enabled`.
-- 30-second static-extent Synchronization Validation: 1805 presented frames, 0 swapchain recreations, 0 validation errors, 0 warnings, passed.
-- CI runs 30 (`8c6d820`), 31 (`430bd4d`) and 32 (`4597958`) all passed. The latter fixes two `-Wmultichar` diagnostics in shutdown log newlines.
-- Still unverified on target hardware: resize/recreation while present fences are outstanding, and shutdown following this extension-enabled path. Next test: 60 seconds with SyncVal and display changes 1920×1080 → 1680×1050 → 1920×1080. Require 2 swapchain recreations, final 1920×1080, no warnings/errors, and no shutdown diagnostics.
+Target device: AMD Radeon RX 5600 XT (RADV NAVI10), Linux Mint Cinnamon/X11. The harness explicitly printed `VK_EXT_swapchain_maintenance1 present fences enabled` and `[OK] VK_LAYER_KHRONOS_validation enabled`.
+
+| Run | Duration | Presented frames | Swapchain recreations | X11 / RandR events | Validation errors / warnings |
+|---|---:|---:|---:|---:|---:|
+| Static A | 30 s | 1805 | 0 | 0 / 0 | 0 / 0 |
+| Static B | 60 s | 3604 | 0 | 0 / 0 | 0 / 0 |
+| Static C | 60 s | 3604 | 0 | 0 / 0 | 0 / 0 |
+
+All runs passed. The 60-second runs exercised normal harness shutdown without printed present-fence or validation diagnostics. They did not change display mode; do not infer swapchain recreation from these results.
+
+The previously completed pre-present-fence resize tests remain valid:
+- Visual 60-second resize: 3587 presented frames, 2 recreations, 2 X11 resize events, 2 RandR events, final 1920×1080; user confirmed the purple frame stayed visible.
+- 60-second resize with SyncVal on the previous image-reacquire path: 3583 presented frames, 2 recreations, 1 X11 resize event, 2 RandR events, final 1920×1080, 0 validation errors and 0 warnings.
+
+The only combined scenario not yet exercised is a real resize/recreation with `VK_EXT_swapchain_maintenance1` present fences enabled. That single targeted case would validate the new present-fence wait/retirement path during replacement. It is not a reason to repeat the already-passed resize test on the old path.
+
+The extension path is implemented as follows:
+- Instance enables `VK_EXT_surface_maintenance1` with `VK_KHR_get_surface_capabilities2` when available.
+- Device queries/enables `VK_EXT_swapchain_maintenance1` and `swapchainMaintenance1`.
+- One present fence is associated with each swapchain image and attached through `VkSwapchainPresentFenceInfoEXT`.
+- The fence is waited and reset before that image’s render-finished semaphore is reused.
+- Before swapchain-dependent resources are retired, and during shutdown, outstanding present fences are waited separately from `vkDeviceWaitIdle`.
+
+CI runs 30 (`8c6d820`), 31 (`430bd4d`) and 32 (`4597958`) passed. Commit `4597958` fixes two `-Wmultichar` shutdown-log newline diagnostics observed in the user’s compile-only output. The user's latest explicit pull log ended at `430bd4d`; the current integration branch is newer and should be pulled before future local verification.
+
+Present-fence signal permits safe recycling/destruction of resources and semaphore payloads associated with the presentation operation. It does not guarantee that the image has completed physical scanout.
+
+## Analytic prototype integration status — 2026-12-01
+
+The prototype was merged into `integration/upstream-azpepoze-dbc43d6` by `58efff82d7360cab01fd3e86f5e2c1b7019f6707`. The helper and its compile fixture are present. CI's `xmake validate-shaders` compiles `tools/tests/shaders/analytic_disk_compile.frag` and validates its SPIR-V; this is a fixture check, not production Scene Render integration.
+
+Still pending: production fragment shader, UBO/descriptor contract, binary LUT runtime loading, per-frame RGBA16F Scene Render targets, separate Post pass, target-GPU image A/B and per-pass timestamps.
