@@ -37,7 +37,7 @@ The reported black circle on a blue background is expected from the synthetic pr
 - Output extent is scaled to 55%, rounded to a pixel and then rounded up when odd so dimensions stay even: 1920×1080 → 1056×594.
 - `resize()` waits for device idle before retiring/recreating the per-frame images. The caller must defer zero-sized/minimized extents and rebuild any descriptors that reference the old views before destroying them.
 - `tests/vulkan_scene_probe_smoke.cpp` now creates both HDR targets and executes one clear-only Scene Render pass into each frame slot. This exercises image allocation, framebuffers and render-pass layout transitions; it does not yet sample the HDR images in a Post pass.
-- Source/CI work is new. The latest workflow triggered by the HDR target changes is run [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670); check its conclusion before treating the code as CI-verified. No target-GPU result exists yet for RGBA16F target creation or execution.
+- CI run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788) passed all 17 main steps, including the HDR extent rounding test and compilation of the live Scene probe harness with the HDR target owner. The run did not execute Vulkan on the workstation GPU. No target-GPU result exists yet for RGBA16F target creation or render-pass execution.
 
 ### Other implemented native owners
 
@@ -53,13 +53,12 @@ The reported black circle on a blue background is expected from the synthetic pr
 - Run [#86](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46642387290): diagnostic sampling pipeline/harness + probe GLSL/SPIR-V passed.
 - Run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750): no-op ConfigureNotify filter and full test suite passed.
 - Run [#92](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46644178626): documentation checkpoint passed.
-- Run [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670): first CI run including HDR Scene Render target owner and runtime-clear smoke; currently check the live result.
+- Run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788): passed all checks with the HDR Scene Render target owner, 55% even-extent unit tests and updated live clear-pass smoke harness.
 - CI still does not build the complete upstream `linux-wallpaperengine` application target.
 
 ### Next actions
 
-1. Confirm CI #96 for the new HDR target owner and updated live smoke harness.
-2. Run the updated Scene probe once on the target GPU with Synchronization Validation after safely updating the local feature branch. Expect logs for two RGBA16F targets at 1056×594 and two executed clear passes, plus the existing LUT sampling result; require zero validation errors/warnings.
+1. Run the updated Scene probe once on the target GPU with Synchronization Validation after safely updating the local feature branch. Expect logs for two RGBA16F targets at 1056×594 and two executed clear passes, plus the existing LUT sampling result; require zero validation errors/warnings.
 3. Add a separate Post-processing pass that samples the matching frame-slot HDR image and writes to the acquired swapchain image. Keep the two passes separate and use explicit render-pass dependencies/layouts.
 4. Only then replace the diagnostic probe shader with the production analytic Scene Render fragment shader: camera rays, critical capture, broken-ray approximation, annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
 5. Keep generated LUT binary loading separate from this synthetic smoke. Integrate actual decoded production assets after the runtime parameter block and asset path are fixed.
