@@ -29,6 +29,8 @@ Machine: AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080.
 
 Full data: [docs/VULKAN_BENCHMARKS.md](VULKAN_BENCHMARKS.md). Analytic limitations: [docs/ANALYTIC_DISK_INTEGRATION_AUDIT.md](ANALYTIC_DISK_INTEGRATION_AUDIT.md).
 
+Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUAL_AUDIT.md). Important source finding: legacy `uThick=0.01` leaves its `uThick > 0.01` volume-march branch disabled. The active old disk uses a plane-crossing sample; preserve only the desired visual details around the new analytic core. The old fragment shader is deterministic ray/ODE integration, not stochastic path tracing.
+
 ### Not complete
 - `src/app/main.cpp` still uses upstream Sokol App/GFX and runtime Slang. Native Vulkan helpers and diagnostic Scene/Post pipelines are not attached to the main application lifecycle.
 - CI and the benchmark runner do not build or launch the complete wallpaper executable.
