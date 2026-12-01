@@ -39,6 +39,11 @@ glslangValidator -V --target-env vulkan1.2 \
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.vert.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.frag.spv"
 glslangValidator -V --target-env vulkan1.2 \
+  -I"$repo_root/src" -I"$repo_root/scene/shaders/singularity" \
+  "$repo_root/scene/shaders/singularity/scene_analytic.frag" \
+  -o "$build_dir/scene_analytic.frag.spv"
+spirv-val --target-env vulkan1.2 "$build_dir/scene_analytic.frag.spv"
+glslangValidator -V --target-env vulkan1.2 \
   "$repo_root/tools/tests/shaders/post_probe.frag" \
   -o "$build_dir/post_probe.frag.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/post_probe.frag.spv"
@@ -57,16 +62,16 @@ spirv-val --target-env vulkan1.2 "$build_dir/post_probe.frag.spv"
   -o "$build_dir/vulkan_scene_probe_smoke" \
   -lX11 -lXrandr -lvulkan
 
-echo "Vulkan Scene Render + Post two-pass probe: compiled and SPIR-V validated."
+echo "Vulkan analytic Scene Render + Post two-pass path: compiled and SPIR-V validated."
 echo "Live GPU execution is opt-in; the diagnostic two-pass shader covers the selected output."
 
 if (($# > 0)); then
   echo
   echo "WARNING: the live probe maps a temporary desktop window over the selected output."
-  echo "It renders the diagnostic HDR Scene pass and a separate tone-mapping Post pass."
+  echo "It renders the analytic HDR Scene pass and a separate tone-mapping Post pass."
   "$build_dir/vulkan_scene_probe_smoke" \
     --vert-spv "$build_dir/scene_probe.vert.spv" \
-    --frag-spv "$build_dir/scene_probe.frag.spv" \
+    --frag-spv "$build_dir/scene_analytic.frag.spv" \
     --post-frag-spv "$build_dir/post_probe.frag.spv" \
     "$@"
 fi
