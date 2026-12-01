@@ -206,3 +206,10 @@ The analytic shader now inverts the outer Schwarzschild turning-radius relation 
 `r_turn = (2b/√3) cos((1/3) acos(-bCritical/b))`,
 
 then applies the legacy two Gaussian radius profiles and amplitudes only to escaping/lensed rays, matching the legacy `if (!captured)` gate. The mapping is mathematically exact for the selected Schwarzschild impact parameter; the old renderer's numerical orbit and artistic ring remain an approximate visual reference, so target-GPU A/B is still required.
+
+
+## 2026-12-01 — Latest source correction and CI result
+
+The captured-ray foreground-disk and turning-radius ring corrections are in code HEAD `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b`. GitHub Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781) passed, including production Scene shader compilation/SPIR-V validation and the Scene→HDR→Post probe build. This confirms source/build contracts only. A new RX 5600 XT real-LUT screenshot is still required to accept the visual correction.
+
+The first correction preserves only the captured ray's incoming disk leg up to its Euclidean closest point; it is not an exact captured geodesic. The second applies both legacy ring Gaussian profiles in the Schwarzschild outer turning-radius coordinate. The diagnostic Post still omits the legacy luminance-aware shadow mask and other enabled post effects.

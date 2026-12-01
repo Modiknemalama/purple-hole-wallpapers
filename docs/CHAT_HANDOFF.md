@@ -513,3 +513,18 @@ New Python regression coverage checks the captured branch's integration/order co
 A further mismatch was found in the analytic ring term. Legacy `raymarch.frag` defines two Gaussian accents around the ray's physical closest radius (`minR=1.45` and `1.28`), whereas the analytic shader incorrectly centered a narrow Gaussian at `1.28*bCritical`. These are different coordinates: for `M=0.45`, `r=1.45` maps to impact parameter about `2.35435` (about `1.00688*bCritical`), not `1.28*bCritical`. The old profile is still strong at the critical edge; the old analytic profile was nearly zero there.
 
 The shader now recovers the Schwarzschild outer turning radius from impact parameter with the closed-form cubic inversion and reapplies both legacy Gaussian profiles and amplitudes. New CPU reference tests cover the critical radius and a known `r=1.45` round trip. This is code/model validation; the updated ring still requires target-GPU visual review.
+
+
+## Current verified checkpoint — 2026-12-01 — captured-ray disk and ring profile
+
+Latest code-bearing commit: `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b` (`fix: map analytic ring profile to turning radius`). GitHub Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781) completed with **success** on this exact SHA. Passed steps include static analysis, Python reference tests, C++ LUT reader tests, Vulkan LUT uploader compile, analytic GLSL and production `scene_analytic.frag` compile + SPIR-V validation, descriptor/helper fixtures, native Xlib/Vulkan smoke builds, HDR extent test, and Scene→HDR→Post probe build. The cancelled earlier attempt #46719617858 is not the accepted result.
+
+### Visual A/B source findings and correction
+
+- The supplied new/legacy captures show a near-black cut through the central disk in the analytic image. The legacy Scene retains radiance accumulated before its `r < 1.0` capture event; the analytic shader previously returned before disk integration for `impact <= bCritical`. Captured status now integrates the incoming straight leg up to the Euclidean closest point with the existing disk LUT/quadrature/Beer–Lambert transfer, then returns without background, outgoing leg or photon-ring accent.
+- The analytic ring profile previously mixed impact parameter with the legacy physical closest-radius coordinate. It now maps impact parameter to the Schwarzschild outer turning radius and applies both legacy radial Gaussian profiles at 1.45 and 1.28.
+- These are bounded analytic corrections, not exact reconstruction of captured trajectories or the legacy numerical orbit. The diagnostic Post is still tone-map-only; the legacy luminance-aware radial shadow mask and remaining enabled Post effects are not yet ported.
+
+### Next acceptance gate
+
+Pull the latest branch locally and rerun `tools/test_vulkan_scene_probe.sh` on the RX 5600 XT with the same real `GARG1DLT/GARG1DMT` files, camera, phase and 100% Scene scale. Capture the probe window only. Review whether the foreground disk now crosses the silhouette without background leaking into captured rays, and whether both ring lobes match the legacy reference. CI success is compile/test evidence only; visual acceptance remains pending. PR #5 remains Draft and unmerged.

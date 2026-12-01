@@ -899,3 +899,15 @@ The prior analytic accent incorrectly treated a physical closest-radius value (`
 `r_turn = (2b/√3) cos((1/3) acos(-bCritical/b))`, for `b >= bCritical`.
 
 The analytic shader now evaluates both legacy radius-space profiles after this inversion and only on escaping/lensed rays, matching the legacy captured-ray gate. The Python reference test checks `r_turn=3M` at the critical impact and round-trips the old `r=1.45` ring center. This removes the dimensional mismatch; visual intensity/width remains subject to GPU A/B.
+
+
+## 2026-12-01 — Captured-ray compositing and ring-coordinate correction: CI passed
+
+Code HEAD `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b` passed GitHub Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781). Static analysis, Python reference tests, native C++ LUT reader/uploader compile, analytic GLSL and production Scene SPIR-V validation, descriptor/helper fixtures, Xlib/Vulkan smoke builds, HDR target extent, and Scene→HDR→Post probe build all succeeded.
+
+The visual source audit produced two corrections:
+
+1. Captured rays now retain the incoming near-side disk radiance integrated up to the Euclidean closest point. They still receive no background, outgoing ray or artificial photon-ring contribution. This restores the legacy compositing rule without reviving the gravitational or disk-volume raymarch.
+2. The two legacy ring Gaussians were defined in physical closest radius, not impact-parameter space. The analytic shader now uses the closed-form Schwarzschild impact-to-outer-turning-radius mapping before evaluating those profiles.
+
+**Still pending:** run the updated real-LUT probe on RX 5600 XT and compare a deterministic capture against the legacy reference. The Post diagnostic remains a simple tone mapper, not the complete legacy Post shader. Do not close the visual acceptance gate or merge PR #5 based on CI alone.

@@ -336,3 +336,12 @@ The published integration branch contains the imported C++20/xmake application a
 The current feature branch work/native-lut-binary-loader selectively ports the analytic prototype improvements rather than merging the divergent PR #2 history. Its additions include the material LUT generator, strict Python binary readers, expanded quadrature/transfer tests, a fuller GLSL include fixture, native C++20 CPU decoders, and a standalone Vulkan 1D image uploader.
 
 The Gaussian-coordinate CPU results remain finite-corpus estimates, not global worst-case error or GPU cost bounds. Target-device upload validation has passed for both synthetic 1D LUT images on the RX 5600 XT (10 seconds, 604 frames, 0 validation errors/warnings). Descriptor-backed diagnostic shader sampling and Scene/Post GPU timings have since been completed. Background lens remapping, GPU/CPU numerical equivalence, screenshot A/B, production asset/startup integration and complete main-application build/run remain unverified. Preserve the old disk volume raymarch only as a visual reference; do not restore it for disk thickness.
+
+
+## Latest visual comparison checkpoint — 2026-12-01
+
+The user's supplied analytic/legacy screenshots exposed a central foreground-disk cutout. Source comparison traced it to an early analytic captured-ray return before disk integration; the old Scene retained previously accumulated disk radiance on capture. The analytic path now integrates the incoming near-side segment and preserves it while suppressing background/outgoing/ring contributions for captured rays.
+
+The same comparison found that the analytic photon-ring Gaussian used `impact - 1.28*bCritical`, while the legacy profiles use minimum physical radius centered at 1.45 and 1.28. A closed-form Schwarzschild turning-radius inversion now maps impact to the proper radial coordinate before evaluating both profiles. Python tests cover the critical-radius and 1.45 round-trip cases.
+
+The code-bearing commit `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b` passed Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781), including production Scene shader SPIR-V validation and the native two-pass probe build. The supplied screenshot remains the pre-fix visual result; a fresh real-LUT capture on RX 5600 XT is required before judging whether the correction matches the reference. The total-deflection LUT/broken-ray trajectory remains approximate, and complete legacy Post/shadow-mask port is outstanding.
