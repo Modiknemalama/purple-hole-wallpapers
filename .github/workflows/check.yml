@@ -58,5 +58,5 @@ jobs:
         run: bash tools/test_vulkan_frame_loop.sh
       - name: Test HDR Scene Render target extent rounding
         run: bash tools/test_vulkan_scene_targets_math.sh
-      - name: Compile Vulkan Scene Render LUT sampling probe
+      - name: Compile Vulkan Scene Render and Post two-pass probe
         run: bash tools/test_vulkan_scene_probe.sh
