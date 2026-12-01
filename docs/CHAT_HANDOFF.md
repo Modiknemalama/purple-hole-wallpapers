@@ -34,7 +34,7 @@ Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUA
 ### Not complete
 - `src/app/main.cpp` still uses upstream Sokol App/GFX and runtime Slang. Native Vulkan helpers and diagnostic Scene/Post pipelines are not attached to the main application lifecycle.
 - CI and the benchmark runner do not build or launch the complete wallpaper executable.
-- Background stars/nebula still use the unbent camera ray; background lens remapping is unfinished.
+- Background direction selection is now wired to use the bent outgoing ray for lensed pixels and the incoming camera ray for direct pixels. The updated production Scene shader has a CI compile gate and a new Python regression test; neither has yet been confirmed on this new head. The actual background remains a simplified placeholder rather than the legacy starfield/nebula.
 - The closest-point broken-ray bend is an approximation, not a full Schwarzschild geodesic.
 - GPU/CPU numerical equivalence for the actual GLSL quadrature and adversarial ray convergence remain unverified.
 - No deterministic screenshot A/B or visual acceptance has been completed. Smooth core detail layers are incomplete.
@@ -42,9 +42,10 @@ Legacy visual comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUA
 - Sokol/Slang/audio and universal upstream features have not been removed. Full callgraph audit and app lifecycle migration remain open.
 
 ### Next order
-1. Correct/test background remapping, including direction and coordinate-space regressions.
+1. Verify the background-direction fix on the target GPU with a deterministic direction-coded/starfield capture; check screen orientation and positive/negative ray offsets.
 2. Compare actual GPU quadrature against the CPU reference on adversarial rays; document error budget and shader node bounds.
-3. Add deterministic target-GPU captures and analytic-vs-legacy A/B; only then select Scene scale.
+3. Capture deterministic analytic-core and legacy-reference images at identical camera/phase settings. Review shadow, disk silhouette, far-side crossing and photon-ring before selecting Scene scale.
+4. Only after the smooth analytic core passes visual A/B, restore the active legacy details as separate bounded overlays (arcs, cyan highlights, meteors, dust/embers) and compare each independently.
 4. Integrate Xlib/Vulkan owners, production LUT asset path and typed SceneState into the main application lifecycle.
 5. Add a complete main-target build/run CI gate; prune Sokol/Slang/audio only after callsite/build proof.
 
