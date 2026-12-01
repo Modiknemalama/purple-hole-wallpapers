@@ -461,5 +461,4 @@ int main(int argc, char** argv) {
     std::cout << "X11 resize events: " << resize_events << '\n';
     std::cout << "GPU timestamp samples: " << timing_samples.size() << '\n';
     return cleanup(success);
-    return cleanup(success);
 }

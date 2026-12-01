@@ -47,7 +47,7 @@ VulkanSceneRenderTargets::~VulkanSceneRenderTargets() {
 VkExtent2D VulkanSceneRenderTargets::sceneExtentForOutput(
     VkExtent2D output_extent, std::uint32_t render_scale_percent) noexcept {
     if (render_scale_percent == 0U || render_scale_percent > 100U) return {};
-    const auto scaled = [](std::uint32_t value) {
+    const auto scaled = [render_scale_percent](std::uint32_t value) {
         const std::uint64_t numerator =
             static_cast<std::uint64_t>(value) * render_scale_percent + 50U;
         std::uint64_t rounded = numerator / 100U;
