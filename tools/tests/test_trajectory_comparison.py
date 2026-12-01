@@ -43,6 +43,17 @@ class RayTrajectoryComparisonTests(unittest.TestCase):
         self.assertGreater(abs(old_radii[1] - new_radii[1]), 3.0)
         self.assertLess(abs(new_radii[0] - new_radii[1]), 0.05)
 
+    def test_legacy_pericenter_matches_schwarzschild_turning_radius_better(self):
+        result = comparison.compare_ray(0.620, 0.440, self.profile)
+        old_min_radius = result["legacy"]["min_radius"]
+        new_turn_radius = result["broken"]["turn_radius"]
+        schwarzschild_turn_radius = comparison.generate_deflection_lut.turning_radius(
+            result["impact"], self.profile["mass"]
+        )
+
+        self.assertLess(abs(old_min_radius - schwarzschild_turn_radius), 0.06)
+        self.assertGreater(abs(new_turn_radius - schwarzschild_turn_radius), 0.5)
+
     def test_current_broken_ray_can_miss_a_legacy_annulus_crossing(self):
         result = comparison.compare_ray(0.610, 0.550, self.profile)
         self.assertEqual(result["legacy"]["termination"], "step_limit")
