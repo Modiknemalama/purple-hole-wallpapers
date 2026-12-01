@@ -1,6 +1,6 @@
 # Native runtime and backend migration map — GARGANTUA-Δ9
 
-Status checked 2026-12-01 against the published GitHub integration tree and current feature PR. The imported source is present on integration/upstream-azpepoze-dbc43d6 (verified base HEAD 8d1e70afa945bb88433710129db0fe86a874303d). The working PR branch work/native-lut-binary-loader selectively ports the analytic LUT work and adds CPU readers plus a standalone Vulkan 1D image uploader. This map distinguishes the current source boundaries from future application integration; it does not claim the workstation's local clone is synchronized.
+Status checked 2026-12-01 against the published GitHub integration tree and PR #5. The imported source is present on integration/upstream-azpepoze-dbc43d6 (verified base HEAD 8d1e70afa945bb88433710129db0fe86a874303d). The working PR branch work/native-lut-binary-loader now contains CPU LUT readers, Vulkan 1D uploads, two-frame descriptors/UBOs, a target-GPU-tested diagnostic LUT sampling pipeline, and an initial per-frame HDR RGBA16F Scene Render target owner. The new HDR target owner and clear-pass smoke still require CI/target-device verification. This map distinguishes native resource owners from the future production application integration; it does not claim the workstation's local clone is synchronized.
 
 ## 1. Source identity and local/remote distinction
 
@@ -109,10 +109,11 @@ ApplicationController
             ├─ Swapchain + presentation
             ├─ FrameSlot[2]
             │    ├─ command buffer + acquire/render semaphores + fence
-            │    └─ HDR RGBA16F Scene Render image/view/framebuffer
-            ├─ LUT resources (device-lifetime 1D images/views/descriptors)
+            │    └─ one HDR RGBA16F Scene Render image/view/framebuffer
+            ├─ LUT resources (device-lifetime 1D images/views/sampler)
+            ├─ Scene descriptor sets + per-frame UBOs
             ├─ SceneRenderPipeline (GLSL 450 SPIR-V)
-            └─ PostPipeline (samples current frame-slot HDR target)
+            └─ PostPipeline (samples the matching frame-slot HDR target)
 ```
 
 The CPU side should not own Vulkan handles. `VulkanContext` owns the instance/device/queues; resource owners hold images/buffers/views/pipelines and destroy them in reverse dependency order. A single transmittance value remains continuous across all analytic quadrature nodes and both broken-ray legs.
@@ -145,14 +146,15 @@ This table is a decision map, not proof that each package has already been remov
 ## 6. Ordered migration plan
 
 1. Before local work, inspect `git status --short --branch`, `git fetch origin`, branch tracking and graph. Never clean/reset or assume the local clone follows GitHub.
-2. The PR #5 CPU data path and standalone Vulkan LUT upload owner have passed CI and a target-device Synchronization Validation smoke (RX 5600 XT, 10 s, 604 presents, two 16-texel 1D images uploaded, 0 validation errors/warnings). The smoke uses synthetic arrays and does not sample them.
-3. A fixed descriptor contract is now added on the feature branch: set 0 binding 0 per-frame SceneRenderUniforms UBO; binding 1 deflection sampler1D; binding 2 disk-material sampler1D. Two sets/two persistently mapped UBOs match the two frame slots. CI and target-device checks for this later addition are pending.
-4. Add a diagnostic graphics pipeline that binds set 0 and samples both LUTs. Use it to validate descriptors, layouts and shader reads on the target GPU before replacing it with the production analytic GLSL 450 Scene Render fragment entry point. Carry transmittance continuously through both broken-ray legs. Keep the legacy volume raymarch disabled.
-5. Add independent per-frame HDR `RGBA16F` Scene Render targets and a separate Post pass that samples the matching frame slot. Do not merge post-processing into scene rendering.
-6. Integrate `XlibPlatform`, `VulkanContext`, `VulkanPresenter`, `VulkanLutTextures` and typed `SceneState` into the existing application lifecycle. This is the real replacement of Sokol App/GFX, not a standalone demo.
-7. Keep CPU asset decoding separate from Vulkan upload where the fixed scene needs it. Remove Sokol/Slang and unused universal runtime features only after new application callsites build.
-8. CI: Python/math/binary tests, C++ parser and uploader compile, actual Scene Render/Post GLSL compile + SPIR-V validation, native platform tests, and eventually a complete main application target build.
-9. Only after the native application builds and runs with both LUTs actively used in Scene Render, prepare RX 5600 XT screenshots/A-B/GPU timestamps/performance validation. Do not equate smoke clears or parser tests with scene acceptance.
+2. The PR #5 CPU LUT data path and Vulkan 1D upload owner passed CI and target-device Synchronization Validation (RX 5600 XT, 10 seconds, both synthetic 16-texel images uploaded, 604 presents, zero validation errors/warnings).
+3. The fixed descriptor contract is implemented and target-tested: set 0 binding 0 per-frame SceneRenderUniforms UBO; binding 1 deflection sampler1D; binding 2 disk-material sampler1D. Two sets and two persistently mapped UBOs match the two frame slots. The target run updated both UBOs.
+4. The diagnostic graphics pipeline and fragment shader now bind the per-frame descriptor sets and sample both LUTs. Target run: 608 presents in 10 seconds, zero validation errors/warnings. This is a diagnostic swapchain pass only; it is not the final scene renderer.
+5. The initial `VulkanSceneRenderTargets` owner has been added: two RGBA16F per-frame images/views/framebuffers at 55% even-rounded resolution and a render pass ending in `SHADER_READ_ONLY_OPTIMAL`. The smoke harness creates both targets and executes one clear pass to each. This new HDR owner still needs the latest CI and RX 5600 XT runtime checks.
+6. Add the separate Post pass, including a descriptor/pipeline that samples the HDR target belonging to the current frame slot and writes to the acquired swapchain image. Keep the Scene Render and Post passes separate.
+7. Replace the diagnostic scene probe with the production analytic GLSL 450 Scene Render pipeline: camera rays, critical capture, broken-ray approximation, analytic annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer. Carry one transmittance value continuously across both broken-ray legs; keep the old volume raymarch disabled.
+8. Integrate `XlibPlatform`, `VulkanContext`, `VulkanPresenter`, LUT/scene target owners, descriptors/pipelines and typed `SceneState` into the existing application lifecycle. This is the real replacement of Sokol App/GFX, not a standalone demo.
+9. Keep CPU asset decoding separate from Vulkan upload. Remove Sokol/Slang and unused universal runtime features only after new application callsites build. CI must include Python/math/binary tests, C++ parser/resource compile, GLSL/SPIR-V validation, native platform tests and eventually a complete main application target build.
+10. Only after the native application builds and runs with the production analytic Scene Render and separate Post pass, prepare RX 5600 XT screenshots/A-B/GPU timestamps/performance validation. Do not equate smoke clears, diagnostic LUT sampling or parser tests with scene acceptance.
 
 ## 7. Safe access to the existing local tree
 
