@@ -1,6 +1,7 @@
 #include "app/graphics/vulkan/lut_binary.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <fstream>
