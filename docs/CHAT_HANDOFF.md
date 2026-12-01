@@ -4,7 +4,7 @@
 
 ### GitHub state
 - Code-bearing review checkpoint: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; documentation-only audit commits were added afterwards on `work/native-lut-binary-loader`.
-- Base: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; comparison is 211 ahead / 0 behind (Git history comparison, not a count of newly authored feature commits).
+- Base: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; comparison is ahead of the integration base with 0 commits behind (the ahead count includes shared repository history, not just newly authored feature work).
 - PR [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/5) is open, Draft, and not merged. Do not merge without explicit user approval.
 - CI for the code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510), success. It checks component harnesses and shaders, not the full main executable. Documentation-only commits after that checkpoint trigger separate PR Actions runs; verify the current head run before claiming those commits passed.
 - Default `main` is an older docs/scene-preparation line; imported application source is on integration and the PR feature branch.

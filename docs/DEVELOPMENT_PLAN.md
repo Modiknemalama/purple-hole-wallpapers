@@ -4,7 +4,7 @@
 
 ### GitHub и CI
 - Code-bearing review checkpoint: `3621abe1bb4312d75e0d89b702d544dfdd86b664`; documentation-only audit commits follow on `work/native-lut-binary-loader`.
-- База: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; feature branch ahead 211 / behind 0.
+- База: `integration/upstream-azpepoze-dbc43d6`, HEAD `8d1e70afa945bb88433710129db0fe86a874303d`; feature branch is ahead of integration and 0 commits behind; the ahead count includes shared Git history, not just new feature work.
 - PR #5 открыт, Draft, не слит.
 - CI code-bearing checkpoint: [#46697266510](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46697266510) — success. Он проверяет компонентные C++ harnesses, Python, static analysis, GLSL/SPIR-V, Xlib и Vulkan smoke/probe compile-link; полный main target не собирается и не запускается. Последующие docs-only commits имеют отдельные Actions runs; проверяй current PR head перед утверждением, что они прошли.
 
