@@ -65,8 +65,12 @@ These spot-checks supplement (but do not replace) the checked-in regression test
 4. Confirm the capture/shadow boundary, far-side disk crossings and photon-ring appearance before treating this approximation as accepted.
 
  
-## Remote verification checkpoint — 2026-11-30
 
-The current GitHub branch inventory was checked recursively: all six published branches lack native C/C++ files and build-system entry points. The `integration/upstream-azpepoze-dbc43d6` branch is not present remotely, so this audit's 1D deflection LUT and broken-ray analysis still have no native renderer callsite. The previously documented local import commit is not evidence that the source is available on GitHub.
 
-The latest observed PR #2 Actions run is [#42](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46464614242): 46 Python tests passed in 13.158 s, the Vulkan 1.2 helper include compiled, and SPIR-V validation passed. This does not validate the actual broken-ray trajectory, camera-radius tolerance, Scene Render, or GPU output. The thin-lens/broken-ray approximation and fixed `uLens=0.9`, `R_o=24` assumptions remain unvalidated visually.
+## Integration status — 2026-12-01
+
+The active C++ source tree is published on integration/upstream-azpepoze-dbc43d6. The prior notes about the integration branch being unpublished described an earlier repository snapshot and are superseded.
+
+The correction is being ported with the CPU-side native LUT reader on work/native-lut-binary-loader. The feature branch includes the corrected effective mass (0.45), finite-observer local-angle reference, dynamic tangent-domain b_max, and regression tests. No production shader callsite, Vulkan LUT image upload or RX 5600 XT image A/B has been completed yet.
+
+Keep the current limitations explicit: this is a fixed-uLens / near-fixed-camera compatibility model; the broken-ray bend at Euclidean closest approach is not a full Schwarzschild geodesic; far-side disk and photon-ring appearance require visual verification before production acceptance.
