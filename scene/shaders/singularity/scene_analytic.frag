@@ -85,6 +85,16 @@ void main() {
         epsilon, lowFraction, deflectionLut,
         turnPoint, outgoingDirection, verifiedImpact, deflection
     );
+    if (rayStatus == 1) {
+        // The LUT is calibrated to the scene's reference uLens=0.9. Keep
+        // the fixed critical boundary, and scale only the tabulated bend
+        // relative to that reference value.
+        float deflectionScale = clamp(scene.viewportPhase.w / 0.9, 0.0, 2.0);
+        vec3 angularMomentum = normalize(cross(observer, rayDirection));
+        outgoingDirection = normalize(gargRotateAroundAxis(
+            rayDirection, angularMomentum, deflection * deflectionScale
+        ));
+    }
 
     vec3 radiance = vec3(0.0);
     float transmittance = 1.0;
