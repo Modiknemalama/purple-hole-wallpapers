@@ -957,3 +957,10 @@ bash tools/test_vulkan_scene_probe.sh \
 ```
 
 This changes neither the deflection LUT nor the broken-ray path. Compare the lower-arc dark gap and bridge width. If thin H removes the merge, thickness is implicated. If ring-off removes it, the artistic halo is implicated. If neither changes it materially, proceed to lower-pixel intersection/path diagnostics; the two-segment orbit approximation becomes the leading candidate. The original gravitational/disk-volume raymarch remains disallowed.
+
+
+## Verification — controlled disk/ring A/B tooling — 2026-12-01
+
+Code-bearing HEAD `54de47e1a4a103c6357b746c738b54e89ffac36e` passed GitHub Actions run [#46726994140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46726994140). The run passed static analysis, Python reference tests (including the new diagnostic-profile source test), C++ LUT reader, Vulkan LUT uploader compile, analytic GLSL and production Scene SPIR-V validation, descriptor/helper fixtures, native Xlib/Vulkan smoke builds, HDR extent, and the complete Scene→HDR→Post probe build.
+
+The diagnostic shell runner now has one clean setup/compile/run sequence. It accepts `GARG_DISK_HEIGHT_BASE`, `GARG_DISK_HEIGHT_SLOPE`, and `GARG_ENABLE_ARTISTIC_RINGS`; all three Scene integrator callsites use the same height macros. The C++ probe checks the GARG1DMT header height against the same CLI values, and its synthetic smoke profile follows them too. Defaults remain H=0.10+0.035r with ring accents on. This is build/test verification only: no new RX 5600 XT A/B image has been captured yet.
