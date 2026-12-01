@@ -8,7 +8,7 @@
 - Base: `integration/upstream-azpepoze-dbc43d6`; feature branch: `work/native-lut-binary-loader`.
 - PR #5 remains open and Draft; the integration branch has not been modified by this work.
 - The branch selectively ports compatible analytic lensing/disk improvements from divergent PR #2. Do not merge PR #2 wholesale.
-- The user's target-GPU sampling log confirms the sampling-probe revision was built and run, but the pasted terminal output did not include `git rev-parse HEAD`. Do not infer the exact local SHA or dirty state. Before another local build, check `git status --short --branch` and fetch/switch/pull without discarding changes.
+- The user has now run the current analytic Scene → HDR → Post smoke on the RX 5600 XT. The pasted test log does not include `git rev-parse HEAD`; do not infer the exact local SHA or dirty state from it. The current local branch name was observed as `work/native-lut-binary-loader`. Preserve the worktree and verify the PR head before further local changes.
 
 ### Target machine and confirmed GPU milestones
 
@@ -20,15 +20,19 @@
 
 **2) Descriptor-backed shader sampling passed.** The user ran `tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. It created the pipeline, bound each matching frame-slot descriptor set, called both texelFetch-based LUT helpers and presented 608 frames. Synchronization Validation reported zero errors and zero warnings. The first run saw two same-extent 1920×1080 ConfigureNotify events and unnecessarily recreated the swapchain twice; commit `5fb60bc` filters those no-op events, and CI #91 passed with that correction.
 
-### Interpreting the diagnostic image
+### Interpreting the first analytic Scene → HDR → Post target image
 
-The reported black circle on a blue background is expected from the synthetic probe; it is not the final accretion disk:
+Do not confuse the older LUT false-color sampling probe with the latest two-pass smoke. The latest smoke does execute `scene/shaders/singularity/scene_analytic.frag` as its Scene fragment shader, followed by `post_probe.frag`. The log's “Diagnostic two-pass pipeline only” means this is still a standalone smoke harness, not the integrated production wallpaper application.
 
-- Pixels with `impact <= bCritical` take the near-black capture branch.
-- The surrounding pixels use repeated synthetic material entries `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}`; the deflection fixture only spans 0 to 0.015 radians.
-- The shader samples both LUTs but does not calculate the disk annulus or integrate disk radiance into the image.
+The visible result is nevertheless expected to look much simpler than the original GARGANTUA-Δ9 scene because the test supplies deliberately synthetic data:
 
-### HDR Scene Render + Post with initial analytic disk core — target test pending
+- The C++ harness creates a 16-entry deflection LUT with samples `index * 0.001`, so its entire range is only 0 to 0.015 radians (about 0.86°). This is not the generated physical deflection profile.
+- All 16 disk-material entries are identical: `{K, S0.r, S0.g, S0.b} = {0.25, 0.12, 0.20, 0.35}`. This removes radial material/color variation and most of the intended disk structure.
+- The shader samples the background as `gargSceneBackground(rayDirection, phase)`, not from the deflected outgoing/background direction. The calculated `outgoingDirection` currently affects the second disk-integration leg, but the stars and nebula are not gravitationally remapped. This is a direct reason the background does not visibly lens.
+- The photon-ring term is a simple analytic Gaussian around a fixed impact-parameter radius; it is not a full higher-order photon-ring solution.
+- Procedural disk grooves, turbulent filaments, arcs, meteors, holographic sweep and the other original overlays are not part of this smooth core.
+
+### HDR Scene Render + Post — first target-GPU smoke passed; visual acceptance pending
 
 - `VulkanSceneRenderTargets` owns two independent device-local `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers, one per frame slot. Scene extent is 55% of output, rounded to the nearest pixel and then up to an even value when odd (1920×1080 → 1056×594).
 - Scene render pass starts `UNDEFINED`, clears/stores HDR and ends in `SHADER_READ_ONLY_OPTIMAL`. The external dependencies are whole-image scoped (no `BY_REGION`): previous Post fragment reads are ordered before a later slot write, and the Scene color write is visible to the following Post fragment read.
@@ -37,12 +41,14 @@ The reported black circle on a blue background is expected from the synthetic pr
 - `tools/tests/shaders/post_probe.frag` performs diagnostic Reinhard tone mapping and linear-to-sRGB conversion. It is not the final grade.
 - **New analytic core:** `scene/shaders/singularity/analytic_disk_quadrature.glsl` implements the CPU reference's ordered Gaussian-coordinate nodes. It splits annulus intersections at the radial profile boundaries and horizontal closest point; subdivides radial changes; uses 3-point Gauss-Legendre on shallow path pieces, transformed Gaussian-coordinate quadrature on steep pieces, and exact erf integration for a vertical path. Nodes are visited in increasing path distance, including for negative vertical direction.
 - `scene/shaders/singularity/scene_analytic.frag` uses that integration for both straight legs of the LUT-driven broken ray. It samples `K(r), S₀(r)` from the material LUT, applies the legacy `diskTint/beamF` correction to the source function only, and keeps one `T` across all intervals and both legs. The bend remains a Euclidean closest-point approximation, not an exact Schwarzschild geodesic.
-- The two-pass smoke script now compiles and uses this analytic Scene shader rather than the earlier LUT false-color fixture. It still uses synthetic 16-texel LUTs; the output is an early smooth-core image, not final scene acceptance.
+- The two-pass smoke script compiles and executes this analytic Scene shader rather than the earlier LUT false-color fixture. It still uses the synthetic 16-texel arrays described above; the output is an early smooth-core diagnostic image, not final scene acceptance.
 - Procedural grooves, arcs, meteors, holographic sweep, foreground volume and other visual overlays are deliberately not part of this core yet.
 
-**CI status:** run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`. Run [#140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652887049) was cancelled by subsequent pushes. Current PR-head run [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed all 17 main steps and explicitly compiled/validated `scene_analytic.frag`, `post_probe.frag`, and the two-pass harness.
+**CI status:** run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`. Run [#140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652887049) was cancelled by subsequent pushes. Run [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed all 17 main steps; a subsequent full rerun [#148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46655045123) also passed. Both compiled/validated `scene_analytic.frag`, `post_probe.frag`, and the two-pass harness.
 
-**Target-GPU boundary:** no user run has yet confirmed RGBA16F allocation, Scene/Post layout transitions, the new Gaussian quadrature, or the analytic output on the RX 5600 XT. The previously accepted LUT upload/descriptor and earlier standalone LUT sampling runs remain separate evidence.
+**Target-GPU smoke result (user run, 2026-12-01):** the two-pass harness reported two RGBA16F targets at 1056×594, matching same-slot Post descriptors, `B8G8R8A8_UNORM` swapchain, FIFO presentation, 604 presented frames in 10 seconds, zero swapchain recreations, zero X11 resize events, zero Vulkan validation errors and zero warnings. This confirms target-device creation/use of the Scene→HDR→Post path and execution of the analytic Scene shader with the harness's synthetic LUTs. It does **not** establish final lensing, image quality, equivalence to the CPU quadrature corpus, production binary LUT loading, or application integration.
+
+**Performance boundary:** 604 presents over 10 seconds is consistent with the 60 Hz FIFO present limit; it is not a GPU-time or utilization measurement. The two HDR images occupy about 9.57 MiB total at 1056×594/RGBA16F. Scene shader cost is still unmeasured; GPU timestamp queries for Scene and Post are required before drawing conclusions.
 
 ### Other implemented native owners
 
@@ -68,20 +74,19 @@ The reported black circle on a blue background is expected from the synthetic pr
 
 ### Next actions
 
-1. After checking local `git status --short --branch`, safely update `~/src/purple-hole-wallpapers` to the current PR head; preserve any uncommitted local work.
-2. Run `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. Expect two RGBA16F targets at 1056×594, Scene pipeline + LUT sampling, Post descriptors for both slots, separate Post pass, nonzero presents, and zero validation errors/warnings.
-3. Inspect the visible output. It is an initial smooth analytic disk core using synthetic LUT data, not the finished GARGANTUA-Δ9 wallpaper.
-4. Compare GLSL quadrature against the CPU reference corpus: vertical, shallow, steep, negative vertical direction, both annulus intervals, and both broken-ray legs. Check node counts and GPU timestamps.
-5. Add visual A/B and port selected legacy surface overlays (arcs/grooves/meteors/holographic sweep) as separate bounded layers. Keep volumetric raymarching disabled.
-6. Integrate actual decoded LUT files and their fixed scene metadata. Then integrate both native passes into the main application lifecycle.
-7. Only after the native application builds and runs, remove Sokol/Slang and unused upstream runtime pieces in controlled stages. Do not re-import upstream.
+1. Generate and load the real deflection/material LUT assets in the smoke instead of the synthetic 16-entry test arrays; validate the file metadata against the fixed scene UBO.
+2. Correct the lens mapping for the background: when the ray passes the lens, sample the sky using the properly derived deflected/asymptotic direction rather than the current unmodified `rayDirection`. Validate bend sign and orientation against a simple high-contrast star/coordinate background before restoring rich detail.
+3. Capture a deterministic target image and compare it with the original legacy scene. Then port selected disk grooves/turbulence, arcs, meteors and holographic layers separately; keep volumetric raymarching disabled.
+4. Add Vulkan timestamp queries around Scene and Post independently. The 604-frame FIFO result is not a performance benchmark. Profile representative hit/miss rays and compare GPU time at 55%, 70% and 100% Scene resolution.
+5. Compare GLSL quadrature against the CPU reference corpus (vertical, shallow, steep, negative vertical direction, both annulus intervals and both broken-ray legs). Record worst-case/observed node counts; optimize per-node work and nested loop bounds before adding more detail.
+6. Integrate actual decoded LUT files and fixed scene metadata into the native application lifecycle. Only after that application builds and runs, remove Sokol/Slang and unused upstream runtime pieces in controlled stages. Do not re-import upstream.
 
 ### Do not repeat
 
 - Legacy resize/recreation before present fences already passed: 1920×1080 → 1680×1050 → 1920×1080, 3587 presents, 2 recreations, 2 X11 resize events, 2 RandR events; a separate SyncVal resize run reported 3583 frames, 2 recreations and 0 validation errors/warnings.
 - Present-fence static-extent runs already passed: 1805 frames/30 seconds and 3604 frames/60 seconds twice, all 0 recreations and 0 validation errors/warnings.
 - The only older WSI lifecycle gap is a real resize/recreation with `VK_EXT_swapchain_maintenance1` present fences enabled. It is separate from the newly accepted LUT upload check; perform at most one dedicated run if needed.
-- Do not repeat static presenter tests as generic progress. Targeted shader sampling and descriptor lifetime are the current validation work.
+- Do not repeat static presenter, LUT-upload, LUT-sampling or the same synthetic two-pass smoke as generic progress. The next GPU run should answer a new question: real LUT loading, visual lens mapping, or measured per-pass timing.
 
 ## Project goal
 
