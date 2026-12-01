@@ -54,9 +54,6 @@ bool findHostVisibleMemoryType(const VulkanContext& context,
     return true;
 }
 
-void destroyUniformResource(VkDevice device,
-                            VulkanSceneDescriptors::UniformResource& resource) = delete;
-
 }  // namespace
 
 VulkanSceneDescriptors::~VulkanSceneDescriptors() {
