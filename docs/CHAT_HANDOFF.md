@@ -42,7 +42,7 @@ This confirms image upload/layout transition, descriptor creation, and per-slot 
 | Validation errors / warnings | 0 / 0 |
 | Harness result | passed |
 
-The two logged ConfigureNotify events had the same 1920×1080 extent as the swapchain. The diagnostic harness initially treated every `Resized` event as a real resize, so it unnecessarily recreated the swapchain twice. Commit `5fb60bc` fixes this by ignoring no-op ConfigureNotify events; that small follow-up still needs CI verification.
+The two logged ConfigureNotify events had the same 1920×1080 extent as the swapchain. The diagnostic harness initially treated every `Resized` event as a real resize, so it unnecessarily recreated the swapchain twice. Commit `5fb60bc` fixes this by ignoring no-op ConfigureNotify events. GitHub Actions run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750) passed all checks with this fix included.
 
 ### Interpreting the diagnostic image
 
