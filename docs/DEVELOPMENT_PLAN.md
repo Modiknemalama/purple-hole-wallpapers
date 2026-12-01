@@ -550,3 +550,12 @@ User-confirmed live tests:
 This verifies the current acquire/render/present path and the tested swapchain recreation path under Synchronization Validation. The harness is still a dark-purple clear-only presenter; it is not the final Scene Render/Post renderer and does not verify HDR targets or scene shaders.
 
 Next gate: compile and run the `VK_EXT_swapchain_maintenance1` present-fence path. Query the extension and feature, enable the required instance dependency `VK_EXT_surface_maintenance1` with `VK_KHR_get_surface_capabilities2`, associate a present fence with each present operation, wait before reusing per-image present semaphores, and wait all outstanding present fences before destroying old swapchain resources. Require SyncVal-clean static, resize/recreation and shutdown runs before adding offscreen HDR scene targets.
+
+
+## Present-fence target verification — 2026-12-01
+
+The user ran the new VK_EXT_swapchain_maintenance1 path on the AMD Radeon RX 5600 XT (RADV NAVI10):
+- Harness confirmed: `VK_EXT_swapchain_maintenance1 present fences enabled`.
+- 30-second static-extent Synchronization Validation: 1805 presented frames, 0 swapchain recreations, 0 validation errors, 0 warnings, passed.
+- CI runs 30 (`8c6d820`), 31 (`430bd4d`) and 32 (`4597958`) all passed. The latter fixes two `-Wmultichar` diagnostics in shutdown log newlines.
+- Still unverified on target hardware: resize/recreation while present fences are outstanding, and shutdown following this extension-enabled path. Next test: 60 seconds with SyncVal and display changes 1920×1080 → 1680×1050 → 1920×1080. Require 2 swapchain recreations, final 1920×1080, no warnings/errors, and no shutdown diagnostics.

@@ -3,16 +3,16 @@
 ## Current checkpoint — 2026-12-01
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User pulled and tested source through `3b3dbb5e1220a1122e1e8f90ebe9ad63a2a4b915` (`fix: name Vulkan validation callback user data`). CI for this commit passed.
+- User pulled through `430bd4d` and ran the present-fence static test using that code; the subsequent newline-only fix `4597958` is CI-green and should be pulled before the next test.
 - Target: Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10), Mesa 25.2.8; application requests Vulkan 1.2.
 - Earlier visual resize run verified 1920×1080 → 1680×1050 → 1920×1080, with 2 swapchain recreations and 2 X11 ConfigureNotify events; user confirmed the purple frame stayed visible.
 - Latest 60-second resize run under Synchronization Validation: 3583 presented frames, 2 swapchain recreations, 1 X11 window resize event, 2 RandR output geometry events, final 1920×1080, 0 validation errors and 0 warnings. The return to 1920×1080 was triggered by acquire/present returning SUBOPTIMAL rather than a second logged ConfigureNotify; swapchain still recovered to the final extent.
-- Separate 30-second static-extent SyncVal run: 1805 presented frames, 0 swapchain recreations, 0 validation errors and 0 warnings.
+- Separate 30-second static-extent SyncVal run with `VK_EXT_swapchain_maintenance1` explicitly enabled on the RX 5600 XT: 1805 presented frames, 0 swapchain recreations, 0 validation errors and 0 warnings. Harness printed `[Vulkan][INFO] VK_EXT_swapchain_maintenance1 present fences enabled.`
 - User installed `vulkan-validationlayers` 1.3.275.0. SyncVal was enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; layer enablement was confirmed.
 - First SyncVal run produced repeated `SYNC-HAZARD-WRITE-AFTER-READ` at render-pass initial layout transition after WSI image acquire. Harness still printed passed because it previously ignored validation callback counts.
 - Source fix `a0f9382308b97dc0d093ddb6a4801e4b6f468de2`: align external render-pass subpass dependency stages to `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`, matching the acquire semaphore wait stage.
 - Source fix `fa344a283b779132826b3b0188f4a941a4061946`: count validation warnings/errors in VulkanContext and return failure from the smoke harness when validation errors are non-zero.
-- Callback user-data compile fix `3b3dbb5e1220a1122e1e8f90ebe9ad63a2a4b915` was pulled and tested; GitHub Actions run 29 completed successfully.
+- Present-fence implementation `8c6d820` passed all GitHub Actions checks (run 30). Follow-up `430bd4d` CI passed (run 31). The shutdown-log newline correction `4597958` also passed CI (run 32).
 - `vulkaninfo` confirms instance `VK_EXT_surface_maintenance1` revision 1, AMD device `VK_EXT_swapchain_maintenance1` revision 1 and `swapchainMaintenance1 = true`. llvmpipe also reports support, but physical-device scoring chooses the RX 5600 XT.
 - Present-fence semantics: signal means associated present-operation resources/wait-semaphore payloads can be safely recycled/destroyed; it does not necessarily mean physical presentation/scanout has finished.
 
@@ -21,13 +21,13 @@
 - Direct Vulkan 1.2 Xlib presenter, two frame slots and one render-finished semaphore per swapchain image.
 - RandR geometry and actual X11 client-window dimensions are separate; only real changed ConfigureNotify triggers recreation.
 - Clear-only swapchain render pass. No HDR, descriptor sets, offscreen targets or Scene Render/Post yet.
-- Current source commit `8c6d820fc4cb5392ea5b9a43126eaf487e891fb0` enables `VK_EXT_surface_maintenance1` plus its `VK_KHR_get_surface_capabilities2` dependency when available, queries/enables `VK_EXT_swapchain_maintenance1` and its feature, and attaches one present fence per swapchain image. GitHub CI is compiling this update; target-machine validation is still pending.
+- Current source enables `VK_EXT_surface_maintenance1` plus `VK_KHR_get_surface_capabilities2` where available, queries/enables `VK_EXT_swapchain_maintenance1` and its feature, and attaches one present fence per swapchain image. CI is green; static target-machine SyncVal passed with the extension enabled.
 - In the extension-enabled path, a per-image present fence is waited before its wait semaphore is reused; all outstanding present fences are waited before old swapchain resources are destroyed on recreation/shutdown. `vkDeviceWaitIdle` remains for graphics submissions, not as a substitute for presentation fences.
 - If the extension/feature is not exposed, the code reports that and retains the Vulkan 1.2 image-reacquire fallback.
 
 ## Next local verification
 
-The present-fence implementation in the current source update has not yet been compiled or run on the target machine. After pulling it, first run:
+Pull the latest newline-log fix and compile without warnings:
 
 ```bash
 cd ~/src/purple-hole-wallpapers
@@ -35,17 +35,14 @@ git pull --ff-only
 bash tools/test_vulkan_frame_loop.sh
 ```
 
-The live harness should print whether `VK_EXT_swapchain_maintenance1` present fences were actually enabled. On this RX 5600 XT setup, require the extension-enabled path; if it reports the fallback, inspect the instance/device extension discovery rather than treating the test as complete.
-
-Then run static-extent SyncVal:
+Static-extent Synchronization Validation has already passed on RX 5600 XT with `VK_EXT_swapchain_maintenance1 present fences enabled`: 1805 frames over 30 seconds; 0 validation errors and 0 warnings. The next required gate is the 60-second resize test under the same validation setting:
 
 ```bash
 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
-  bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
+  bash tools/test_vulkan_frame_loop.sh --seconds 60 --output HDMI-A-0
 ```
 
-Require 0 validation errors and 0 warnings. Next repeat the 60-second resize test with:
-`1920×1080 → 1680×1050 → 1920×1080`. Require 2 swapchain recreations, final extent 1920×1080, and 0 validation errors/warnings. Then run one additional live test and close the window normally to exercise presenter shutdown with outstanding/retired presentation work.
+While it runs, change resolution `1920×1080 → 1680×1050 → 1920×1080`. Require the extension-enabled path, 2 swapchain recreations, final extent 1920×1080, and 0 validation errors/warnings. The run's automatic exit exercises shutdown. Review any shutdown errors separately.
 
 Present-fence semantics: the fence signals after queued present work has completed and the presentation engine has taken references to associated objects; it permits safe recycling/destruction of wait semaphores and old swapchains, but does not guarantee physical scanout completion.
 
