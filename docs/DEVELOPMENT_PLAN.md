@@ -23,7 +23,7 @@
 - Sync Validation подтверждена источником harness, включением `VK_LAYER_KHRONOS_validation`, переменной `VK_LAYER_ENABLES` и наличием слоя 1.3.275 в обоих `system_info.txt`.
 
 ### Открытые пункты
-1. Background direction selection is now wired: lensed pixels use the bent outgoing direction, direct pixels retain the incoming direction. New CPU regression checks and a production Scene shader CI compile gate have been added; updated-head CI and RX 5600 XT visual verification are pending. The background itself is still a simplified placeholder, not the legacy starfield/nebula.
+1. Background direction selection and the active legacy multi-scale starfield are now wired: lensed pixels use the bent outgoing direction, direct pixels retain the incoming direction. The default-disabled nebula/atmosphere remain omitted. New Python regression checks and production Scene shader CI compile gate are added; updated-head CI and RX 5600 XT visual verification are pending. Existing Scene benchmark timings predate this starfield port.
 2. Численная GPU/CPU сверка фактического GLSL quadrature, adversarial rays и bounds стоимости shader loops.
 3. Deterministic screenshots, A/B с legacy reference и visual acceptance; Scene scale не выбран.
 4. Production LUT/typed SceneState и Vulkan lifecycle ещё не подключены к `src/app/main.cpp`.
@@ -38,8 +38,8 @@ Key findings:
 - The legacy fragment shader is a deterministic variable-step ray/ODE integrator, not stochastic path tracing. Its current preset uses 80 iterations.
 - Legacy `uThick=0.01` does not enter the old volume branch (`uThick > 0.01`); the active disk base is sampled at plane crossings. Do not revive the old thickness march.
 - The replacement uses offline GARG1DLT deflection data, a two-segment broken-ray approximation, analytic annulus intersections, bounded Gaussian-coordinate quadrature, a radial GARG1DMT material profile and ordered Beer–Lambert transfer.
-- The averaged material LUT preserves the smooth radial core, not the instantaneous azimuthal turbulence. Active arcs, meteors, cyan accents, dust/embers, starfield and enabled Post effects still need selective restoration/A-B review.
-- The analytic diagnostic background now selects the bent outgoing direction for lensed rays. Updated-head shader/test CI and RX 5600 XT visual verification remain pending; the background still uses a simplified placeholder rather than the legacy starfield/nebula.
+- The averaged material LUT preserves the smooth radial core, not the instantaneous azimuthal turbulence. The active legacy starfield is now ported into the analytic shader and uses the bent background direction; target-GPU A/B remains pending. Active disk arcs, meteors, cyan accents, dust/embers and enabled Post effects still need selective restoration/A-B review.
+- The analytic diagnostic background now selects the bent outgoing direction for lensed rays and the current shader ports the active legacy starfield. Updated-head shader/test CI and RX 5600 XT visual verification remain pending.
 
 ### Следующий порядок работ
 1. Запустить новые background-direction regression tests и production Scene shader compile на обновлённом PR head; затем проверить фон на RX 5600 XT с детерминированным direction-coded/starfield capture.
