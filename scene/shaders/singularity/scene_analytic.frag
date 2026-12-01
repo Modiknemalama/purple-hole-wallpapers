@@ -119,7 +119,13 @@ void main() {
         );
     }
 
-    vec3 background = gargSceneBackground(rayDirection, phase);
+    // Match the legacy renderer's use of the final bent ray direction
+    // for the background lookup. The incoming direction remains correct for
+    // direct rays that did not enter the lensing path.
+    vec3 backgroundDirection = gargSelectBackgroundDirection(
+        rayStatus, rayDirection, outgoingDirection
+    );
+    vec3 background = gargSceneBackground(backgroundDirection, phase);
     radiance += transmittance * background;
 
     float ringDistance = abs(impact - bCritical * 1.28);
