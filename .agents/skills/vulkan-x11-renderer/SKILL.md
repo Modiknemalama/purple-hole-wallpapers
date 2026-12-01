@@ -65,22 +65,21 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 
 ## Current continuous-presenter checkpoint — 2026-12-01
 
-- One-shot dark-purple frame is user-confirmed visible on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
-- On 2026-11-30, compile-only plus live 30-second and 60-second clear/present tests passed at a fixed 1920×1080 extent: 1804 and 3605 accepted present operations, respectively, with zero swapchain recreations. These rates characterize only the clear-only smoke test.
-- A real mode change was tested on 2026-12-01: 1920×1080 → 1680×1050 → 1920×1080 during a 60-second run. Before the fix, the harness reported 3593 accepted presents, 20 swapchain recreations, 4 combined resize/output events and final extent 1920×1080. It exited without a runtime error, but repeatedly recreated the swapchain at stale extents; do not count this as accepted resize behavior.
-- Root cause: XRandR output geometry was copied into the Xlib platform's reported window width/height before asynchronous `XMoveResizeWindow()` completed. The harness also requested recreation immediately on `OutputChanged`, before Vulkan surface `currentExtent` followed the native window.
-- Source fix: commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`. Window width/height now update only from actual `ConfigureNotify`; RandR output changes update output geometry and request the window resize, but do not directly dirty the swapchain. The harness logs window-resize and RandR-geometry counts separately.
-- The new source fix still requires target-device compile-only and live resize retesting. Expected behavior: one swapchain recreation per real window-size transition, no repeated recreation at the old `currentExtent`, final extent 1920×1080.
-- Uninterrupted visual visibility during the complete live tests/resize has not been explicitly confirmed.
-- It uses two frame slots and per-swapchain-image present-wait semaphores. Track image fences by acquired image index.
+- One-shot dark-purple frame was visually confirmed on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running. Uninterrupted visual visibility throughout the full-duration tests has not yet been explicitly confirmed.
+- On 2026-11-30, fixed-extent clear/present tests passed for 30 and 60 seconds: 1804 and 3605 accepted present operations, zero swapchain recreations. These rates characterize only the clear-only smoke test.
+- On 2026-12-01, a real mode change was tested before the fix: 1920×1080 → 1680×1050 → 1920×1080 resulted in 3593 accepted presents, 20 swapchain recreations and final extent 1920×1080. This exposed a race, not an accepted resize result.
+- Root cause and source fix: RandR geometry was incorrectly used as the current client-window extent before asynchronous `XMoveResizeWindow()` completed. Commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263` separates output geometry from actual window size; only `ConfigureNotify` updates `width()/height()` and triggers swapchain recreation.
+- The user's patched 60-second retest switched 1920×1080 → 1680×1050 → 1920×1080 and passed: 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR output geometry events, final extent 1920×1080. The log showed swapchain ready at each actual extent with no stale-extent recreate loop.
+- GitHub Actions for checkpoint `81a9bc1`: run `46615957328`, success. Static analysis, Python reference tests, analytic GLSL/SPIR-V validation, Xlib tests and Vulkan smoke-test compilations passed.
+- Validation layer `VK_LAYER_KHRONOS_validation` is not installed/enabled on the target workstation.
+- Keep two frame slots and per-swapchain-image present-wait semaphores; track image fences by acquired image index.
 - Reset the frame fence only after successful acquisition and immediately before submission.
 - Image acquisition uses a bounded 100 ms timeout so the X11 event loop can process minimize, resize and close events.
 - Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
-- Zero-sized extent pauses acquisition. RandR and ConfigureNotify are separate: only a changed actual window ConfigureNotify requests swapchain recreation.
+- Zero-sized extent pauses acquisition. RandR and ConfigureNotify are separate; only a changed actual window ConfigureNotify requests swapchain recreation.
 - No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
 - `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
-- `VK_LAYER_KHRONOS_validation` is unavailable on the target workstation; synchronization/lifetime validation remains outstanding.
-- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until the patched genuine-resize path and continuous visual output are confirmed on the target device.
+- Next: confirm uninterrupted visual visibility; enable Vulkan validation/synchronization validation on the target workstation; resolve presentation-resource retirement. Keep the renderer clear-only until these items are complete; do not add RGBA16F or Scene Render/Post yet.
 
 ## Keep the implementation small
 
