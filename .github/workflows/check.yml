@@ -25,11 +25,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cppcheck glslang-tools spirv-tools libx11-dev libxrandr-dev libvulkan-dev
-      - name: Validate benchmark runner and summary scripts
-        run: |
-          bash -n tools/run_vulkan_benchmarks.sh
-          bash -n tools/vulkan_benchmark_profile.env
-          python3 -m py_compile tools/summarize_vulkan_benchmarks.py
+      - name: Run Vulkan benchmark runner/report tests
+        run: bash tools/test_vulkan_benchmarks.sh
       - uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest

@@ -117,6 +117,7 @@ require_tools() {
 run_test_suite() {
   echo "=== Python reference math tests ==="
   python3 -m unittest discover -s "$repo_root/tools/tests" -v
+  bash "$repo_root/tools/test_vulkan_benchmarks.sh"
 
   echo
   echo "=== Native and Vulkan compile/unit tests ==="
