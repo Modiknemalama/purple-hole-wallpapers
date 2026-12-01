@@ -10,6 +10,8 @@
 
 namespace gargantua::graphics {
 
+class VulkanSceneRenderTargets;
+
 // A deliberately small swapchain presenter. It owns swapchain-dependent resources and
 // two frame slots, but borrows VulkanContext (which in turn borrows the Xlib window).
 // The current implementation is a clear-only stage used before adding scene passes.
@@ -33,6 +35,13 @@ class VulkanPresenter {
     bool setDiagnosticPipeline(
         VkPipeline pipeline, VkPipelineLayout pipeline_layout,
         const std::array<VkDescriptorSet, kFramesInFlight>& descriptor_sets,
+        std::string& error);
+    bool setDiagnosticTwoPassPipelines(
+        const VulkanSceneRenderTargets& scene_targets,
+        VkPipeline scene_pipeline, VkPipelineLayout scene_pipeline_layout,
+        const std::array<VkDescriptorSet, kFramesInFlight>& scene_descriptor_sets,
+        VkPipeline post_pipeline, VkPipelineLayout post_pipeline_layout,
+        const std::array<VkDescriptorSet, kFramesInFlight>& post_descriptor_sets,
         std::string& error);
     void clearDiagnosticPipeline() noexcept;
     void shutdown() noexcept;
@@ -75,6 +84,13 @@ class VulkanPresenter {
     VkPipelineLayout diagnostic_pipeline_layout_ = VK_NULL_HANDLE;  // Borrowed.
     std::array<VkDescriptorSet, kFramesInFlight> diagnostic_descriptor_sets_{};
     VkFormat diagnostic_pipeline_format_ = VK_FORMAT_UNDEFINED;
+    const VulkanSceneRenderTargets* diagnostic_scene_targets_ = nullptr;  // Borrowed.
+    VkPipeline diagnostic_scene_pipeline_ = VK_NULL_HANDLE;               // Borrowed.
+    VkPipelineLayout diagnostic_scene_pipeline_layout_ = VK_NULL_HANDLE;  // Borrowed.
+    std::array<VkDescriptorSet, kFramesInFlight> diagnostic_scene_descriptor_sets_{};
+    VkPipeline diagnostic_post_pipeline_ = VK_NULL_HANDLE;                // Borrowed.
+    VkPipelineLayout diagnostic_post_pipeline_layout_ = VK_NULL_HANDLE;   // Borrowed.
+    std::array<VkDescriptorSet, kFramesInFlight> diagnostic_post_descriptor_sets_{};
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     std::array<FrameSlot, kFramesInFlight> frames_{};
     std::vector<VkImage> swapchain_images_;
