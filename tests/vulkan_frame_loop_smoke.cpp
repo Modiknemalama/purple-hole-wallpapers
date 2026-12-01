@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
 
     VulkanLutTextures lut_textures;
     if (!lut_textures.initialize(vulkan, deflection_lut, material_lut, error)) {
-        std::cerr << "[FAIL] VulkanLutTextures::initialize: " << error << '\\n';
+        std::cerr << "[FAIL] VulkanLutTextures::initialize: " << error << '\n';
         lut_textures.shutdown();
         vulkan.shutdown();
         platform.shutdown();
@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
     }
     std::cout << "[OK]   Uploaded 1D LUT images: R32_SFLOAT "
               << lut_textures.deflectionCount() << " texels, R32G32B32A32_SFLOAT "
-              << lut_textures.materialCount() << " texels.\\n";
+              << lut_textures.materialCount() << " texels.\n";
 
     VulkanPresenter presenter;
     if (!presenter.initialize(vulkan, static_cast<std::uint32_t>(platform.width()),
