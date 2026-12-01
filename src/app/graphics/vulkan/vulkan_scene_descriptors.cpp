@@ -105,7 +105,6 @@ bool VulkanSceneDescriptors::createUniformResource(UniformResource& resource,
     if (result != VK_SUCCESS) {
         return fail(error, vkResultText("vkAllocateMemory(SceneRender UBO)", result));
     }
-    resource.allocation_size = requirements.size;
 
     result = vkBindBufferMemory(context_->device(), resource.buffer,
                                 resource.memory, 0);
