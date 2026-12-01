@@ -601,3 +601,33 @@ The feature branch CI must pass: Python discovery tests, the standalone C++20 re
 5. Then run one target-machine image A/B and per-pass GPU timing session. Do not re-enable the old volume raymarch for disk thickness.
 
 The native parser branch is a PR-only milestone until reviewed and merged into integration. No result from this feature branch should be described as merged or GPU-validated before that happens.
+
+
+## 2026-12-01 — Native LUT data path, stage 2: Vulkan 1D image upload
+
+### Implemented on work/native-lut-binary-loader
+
+- VulkanLutTextures owns the immutable deflection/material images, views and shared sampler.
+- It queries optimal-tiling feature flags and 1D image-format limits for R32_SFLOAT and R32G32B32A32_SFLOAT with sampled + transfer-destination usage.
+- Float32 samples are copied through host-visible staging buffers to device-local 1D images. Non-coherent staging allocations are explicitly flushed.
+- A one-time graphics command buffer records UNDEFINED -> TRANSFER_DST_OPTIMAL, copies both images, then transitions to SHADER_READ_ONLY_OPTIMAL for fragment reads. An upload fence is waited before staging destruction.
+- The frame-loop smoke target now constructs small synthetic LUT payloads, initializes VulkanLutTextures, then runs the existing clear-only presenter. This does not yet sample the images with a shader.
+
+### Verification
+
+GitHub Actions run #45 passed, including:
+- standalone Vulkan LUT uploader C++20 compile with -Wall -Wextra -Wpedantic -Werror;
+- frame-loop harness compile/link with the uploader included;
+- previous parser, Python, shader/SPIR-V, Xlib and Vulkan smoke compile checks.
+
+No target-device image format query, upload, synchronization validation or destruction has been run since this code was added. One 10-second Synchronization Validation smoke on the RX 5600 XT is the next gate. The complete application target remains unbuilt in CI.
+
+### After target upload acceptance
+
+1. Define the production Scene Render UBO and descriptor layout, keeping the project-specific typed layouts small.
+2. Bind both 1D images and shared sampler; use texelFetch/manual interpolation for the existing hybrid LUT coordinate.
+3. Create and compile the actual Vulkan GLSL 450 Scene Render fragment shader. Exercise the helper call graph with real descriptors and a test pattern before integrating the full disk model.
+4. Add separate per-frame RGBA16F Scene Render outputs and the Post pass; tie descriptor/image lifetime to the same frame slot and wait for in-flight work before teardown.
+5. Capture one target-GPU scene image and collect per-pass timestamps only after the actual renderer is executing.
+
+Do not treat CI compilation as GPU validation. Do not merge this draft PR before the target upload result and review.
