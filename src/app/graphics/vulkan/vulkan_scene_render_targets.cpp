@@ -49,8 +49,11 @@ VkExtent2D VulkanSceneRenderTargets::sceneExtentForOutput(
     const auto scaled = [](std::uint32_t value) {
         const std::uint64_t numerator =
             static_cast<std::uint64_t>(value) * kRenderScalePercent + 50U;
-        const std::uint64_t rounded = numerator / 100U;
-        return static_cast<std::uint32_t>(rounded == 0U ? 1U : rounded);
+        std::uint64_t rounded = numerator / 100U;
+        if (rounded == 0U) rounded = 1U;
+        // Keep the scaled render target even-sized for stable raster/sample geometry.
+        if (rounded > 1U && (rounded & 1U) != 0U) ++rounded;
+        return static_cast<std::uint32_t>(rounded);
     };
     return VkExtent2D{scaled(output_extent.width), scaled(output_extent.height)};
 }
