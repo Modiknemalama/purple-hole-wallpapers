@@ -1,5 +1,26 @@
 # План разработки Purple Hole Wallpapers
 
+## Current checkpoint — 2026-12-01 — Descriptor-backed LUT shader sampling
+
+The diagnostic-only Scene Render probe now executes on the target RX 5600 XT (RADV NAVI10):
+
+- The dedicated harness uploaded both synthetic 16-texel 1D LUT images, created two descriptor sets, wrote both frame-slot UBOs, built a graphics pipeline against the presenter's swapchain render pass, bound the matching descriptor set for each frame slot, and issued a fullscreen triangle draw.
+- The fragment shader calls `gargSampleDeflectionLut()` and `gargSampleDiskMaterialLut()`; both helpers use `texelFetch` from their respective `sampler1D` resources.
+- User-reported 10-second run: 608 presented frames, 1920×1080 B8G8R8A8_UNORM, two same-extent ConfigureNotify events, two swapchain recreations, zero Synchronization Validation errors and zero warnings. The harness passed.
+- The reported black circle on blue is expected from the fixture: the near-black branch marks rays with impact at/below the critical capture boundary; surrounding pixels use constant synthetic blue-weighted material entries and tiny synthetic deflection values. The probe does not draw an annulus or render the wallpaper.
+
+A follow-up commit filters no-op ConfigureNotify events by comparing the event extent to the presenter's current extent. It avoids rebuilding an unchanged swapchain; its new CI run must be checked before reporting that cleanup verified.
+
+**This closes the target-GPU LUT upload → descriptor setup → fragment-sampling milestone.** It does not close the production renderer milestone.
+
+Next implementation stage:
+1. Add per-frame linear HDR `RGBA16F` Scene Render attachments, views and framebuffers with explicit lifecycle/extent handling.
+2. Add a separate Post-processing pass from the HDR scene image to the SDR swapchain.
+3. Build the production analytic scene shader around the existing LUT/UBO ABI, including critical capture, broken-ray approximation, analytic annulus intervals, Gaussian-coordinate disk integration and front-to-back transfer with continuous transmittance across both bent-ray legs.
+4. Keep this diagnostic fullscreen pipeline separate from the final two-pass renderer. Do not re-enable the old volumetric raymarch merely to produce disk thickness.
+
+---
+
 ## Current checkpoint — 2026-12-01 — Swapchain synchronization and present fences
 
 ### Fixed acquire/layout synchronization hazard
