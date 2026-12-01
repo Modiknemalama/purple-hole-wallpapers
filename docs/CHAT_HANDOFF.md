@@ -21,9 +21,9 @@ The user completed the 30-second live two-pass analytic Scene → HDR → Post p
 - Base: `integration/upstream-azpepoze-dbc43d6`; feature branch: `work/native-lut-binary-loader`.
 - PR #5 remains open and Draft; the integration branch has not been modified by this work.
 - The branch selectively ports compatible analytic lensing/disk improvements from divergent PR #2. Do not merge PR #2 wholesale.
-- Current remote feature HEAD at this checkpoint: `1c06aff8c84547148005675e121607e858c4a5bb`; integration base HEAD: `8d1e70afa945bb88433710129db0fe86a874303d`.
-- Compare result: 176 commits ahead of integration, 0 behind. The PR branch is a review branch; do not merge it or move the integration branch as part of this documentation update.
-- Latest Actions run on the reviewed HEAD: [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273), completed successfully.
+- Last code-bearing feature HEAD verified for the live two-pass test: `1c06aff8c84547148005675e121607e858c4a5bb`; integration base HEAD at that review: `8d1e70afa945bb88433710129db0fe86a874303d`.
+- At that code-bearing checkpoint, the branch compared 176 commits ahead of integration and 0 behind. This documentation refresh adds documentation-only commits; recheck the live compare before merge.
+- Last completed CI on the code-bearing checkpoint: [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273), successful. Each documentation-only push can trigger a separate workflow; check the current branch Actions page for the latest run rather than treating this older success as validation of later HEADs.
 - The user has now run the current analytic Scene → HDR → Post smoke on the RX 5600 XT. The pasted test log does not include `git rev-parse HEAD`; do not infer the exact local SHA or dirty state from it. The current local branch name was observed as `work/native-lut-binary-loader`. Preserve the worktree and verify the PR head before further local changes.
 
 ### Target machine and confirmed GPU milestones

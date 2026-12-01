@@ -8,7 +8,7 @@
 - `analytic_disk_quadrature.glsl` carries ordered Gaussian-coordinate nodes and one front-to-back transmittance through disk intervals and both broken-ray legs.
 - Two frame-slot `RGBA16F` Scene targets were created at 1056×594 (55% of 1920×1080); matching Post descriptor sets sampled the corresponding frame-slot image; the separate Post pass wrote to the swapchain.
 - Latest user command: `bash tools/test_vulkan_scene_probe.sh --seconds 30 --output HDMI-A-0`. Result: 1805 presents/30 s (~60.17 FPS), FIFO `B8G8R8A8_UNORM` swapchain, 0 swapchain recreations, 0 X11 resize events, 0 Vulkan validation errors and 0 warnings; exit code 0.
-- The exact remote feature HEAD reviewed during this checkpoint is `1c06aff8c84547148005675e121607e858c4a5bb`. PR #5 remains open/Draft; latest Actions run [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273) passed.
+- The live-tested code baseline was feature HEAD `1c06aff8c84547148005675e121607e858c4a5bb`. PR #5 remains open/Draft. CI run [46664270273](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46664270273) passed on that code baseline; documentation-only commits after it require their own current Actions check.
 
 ### Coarse GPU activity sample — not a timing benchmark
 
