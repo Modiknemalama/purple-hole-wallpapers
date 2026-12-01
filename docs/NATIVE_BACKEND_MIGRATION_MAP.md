@@ -145,9 +145,9 @@ This table is a decision map, not proof that each package has already been remov
 ## 6. Ordered migration plan
 
 1. Before local work, inspect `git status --short --branch`, `git fetch origin`, branch tracking and graph. Never clean/reset or assume the local clone follows GitHub.
-2. Keep the PR #5 CPU data path and standalone Vulkan LUT upload owner under review. Run its one target-device upload smoke with Synchronization Validation; it creates synthetic LUT arrays, uploads two 1D images and does not sample them yet.
-3. Add typed descriptor layouts for both LUTs plus the pass-specific Scene Render UBO. Use the actual runtime parameter block and validate it against the LUT metadata; keep descriptor set/layout ownership explicit.
-4. Add the real GLSL 450 Scene Render fragment entry point, sampling the deflection/material LUTs and using the bounded Gaussian-coordinate quadrature. Carry transmittance continuously through both broken-ray legs. Keep the legacy volume raymarch disabled.
+2. The PR #5 CPU data path and standalone Vulkan LUT upload owner have passed CI and a target-device Synchronization Validation smoke (RX 5600 XT, 10 s, 604 presents, two 16-texel 1D images uploaded, 0 validation errors/warnings). The smoke uses synthetic arrays and does not sample them.
+3. A fixed descriptor contract is now added on the feature branch: set 0 binding 0 per-frame SceneRenderUniforms UBO; binding 1 deflection sampler1D; binding 2 disk-material sampler1D. Two sets/two persistently mapped UBOs match the two frame slots. CI and target-device checks for this later addition are pending.
+4. Add a diagnostic graphics pipeline that binds set 0 and samples both LUTs. Use it to validate descriptors, layouts and shader reads on the target GPU before replacing it with the production analytic GLSL 450 Scene Render fragment entry point. Carry transmittance continuously through both broken-ray legs. Keep the legacy volume raymarch disabled.
 5. Add independent per-frame HDR `RGBA16F` Scene Render targets and a separate Post pass that samples the matching frame slot. Do not merge post-processing into scene rendering.
 6. Integrate `XlibPlatform`, `VulkanContext`, `VulkanPresenter`, `VulkanLutTextures` and typed `SceneState` into the existing application lifecycle. This is the real replacement of Sokol App/GFX, not a standalone demo.
 7. Keep CPU asset decoding separate from Vulkan upload where the fixed scene needs it. Remove Sokol/Slang and unused universal runtime features only after new application callsites build.
