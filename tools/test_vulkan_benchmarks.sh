@@ -6,7 +6,7 @@ bash -n "$repo_root/tools/run_vulkan_benchmarks.sh"
 bash -n "$repo_root/tools/vulkan_benchmark_profile.env"
 python3 -m py_compile "$repo_root/tools/summarize_vulkan_benchmarks.py"
 
-tmp_dir="$(mktemp -d "\${TMPDIR:-/tmp}/gargantua-bench-report-test.XXXXXX")"
+tmp_dir="$(mktemp -d /tmp/gargantua-bench-report-test.XXXXXX)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
 cat > "$tmp_dir/scale_55_post_minimal_rep1.csv" <<'CSV'
