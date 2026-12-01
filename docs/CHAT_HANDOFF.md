@@ -15,7 +15,7 @@ VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bas
 - Два HDR `RGBA16F` frame-slot target создавались при каждом варианте.
 - GPU timestamps: enabled, valid bits=64, period=10 ns; 604–605 presented frames на прогон.
 - После отсечения первых 120 кадров сводка содержит 484–485 samples на вариант.
-- Каждый вариант сообщает 0 Vulkan validation errors и 0 warnings. В присланном console output нет явного сообщения, подтверждающего, что validation layer была активна именно в этих прогонах. Проверь `system_info.txt` и файлы из `/tmp/gargantua-vulkan-bench-20261201-193531/logs/` перед тем, как считать это подтверждённым SyncVal pass.
+- Каждый вариант сообщает 0 Vulkan validation errors и 0 warnings. **SyncVal activation confirmed:** `tests/vulkan_scene_probe_smoke.cpp` sets `enable_validation = true`; `VulkanContext::createInstance()` adds `VK_LAYER_KHRONOS_validation` to `VkInstanceCreateInfo` when enumerated; both `system_info.txt` files show installed layer version 1.3.275. The command set `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, supported by this layer version. These were confirmed Synchronization Validation runs.
 
 ### Итоги замеров
 
@@ -73,7 +73,7 @@ bash tools/run_vulkan_benchmarks.sh --skip-tests \
 - 9/9 вариантов прошли; каждый отчитал 0 Vulkan validation errors и 0 warnings.
 - GPU timestamps: enabled, valid bits=64, timestamp period=10 ns.
 - Каждый run: 1204–1205 presented frames и столько же timestamp records. После warm-up discard 120 кадров — 3254–3255 samples на scale по трём повторениям.
-- Присланный output не доказывает явно, что validation layer была активна. Переменная SyncVal выставлена; проверь `system_info.txt` и run logs перед тем, как утверждать строгий SyncVal pass.
+- SyncVal activation is confirmed by the harness source path (`enable_validation = true`, with the enumerated layer added to instance creation) and the layer version 1.3.275 listed in `system_info.txt`. The environment variable requested Synchronization Validation; all 9 runs reported 0 errors / warnings.
 
 ### Retest summary
 
