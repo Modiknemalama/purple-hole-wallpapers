@@ -19,6 +19,14 @@ To run the complete suite and benchmark sweep:
 bash tools/run_vulkan_benchmarks.sh
 ~~~
 
+For target-device synchronization validation, start it with the loader's synchronization-validation enable:
+
+~~~bash
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/run_vulkan_benchmarks.sh
+~~~
+
+This only provides validation evidence when VK_LAYER_KHRONOS_validation is installed and actually enabled. Check each run log for the validation-layer status and require zero reported validation errors/warnings; a zero count with the layer unavailable is not a validation pass.
+
 The runner checks that the configured XRandR output is connected and asks for confirmation before starting the live GPU runs. Each run creates a temporary diagnostic window over that output. Do not pass --yes until the overlay warning has been reviewed.
 
 ## Default profile
