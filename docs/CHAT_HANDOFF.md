@@ -60,18 +60,21 @@ The reported black circle on a blue background is expected from the synthetic pr
 - Run [#86](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46642387290): diagnostic sampling pipeline/harness + probe GLSL/SPIR-V passed.
 - Run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750): no-op ConfigureNotify filter and full test suite passed.
 - Run [#92](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46644178626): documentation checkpoint passed.
-- Run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479): passed all checks with the HDR Scene Render target owner, 55% even-extent unit tests and updated live clear-pass smoke harness.
+- Run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479): passed all checks with the HDR Scene Render target owner and 55% even-extent tests.
+- Run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173): exposed the GLSL reserved identifier `half`; fixed to `halfSpan`.
+- Run [#140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652887049): cancelled by follow-up pushes.
+- Run [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623): passed all 17 main steps, including compilation/SPIR-V validation of the analytic Scene shader, Post shader, and two-pass harness.
 - CI still does not build the complete upstream `linux-wallpaperengine` application target.
 
 ### Next actions
 
 1. After checking local `git status --short --branch`, safely update `~/src/purple-hole-wallpapers` to the current PR head; preserve any uncommitted local work.
 2. Run `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/test_vulkan_scene_probe.sh --seconds 10 --output HDMI-A-0`. Expect two RGBA16F targets at 1056×594, Scene pipeline + LUT sampling, Post descriptors for both slots, separate Post pass, nonzero presents, and zero validation errors/warnings.
-3. Inspect the visible output. The current diagnostic Scene uses synthetic LUT data; the Post pass only tone-maps it. This is not the accretion disk or production wallpaper.
-4. Confirm CI #140, then run the updated two-pass smoke on the RX 5600 XT with Synchronization Validation. Inspect disk visibility and require zero validation errors/warnings.
-5. Compare the GLSL Gaussian quadrature against the existing CPU reference corpus, including negative vertical direction and both annulus intervals; inspect worst cases before enabling overlays.
-6. Add smooth-core visual A/B, then port selected legacy surface overlays (arcs/grooves/meteors) as separate bounded layers. Keep the volume raymarch disabled.
-7. Integrate actual decoded LUT files, then integrate both passes into the native application lifecycle. Sokol/Slang removal comes later in controlled steps.
+3. Inspect the visible output. It is an initial smooth analytic disk core using synthetic LUT data, not the finished GARGANTUA-Δ9 wallpaper.
+4. Compare GLSL quadrature against the CPU reference corpus: vertical, shallow, steep, negative vertical direction, both annulus intervals, and both broken-ray legs. Check node counts and GPU timestamps.
+5. Add visual A/B and port selected legacy surface overlays (arcs/grooves/meteors/holographic sweep) as separate bounded layers. Keep volumetric raymarching disabled.
+6. Integrate actual decoded LUT files and their fixed scene metadata. Then integrate both native passes into the main application lifecycle.
+7. Only after the native application builds and runs, remove Sokol/Slang and unused upstream runtime pieces in controlled stages. Do not re-import upstream.
 
 ### Do not repeat
 
