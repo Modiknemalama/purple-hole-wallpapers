@@ -65,6 +65,12 @@ def incoming_leg_length(
     return max(-dot(observer, direction), 0.0)
 
 
+def schwarzschild_turning_radius(impact: float, critical_impact: float) -> float:
+    impact = max(impact, critical_impact)
+    angle = math.acos(max(-1.0, min(1.0, -critical_impact / impact))) / 3.0
+    return (2.0 * impact / math.sqrt(3.0)) * math.cos(angle)
+
+
 class BackgroundLensingTests(unittest.TestCase):
     def test_positive_bend_moves_ray_toward_black_hole_axis(self) -> None:
         # Observer is on +Z; the ray approaches the hole with a +X offset.
@@ -141,6 +147,39 @@ class BackgroundLensingTests(unittest.TestCase):
             incoming_leg_length(observer, toward), -dot(observer, toward), places=12
         )
         self.assertEqual(incoming_leg_length(observer, outward), 0.0)
+
+    def test_schwarzschild_turning_radius_round_trips_legacy_ring_radius(self) -> None:
+        mass = 0.45
+        twice_mass = 2.0 * mass
+        critical_impact = 3.0 * math.sqrt(3.0) * mass
+        self.assertAlmostEqual(
+            schwarzschild_turning_radius(critical_impact, critical_impact),
+            3.0 * mass,
+            places=12,
+        )
+        legacy_ring_radius = 1.45
+        impact = math.sqrt(
+            legacy_ring_radius**3 / (legacy_ring_radius - twice_mass)
+        )
+        self.assertAlmostEqual(
+            schwarzschild_turning_radius(impact, critical_impact),
+            legacy_ring_radius,
+            places=12,
+        )
+
+    def test_legacy_ring_profile_uses_turning_radius_not_scaled_impact(self) -> None:
+        helper = HELPER.read_text(encoding="utf-8")
+        scene = SCENE.read_text(encoding="utf-8")
+        self.assertIn("float gargSchwarzschildTurningRadius(", helper)
+        self.assertIn(
+            "gargSchwarzschildTurningRadius(\n"
+            "            verifiedImpact, bCritical\n"
+            "        )",
+            scene,
+        )
+        self.assertIn("(closestRadius - 1.45) * 3.4", scene)
+        self.assertIn("(closestRadius - 1.28) * 6.0", scene)
+        self.assertNotIn("bCritical * 1.28", scene)
 
 
 if __name__ == "__main__":

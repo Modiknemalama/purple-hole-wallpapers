@@ -176,6 +176,15 @@ float gargIncomingLegLength(vec3 observerPosition, vec3 rayDirection)
     return max(-dot(observerPosition, rayDirection), 0.0);
 }
 
+// Invert the Schwarzschild turning-point relation for the outer root r >= 3M.
+// With bCritical = 3*sqrt(3)*M, the cubic has the closed-form solution below.
+float gargSchwarzschildTurningRadius(float impact, float bCritical)
+{
+    float b = max(impact, bCritical);
+    float angle = acos(clamp(-bCritical / b, -1.0, 1.0)) / 3.0;
+    return (2.0 * b / sqrt(3.0)) * cos(angle);
+}
+
 // Return code: 0 = not a lensing ray, 1 = valid broken ray, 2 = captured.
 // Intersect a finite ray segment p + t*d, 0 <= t <= tMax, with the inside
 // of a vertical cylinder. d need not be normalized.

@@ -190,3 +190,19 @@ The new/legacy screenshot comparison exposed a hard cut through the bright disk 
 The analytic path now lets `gargBuildBrokenRay()` classify captured rays, integrates the incoming straight segment up to its Euclidean closest approach with the same disk LUT/quadrature/Beer–Lambert path, then returns without sampling the background, constructing an outgoing leg, or adding the photon-ring accent. This mirrors the legacy compositing contract while keeping the dark capture region and avoiding the old gravitational or disk-volume raymarch.
 
 This is deliberately bounded: the total-deflection LUT does not provide the captured geodesic trajectory, so this first correction preserves only the incoming near-side segment. It does not claim to reproduce repeated near-photon-sphere disk crossings or far-side lensed images. The target-GPU screenshot must confirm whether this is sufficient for the reference's central disk strip.
+
+
+## Ring profile coordinate mismatch — 2026-12-01
+
+A second source-level discrepancy affects the ring at the shadow edge. The legacy shader defines its two soft ring accents in the ray's minimum coordinate radius:
+
+- `exp(-((minR - 1.45) * 3.4)^2) * 1.2 * (0.55 + 0.45*T)`
+- `exp(-((minR - 1.28) * 6.0)^2) * 0.45 * (0.5 + 0.5*T)`
+
+The analytic shader had instead centered one narrow Gaussian at `1.28 * bCritical`. This mixes two different coordinates: `minR` is a physical turning radius, while `bCritical` is an impact parameter. For the matched lens profile `M=0.45`, the outer turning point obeys `b^2 = r^3/(r - 2M)`; the legacy first center `r=1.45` maps to `b≈2.35435≈1.00688 bCritical`, not `1.28 bCritical≈2.993`. At the critical edge the old radial profiles remain strong (approximately 0.89 and 0.84 before their amplitude factors), while the previous analytic Gaussian contributed only about 0.00045. This accounts for a pronounced dark gap between the shadow and the analytic ring.
+
+The analytic shader now inverts the outer Schwarzschild turning-radius relation with the closed-form cubic root
+
+`r_turn = (2b/√3) cos((1/3) acos(-bCritical/b))`,
+
+then applies the legacy two Gaussian radius profiles and amplitudes only to escaping/lensed rays, matching the legacy `if (!captured)` gate. The mapping is mathematically exact for the selected Schwarzschild impact parameter; the old renderer's numerical orbit and artistic ring remain an approximate visual reference, so target-GPU A/B is still required.

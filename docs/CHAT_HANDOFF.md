@@ -506,3 +506,10 @@ Source-level diagnosis (not a visual guess): legacy `raymarch.frag` retains `col
 The correction now being validated on this branch removes the premature impact return. Status-2 captured rays integrate only the incoming straight leg up to the Euclidean closest point using the existing disk LUT, bounded quadrature and shared transmittance, then return without background/outgoing ray/photon-ring contribution. This preserves the black capture region where no disk is in front while allowing near-side disk light to cross it. This remains an approximation, not a reconstruction of captured Schwarzschild geodesics or repeated disk crossings.
 
 New Python regression coverage checks the captured branch's integration/order contract and the incoming-leg bound. Run the latest Actions check and then repeat the real-LUT Scene probe on RX 5600 XT with the same camera/phase as the legacy capture. Do not mark the visual issue accepted until the new screenshot is reviewed.
+
+
+### Follow-up code comparison — legacy ring coordinate
+
+A further mismatch was found in the analytic ring term. Legacy `raymarch.frag` defines two Gaussian accents around the ray's physical closest radius (`minR=1.45` and `1.28`), whereas the analytic shader incorrectly centered a narrow Gaussian at `1.28*bCritical`. These are different coordinates: for `M=0.45`, `r=1.45` maps to impact parameter about `2.35435` (about `1.00688*bCritical`), not `1.28*bCritical`. The old profile is still strong at the critical edge; the old analytic profile was nearly zero there.
+
+The shader now recovers the Schwarzschild outer turning radius from impact parameter with the closed-form cubic inversion and reapplies both legacy Gaussian profiles and amplitudes. New CPU reference tests cover the critical radius and a known `r=1.45` round trip. This is code/model validation; the updated ring still requires target-GPU visual review.

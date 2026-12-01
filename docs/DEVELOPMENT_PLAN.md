@@ -890,3 +890,12 @@ Captured status now integrates the incoming straight ray segment only up to the 
 3. Confirm that near-side disk emission is no longer abruptly cut by the shadow, while pixels with no disk contribution remain black and no background leaks into captured rays.
 4. Compare the central strip against the legacy capture. If it remains incomplete, evaluate a separately bounded captured-ray disk-crossing approximation; do not restore the old gravitational or volumetric raymarch.
 5. Port the legacy luminance-aware shadow mask and enabled Post effects as a separate follow-up after the Scene compositing correction is visually validated.
+
+
+## 2026-12-01 — Legacy photon-ring coordinate mapping
+
+The prior analytic accent incorrectly treated a physical closest-radius value (`minR)) as a multiplicative impact-parameter scale. Legacy Scene uses two radius-space Gaussians centered at 1.45 and 1.28. In the matched Schwarzschild model, the outer turning point is recovered from impact parameter by solving `r^3 - b^2 r + 2M b^2 = 0`:
+
+`r_turn = (2b/√3) cos((1/3) acos(-bCritical/b))`, for `b >= bCritical`.
+
+The analytic shader now evaluates both legacy radius-space profiles after this inversion and only on escaping/lensed rays, matching the legacy captured-ray gate. The Python reference test checks `r_turn=3M` at the critical impact and round-trips the old `r=1.45` ring center. This removes the dimensional mismatch; visual intensity/width remains subject to GPU A/B.

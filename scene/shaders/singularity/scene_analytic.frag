@@ -203,11 +203,23 @@ void main() {
     vec3 background = gargSceneBackground(backgroundDirection, phase);
     radiance += transmittance * background;
 
-    float ringDistance = abs(verifiedImpact - bCritical * 1.28);
-    float photonRing = exp(-ringDistance * ringDistance * 18.0);
-    vec3 ringTint = vec3(0.28, 0.09, 0.68) * (1.0 - scene.viewportPhase.w * 0.18)
-                  + vec3(0.08, 0.62, 0.82) * scene.viewportPhase.w * 0.18;
-    radiance += ringTint * photonRing * (0.25 + 0.35 * transmittance);
+    if (rayStatus == 1) {
+        // The legacy accents were defined in closest-coordinate radius, not
+        // impact-parameter space. Recover the analytic outer turning radius
+        // before applying the same two radial Gaussian profiles.
+        float closestRadius = gargSchwarzschildTurningRadius(
+            verifiedImpact, bCritical
+        );
+        vec3 ringTint = mix(
+            vec3(0.55, 0.25, 1.60), vec3(0.15, 1.00, 1.50), 0.08
+        );
+        float ring1Offset = (closestRadius - 1.45) * 3.4;
+        radiance += ringTint * exp(-ring1Offset * ring1Offset)
+                  * (0.55 + 0.45 * transmittance) * 1.2;
+        float ring2Offset = (closestRadius - 1.28) * 6.0;
+        radiance += ringTint * exp(-ring2Offset * ring2Offset)
+                  * 0.45 * (0.5 + 0.5 * transmittance);
+    }
 
     outColor = vec4(max(radiance, vec3(0.0)), 1.0);
 }
