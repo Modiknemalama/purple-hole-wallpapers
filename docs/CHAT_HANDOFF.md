@@ -208,11 +208,11 @@ Added on work/native-lut-binary-loader:
 - tests/lut_binary_reader.cpp — valid inputs and invalid magic/version/count, malformed size, invalid physical/material domains, NaN/Inf and negative payloads.
 - tools/test_lut_binary_reader.sh — C++20 test runner with warnings promoted to errors.
 
-Both decoders validate the full input before publishing the decoded output, and do not call Vulkan. The source file is picked up by the current xmake src/**.cpp source glob. This still does not prove the full application target compiles. The reader is not wired into startup, there are no committed binary LUT assets, and no Vulkan 1D image upload or descriptors exist yet.
+Both decoders validate the full input before publishing the decoded output, and do not call Vulkan. The source file is picked up by the current xmake src/**.cpp source glob. This still does not prove the full application target compiles. The reader is not wired into application startup, and there are no committed binary LUT assets or production descriptors.
 
 ### CI added on the feature branch
 
-The workflow now has a native C++ LUT reader test step and compiles/validates tools/tests/shaders/analytic_disk_include_test.frag for Vulkan 1.2. The existing Python reference tests and Xlib/Vulkan smoke compile steps remain. The branch PR's Actions result must be inspected before treating any new test as passing.
+The workflow now has a native C++ LUT reader test, a standalone Vulkan LUT uploader compile test, a Vulkan 1.2 analytic helper fixture compile/SPIR-V step, and all existing Xlib/Vulkan smoke compile checks. The new reader/uploader/fixture/compile suite passed in Actions run #45 for the earlier stage-2 source head. The latest documentation-only commits will trigger a fresh run; do not infer target-GPU execution from this CI result.
 
 ### Next engineering steps
 
@@ -224,3 +224,31 @@ The workflow now has a native C++ LUT reader test step and compiles/validates to
 6. Only after a complete app build and target-GPU shader execution, request scene screenshots/A-B and per-pass GPU timestamps.
 
 Do not re-import upstream or merge PR #2 blindly. Do not repeat the already-passed static presenter tests. Keep old disk volume raymarch disabled and preserve the no-audio constraint.
+
+
+## Native Vulkan LUT image upload — 2026-12-01
+
+The feature branch now adds:
+- src/app/graphics/vulkan/vulkan_lut_textures.h/.cpp — owns two immutable 1D optimal-tiled images, image views and one nearest/clamp sampler.
+- It checks maxImageDimension1D, format feature bits and vkGetPhysicalDeviceImageFormatProperties for VK_FORMAT_R32_SFLOAT and VK_FORMAT_R32G32B32A32_SFLOAT with TRANSFER_DST | SAMPLED usage before creating either image.
+- It uploads the decoder's float32 arrays via host-visible staging buffers, flushes non-coherent mapped memory when necessary, submits one graphics command buffer, transitions UNDEFINED -> TRANSFER_DST_OPTIMAL -> SHADER_READ_ONLY_OPTIMAL, and waits for an upload fence before releasing staging resources.
+- tests/vulkan_frame_loop_smoke.cpp now creates small synthetic 16-texel LUTs and calls VulkanLutTextures::initialize before the clear-only presenter; tools/test_vulkan_frame_loop.sh links the new source. This provides a target-device upload smoke when explicitly run, but does not sample the images in a shader.
+- tools/test_vulkan_lut_textures.sh compiles the uploader alone with C++20 and warnings-as-errors.
+
+CI run [#45](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46635338855) passed every step, including the uploader compile test and the linked frame-loop harness compile. This proves compiler/link compatibility on the CI runner only; no physical GPU or validation-layer upload execution has yet been reported. The actual generated asset files are not loaded by the current smoke; it uses synthetic data to exercise the two image formats, staging, transitions and destruction.
+
+Resource lifetime rule: destroy VulkanLutTextures before VulkanContext/device shutdown. This owner is not yet attached to the main application's lifecycle, no descriptor sets reference the images, and there is no production Scene Render shader sampling them.
+
+### One target-device gate
+
+After pulling the current feature branch, run once on the user's Linux Mint/X11 RX 5600 XT with Synchronization Validation enabled:
+
+```bash
+cd ~/src/purple-hole-wallpapers
+git fetch origin
+git switch work/native-lut-binary-loader
+git pull --ff-only
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT bash tools/test_vulkan_frame_loop.sh --seconds 10 --output HDMI-A-0
+```
+
+This test creates a temporary desktop window over HDMI-A-0 for 10 seconds, uploads both synthetic 1D LUT images, then runs the existing clear-only present loop. Require both LUT upload log lines, zero validation errors and warnings, and clean shutdown. Do not repeat the earlier static/resize presenter tests as generic tests; this one has the new upload path.
