@@ -698,3 +698,29 @@ Do not treat CI compilation as GPU validation. Do not merge this draft PR before
 3. Add a temporary diagnostic graphics pipeline that consumes this exact set layout and samples both LUTs. Keep it as a probe, not the production visual implementation.
 4. Create per-frame linear RGBA16F Scene Render targets and a separate Post pass; sample the matching frame slot and preserve the two-pass invariant.
 5. Implement the actual analytic lensing/disk Scene Render shader, then compare screenshots against the legacy visual reference. Do not revive the volume raymarch for disk thickness.
+
+
+## 2026-12-01 — Native Vulkan benchmark harness
+
+### Implemented on the draft feature branch
+
+- Scene Render target scale is configurable (1–100%) and defaults to the existing 55% diagnostic setting.
+- The presenter supports four timestamp queries per frame slot: Scene start/end and Post start/end. It reads a slot only after its frame fence signals, handles the queue family's timestamp-valid bit mask/wrap, and converts ticks using timestampPeriod.
+- The Scene probe accepts real GARG1DLT/GARG1DMT binary LUT paths, validates their scene metadata against the benchmark contract, and writes per-frame Scene/Post timing CSV.
+- Added two Post comparison shaders: minimal one-sample tone-map and a synthetic spatial27 workload (3 chromatic + 8 glow + 16 anamorphic texture samples).
+- Added a one-command runner, editable benchmark profile, and Python summary generator. The default matrix is 55/65/70/75/80/100% Scene × minimal/spatial27 Post × 10 seconds, with 120 warm-up frames discarded and CSV/JSON/Markdown output.
+
+### Important limitations
+
+- The Scene pass is the current analytic diagnostic shader, not the final integrated wallpaper renderer.
+- The spatial27 Post shader is a synthetic fixed-cost profile, not the final Post port.
+- The default LUT profile is a faster benchmark-quality generation profile; production LUT defaults are available through --lut-profile production.
+- The runner does not build the complete linux-wallpaperengine application target and does not claim visual acceptance.
+- A live benchmark run opens a temporary window over the selected XRandR output. The runner prompts before starting.
+
+### Next validation
+
+1. Pull the current branch and run bash tools/run_vulkan_benchmarks.sh --test-only.
+2. Run the default GPU sweep on the RX 5600 XT with Synchronization Validation enabled; confirm timestamp support, non-empty samples and zero validation warnings/errors.
+3. Repeat with at least three repetitions before choosing the default Scene scale.
+4. Save the Markdown/CSV report and compare deterministic images before making resolution or precision decisions.
