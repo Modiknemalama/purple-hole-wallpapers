@@ -59,6 +59,7 @@ struct DeviceCandidate {
     VkPhysicalDeviceProperties properties{};
     std::uint32_t graphics_queue_family = UINT32_MAX;
     std::uint32_t present_queue_family = UINT32_MAX;
+    std::uint32_t graphics_timestamp_valid_bits = 0;
     VkSurfaceCapabilitiesKHR surface_capabilities{};
     std::vector<VkSurfaceFormatKHR> surface_formats;
     std::vector<VkPresentModeKHR> present_modes;
@@ -135,6 +136,8 @@ bool inspectCandidate(VkPhysicalDevice physical_device, VkSurfaceKHR surface,
     } else {
         return false;
     }
+    candidate.graphics_timestamp_valid_bits =
+        families[candidate.graphics_queue_family].timestampValidBits;
 
     if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physical_device, surface,
                                                    &candidate.surface_capabilities) != VK_SUCCESS)
@@ -393,6 +396,7 @@ bool VulkanContext::selectPhysicalDevice(std::string& error) {
     properties_ = best.properties;
     graphics_queue_family_ = best.graphics_queue_family;
     present_queue_family_ = best.present_queue_family;
+    graphics_timestamp_valid_bits_ = best.graphics_timestamp_valid_bits;
     surface_capabilities_ = best.surface_capabilities;
     surface_formats_ = std::move(best.surface_formats);
     present_modes_ = std::move(best.present_modes);
@@ -476,6 +480,7 @@ void VulkanContext::shutdown() noexcept {
     }
     graphics_queue_ = VK_NULL_HANDLE;
     present_queue_ = VK_NULL_HANDLE;
+    graphics_timestamp_valid_bits_ = 0;
 
     if (surface_ != VK_NULL_HANDLE && instance_ != VK_NULL_HANDLE) {
         vkDestroySurfaceKHR(instance_, surface_, nullptr);

@@ -27,8 +27,17 @@ class VulkanPresenter {
     VulkanPresenter(VulkanPresenter&&) = delete;
     VulkanPresenter& operator=(VulkanPresenter&&) = delete;
 
+    struct GpuTimestampSample {
+        std::uint64_t frame = 0;
+        double scene_ms = 0.0;
+        double post_ms = 0.0;
+    };
+
     bool initialize(VulkanContext& context, std::uint32_t width, std::uint32_t height,
-                    std::string& error);
+                    std::string& error, bool enable_gpu_timestamps = false);
+    bool drainGpuTimestampSamples(std::vector<GpuTimestampSample>& samples,
+                                  std::string& error);
+    bool gpuTimestampsEnabled() const noexcept { return gpu_timestamps_enabled_; }
     bool drawFrame(std::uint32_t width, std::uint32_t height, bool& presented,
                    std::string& error);
     void notifyResize(const char* reason = "X11 surface changed") noexcept;
@@ -58,6 +67,10 @@ class VulkanPresenter {
         VkCommandBuffer command_buffer = VK_NULL_HANDLE;
         VkSemaphore image_available = VK_NULL_HANDLE;
         VkFence in_flight = VK_NULL_HANDLE;
+        VkQueryPool timestamp_pool = VK_NULL_HANDLE;
+        bool timestamp_pending = false;
+        bool timestamp_recorded = false;
+        std::uint64_t timestamp_frame = 0;
     };
 
     bool createFrameResources(std::string& error);
@@ -72,6 +85,7 @@ class VulkanPresenter {
     bool waitForAllPresentFences(std::string& error);
     bool recordClear(VkCommandBuffer command_buffer, std::uint32_t image_index,
                      std::string& error);
+    bool collectGpuTimestamps(FrameSlot& frame, std::string& error);
     void destroySwapchainDependents() noexcept;
     void destroyFrameResources() noexcept;
 
@@ -104,6 +118,9 @@ class VulkanPresenter {
     std::uint32_t current_frame_ = 0;
     std::uint64_t presented_frames_ = 0;
     std::uint64_t swapchain_recreations_ = 0;
+    std::uint64_t timestamp_frame_counter_ = 0;
+    std::vector<GpuTimestampSample> gpu_timestamp_samples_;
+    bool gpu_timestamps_enabled_ = false;
     bool initialized_ = false;
     bool swapchain_dirty_ = true;
     bool paused_ = false;

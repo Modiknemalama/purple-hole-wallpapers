@@ -45,10 +45,11 @@ VulkanSceneRenderTargets::~VulkanSceneRenderTargets() {
 }
 
 VkExtent2D VulkanSceneRenderTargets::sceneExtentForOutput(
-    VkExtent2D output_extent) noexcept {
+    VkExtent2D output_extent, std::uint32_t render_scale_percent) noexcept {
+    if (render_scale_percent == 0U || render_scale_percent > 100U) return {};
     const auto scaled = [](std::uint32_t value) {
         const std::uint64_t numerator =
-            static_cast<std::uint64_t>(value) * kRenderScalePercent + 50U;
+            static_cast<std::uint64_t>(value) * render_scale_percent + 50U;
         std::uint64_t rounded = numerator / 100U;
         if (rounded == 0U) rounded = 1U;
         if (value >= 2U && rounded < 2U) rounded = 2U;
@@ -61,7 +62,8 @@ VkExtent2D VulkanSceneRenderTargets::sceneExtentForOutput(
 
 bool VulkanSceneRenderTargets::initialize(VulkanContext& context,
                                           VkExtent2D output_extent,
-                                          std::string& error) {
+                                          std::string& error,
+                                          std::uint32_t render_scale_percent) {
     error.clear();
     if (context_ != nullptr) {
         return fail(error, "VulkanSceneRenderTargets is already initialized.");
@@ -72,10 +74,14 @@ bool VulkanSceneRenderTargets::initialize(VulkanContext& context,
     if (output_extent.width == 0U || output_extent.height == 0U) {
         return fail(error, "Scene Render targets cannot use a zero-sized output extent.");
     }
+    if (render_scale_percent == 0U || render_scale_percent > 100U) {
+        return fail(error, "Scene Render scale must be between 1 and 100 percent.");
+    }
 
     context_ = &context;
     output_extent_ = output_extent;
-    scene_extent_ = sceneExtentForOutput(output_extent);
+    render_scale_percent_ = render_scale_percent;
+    scene_extent_ = sceneExtentForOutput(output_extent, render_scale_percent_);
 
     if (!validateFormatSupport(scene_extent_, error) ||
         !createRenderPass(error) ||
@@ -104,7 +110,8 @@ bool VulkanSceneRenderTargets::resize(VkExtent2D output_extent,
         return true;
     }
 
-    const VkExtent2D new_scene_extent = sceneExtentForOutput(output_extent);
+    const VkExtent2D new_scene_extent =
+        sceneExtentForOutput(output_extent, render_scale_percent_);
     if (initialized() &&
         new_scene_extent.width == scene_extent_.width &&
         new_scene_extent.height == scene_extent_.height) {
@@ -376,6 +383,7 @@ void VulkanSceneRenderTargets::shutdown() noexcept {
     context_ = nullptr;
     output_extent_ = {};
     scene_extent_ = {};
+    render_scale_percent_ = kDefaultRenderScalePercent;
     render_pass_ = VK_NULL_HANDLE;
     frame_targets_ = {};
 }

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <utility>
@@ -124,7 +125,7 @@ bool chooseSurfaceFormat(const std::vector<VkSurfaceFormatKHR>& formats,
 VulkanPresenter::~VulkanPresenter() { shutdown(); }
 
 bool VulkanPresenter::initialize(VulkanContext& context, std::uint32_t width, std::uint32_t height,
-                                 std::string& error) {
+                                 std::string& error, bool enable_gpu_timestamps) {
     error.clear();
     if (initialized_) {
         error = "VulkanPresenter is already initialized.";
@@ -136,6 +137,12 @@ bool VulkanPresenter::initialize(VulkanContext& context, std::uint32_t width, st
     }
 
     context_ = &context;
+    gpu_timestamps_enabled_ = enable_gpu_timestamps &&
+        context.graphicsTimestampValidBits() > 0U &&
+        context.physicalDeviceProperties().limits.timestampPeriod > 0.0F;
+    if (enable_gpu_timestamps && !gpu_timestamps_enabled_) {
+        std::cout << "[Vulkan][INFO] GPU timestamps unavailable on the selected graphics queue.\\n";
+    }
     if (!createFrameResources(error)) {
         shutdown();
         return false;
@@ -196,7 +203,78 @@ bool VulkanPresenter::createFrameResources(std::string& error) {
             error = vkResultText("vkCreateFence(frameInFlight)", result);
             return false;
         }
+        if (gpu_timestamps_enabled_) {
+            VkQueryPoolCreateInfo query_info{};
+            query_info.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+            query_info.queryType = VK_QUERY_TYPE_TIMESTAMP;
+            query_info.queryCount = 4;
+            result = vkCreateQueryPool(context_->device(), &query_info, nullptr,
+                                       &frames_[i].timestamp_pool);
+            if (result != VK_SUCCESS) {
+                error = vkResultText("vkCreateQueryPool(frame timestamps)", result);
+                return false;
+            }
+        }
     }
+    return true;
+}
+
+bool VulkanPresenter::collectGpuTimestamps(FrameSlot& frame, std::string& error) {
+    error.clear();
+    if (!frame.timestamp_pending) return true;
+    if (!gpu_timestamps_enabled_ || frame.timestamp_pool == VK_NULL_HANDLE ||
+        context_ == nullptr || context_->graphicsTimestampValidBits() == 0U) {
+        error = "A pending GPU timestamp slot has no valid query pool or queue support.";
+        return false;
+    }
+
+    std::array<std::uint64_t, 4> ticks{};
+    const VkResult result = vkGetQueryPoolResults(
+        context_->device(), frame.timestamp_pool, 0, 4, sizeof(ticks), ticks.data(),
+        sizeof(std::uint64_t), VK_QUERY_RESULT_64_BIT);
+    if (result != VK_SUCCESS) {
+        error = vkResultText("vkGetQueryPoolResults(frame timestamps)", result);
+        return false;
+    }
+
+    const std::uint32_t valid_bits = context_->graphicsTimestampValidBits();
+    const std::uint64_t mask = valid_bits >= 64U
+        ? std::numeric_limits<std::uint64_t>::max()
+        : ((std::uint64_t{1} << valid_bits) - 1U);
+    const std::uint64_t scene_ticks = (ticks[1] - ticks[0]) & mask;
+    const std::uint64_t post_ticks = (ticks[3] - ticks[2]) & mask;
+    const double period_ns = context_->physicalDeviceProperties().limits.timestampPeriod;
+    const double scene_ms = static_cast<double>(scene_ticks) * period_ns / 1.0e6;
+    const double post_ms = static_cast<double>(post_ticks) * period_ns / 1.0e6;
+    if (!std::isfinite(scene_ms) || !std::isfinite(post_ms) ||
+        scene_ms < 0.0 || post_ms < 0.0) {
+        error = "GPU timestamp conversion produced a non-finite or negative duration.";
+        return false;
+    }
+
+    gpu_timestamp_samples_.push_back(GpuTimestampSample{frame.timestamp_frame,
+                                                         scene_ms, post_ms});
+    frame.timestamp_pending = false;
+    return true;
+}
+
+bool VulkanPresenter::drainGpuTimestampSamples(
+    std::vector<GpuTimestampSample>& samples, std::string& error) {
+    error.clear();
+    samples.clear();
+    if (!gpu_timestamps_enabled_) return true;
+    for (auto& frame : frames_) {
+        if (!frame.timestamp_pending) continue;
+        const VkResult result = vkWaitForFences(
+            context_->device(), 1, &frame.in_flight, VK_TRUE,
+            std::numeric_limits<std::uint64_t>::max());
+        if (result != VK_SUCCESS) {
+            error = vkResultText("vkWaitForFences(final timestamp drain)", result);
+            return false;
+        }
+        if (!collectGpuTimestamps(frame, error)) return false;
+    }
+    samples = gpu_timestamp_samples_;
     return true;
 }
 
@@ -321,6 +399,7 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
         error = vkResultText("vkWaitForFences(frameInFlight)", result);
         return false;
     }
+    if (frame.timestamp_pending && !collectGpuTimestamps(frame, error)) return false;
 
     std::uint32_t image_index = 0;
     // Keep acquire bounded so the X11 event loop can observe minimization,
@@ -388,6 +467,11 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
     if (result != VK_SUCCESS) {
         error = vkResultText("vkQueueSubmit", result);
         return false;
+    }
+    if (frame.timestamp_recorded) {
+        frame.timestamp_pending = true;
+        frame.timestamp_frame = ++timestamp_frame_counter_;
+        frame.timestamp_recorded = false;
     }
 
     VkSwapchainPresentFenceInfoEXT present_fence_info{};
@@ -810,6 +894,16 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
         return false;
     }
 
+    FrameSlot& timestamp_frame = frames_[current_frame_];
+    timestamp_frame.timestamp_recorded = false;
+    const bool record_timestamps = gpu_timestamps_enabled_ && diagnostic_two_pass &&
+                                   timestamp_frame.timestamp_pool != VK_NULL_HANDLE;
+    if (record_timestamps) {
+        vkCmdResetQueryPool(command_buffer, timestamp_frame.timestamp_pool, 0, 4);
+        vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            timestamp_frame.timestamp_pool, 0);
+    }
+
     if (diagnostic_two_pass) {
         const VkExtent2D scene_extent = diagnostic_scene_targets_->extent();
         VkClearValue scene_clear{};
@@ -845,6 +939,10 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
         vkCmdSetScissor(command_buffer, 0, 1, &scene_scissor);
         vkCmdDraw(command_buffer, 3, 1, 0, 0);
         vkCmdEndRenderPass(command_buffer);
+        if (record_timestamps) {
+            vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                timestamp_frame.timestamp_pool, 1);
+        }
     }
 
     VkClearValue clear{};
@@ -853,6 +951,10 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
     clear.color.float32[2] = 0.32f;
     clear.color.float32[3] = 1.0f;
 
+    if (record_timestamps) {
+        vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+                            timestamp_frame.timestamp_pool, 2);
+    }
     VkRenderPassBeginInfo render_begin{};
     render_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
     render_begin.renderPass = render_pass_;
@@ -898,6 +1000,11 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
         vkCmdDraw(command_buffer, 3, 1, 0, 0);
     }
     vkCmdEndRenderPass(command_buffer);
+    if (record_timestamps) {
+        vkCmdWriteTimestamp(command_buffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                            timestamp_frame.timestamp_pool, 3);
+        timestamp_frame.timestamp_recorded = true;
+    }
 
     result = vkEndCommandBuffer(command_buffer);
     if (result != VK_SUCCESS) {
@@ -956,10 +1063,16 @@ void VulkanPresenter::destroyFrameResources() noexcept {
             vkDestroySemaphore(context_->device(), frame.image_available, nullptr);
             frame.image_available = VK_NULL_HANDLE;
         }
+        if (frame.timestamp_pool != VK_NULL_HANDLE) {
+            vkDestroyQueryPool(context_->device(), frame.timestamp_pool, nullptr);
+            frame.timestamp_pool = VK_NULL_HANDLE;
+        }
         if (frame.in_flight != VK_NULL_HANDLE) {
             vkDestroyFence(context_->device(), frame.in_flight, nullptr);
             frame.in_flight = VK_NULL_HANDLE;
         }
+        frame.timestamp_pending = false;
+        frame.timestamp_recorded = false;
         frame.command_buffer = VK_NULL_HANDLE;
     }
     if (command_pool_ != VK_NULL_HANDLE) {
@@ -994,6 +1107,9 @@ void VulkanPresenter::shutdown() noexcept {
     current_frame_ = 0;
     presented_frames_ = 0;
     swapchain_recreations_ = 0;
+    timestamp_frame_counter_ = 0;
+    gpu_timestamp_samples_.clear();
+    gpu_timestamps_enabled_ = false;
     initialized_ = false;
     swapchain_dirty_ = true;
     paused_ = false;

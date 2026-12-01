@@ -16,7 +16,8 @@ namespace gargantua::graphics {
 class VulkanSceneRenderTargets {
    public:
     static constexpr std::uint32_t kFramesInFlight = 2;
-    static constexpr std::uint32_t kRenderScalePercent = 55;
+    static constexpr std::uint32_t kDefaultRenderScalePercent = 55;
+    static constexpr std::uint32_t kRenderScalePercent = kDefaultRenderScalePercent;
     static constexpr VkFormat kFormat = VK_FORMAT_R16G16B16A16_SFLOAT;
 
     VulkanSceneRenderTargets() = default;
@@ -27,11 +28,12 @@ class VulkanSceneRenderTargets {
     VulkanSceneRenderTargets(VulkanSceneRenderTargets&&) = delete;
     VulkanSceneRenderTargets& operator=(VulkanSceneRenderTargets&&) = delete;
 
-    // output_extent is the drawable/swapchain extent. Scale each axis to 55%,
-    // round to the nearest pixel, then round odd results upward to an even value
-    // (1920x1080 -> 1056x594). A single-pixel output remains 1x1.
+    // output_extent is the drawable/swapchain extent. Scale each axis by the
+    // requested percentage, round to the nearest pixel, then round odd results
+    // upward to an even value. A single-pixel output remains 1x1.
     bool initialize(VulkanContext& context, VkExtent2D output_extent,
-                    std::string& error);
+                    std::string& error,
+                    std::uint32_t render_scale_percent = kDefaultRenderScalePercent);
 
     // Recreates targets after a real output-size change. This rare path waits
     // for the device to become idle before retiring old images/framebuffers.
@@ -45,10 +47,13 @@ class VulkanSceneRenderTargets {
                frame_targets_[1].framebuffer != VK_NULL_HANDLE;
     }
 
-    static VkExtent2D sceneExtentForOutput(VkExtent2D output_extent) noexcept;
+    static VkExtent2D sceneExtentForOutput(
+        VkExtent2D output_extent,
+        std::uint32_t render_scale_percent = kDefaultRenderScalePercent) noexcept;
 
     VkExtent2D outputExtent() const noexcept { return output_extent_; }
     VkExtent2D extent() const noexcept { return scene_extent_; }
+    std::uint32_t renderScalePercent() const noexcept { return render_scale_percent_; }
     VkFormat format() const noexcept { return kFormat; }
     VkRenderPass renderPass() const noexcept { return render_pass_; }
 
@@ -73,6 +78,7 @@ class VulkanSceneRenderTargets {
     VulkanContext* context_ = nullptr;  // Borrowed; must outlive this owner.
     VkExtent2D output_extent_{};
     VkExtent2D scene_extent_{};
+    std::uint32_t render_scale_percent_ = kDefaultRenderScalePercent;
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
     std::array<FrameTarget, kFramesInFlight> frame_targets_{};
 };
