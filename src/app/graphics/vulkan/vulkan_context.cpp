@@ -41,7 +41,7 @@ std::string resultDescription(const char* operation, VkResult result) {
 VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
                                              VkDebugUtilsMessageTypeFlagsEXT,
                                              const VkDebugUtilsMessengerCallbackDataEXT* callback_data,
-                                             void*) {
+                                             void* user_data) {
     const char* level = (severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0
                             ? "ERROR"
                             : "WARNING";
