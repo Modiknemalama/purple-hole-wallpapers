@@ -4,6 +4,7 @@
 #include "app/graphics/vulkan/vulkan_lut_textures.h"
 #include "app/graphics/vulkan/vulkan_scene_descriptors.h"
 #include "app/graphics/vulkan/vulkan_scene_probe_pipeline.h"
+#include "app/graphics/vulkan/vulkan_post_descriptors.h"
 #include "app/graphics/vulkan/vulkan_scene_render_targets.h"
 #include "app/graphics/vulkan/vulkan_presenter.h"
 #include "app/platform/x11_platform/xlib_platform.h"
@@ -27,6 +28,7 @@ using gargantua::graphics::VulkanLutTextures;
 using gargantua::graphics::VulkanPresenter;
 using gargantua::graphics::VulkanSceneDescriptors;
 using gargantua::graphics::VulkanSceneProbePipeline;
+using gargantua::graphics::VulkanPostDescriptors;
 using gargantua::graphics::VulkanSceneRenderTargets;
 
 static_assert(VulkanPresenter::kFramesInFlight ==
@@ -35,149 +37,20 @@ using gargantua::platform::Event;
 using gargantua::platform::EventType;
 using gargantua::platform::XlibPlatform;
 
-bool renderSceneTargetsOnce(VulkanContext& context,
-                            const VulkanSceneRenderTargets& targets,
-                            std::string& error) {
-    if (!targets.initialized()) {
-        error = "Cannot execute Scene Render passes before targets are initialized.";
-        return false;
-    }
-
-    VkCommandPool command_pool = VK_NULL_HANDLE;
-    VkFence fence = VK_NULL_HANDLE;
-    bool submitted = false;
-    auto cleanup = [&]() {
-        if (submitted) (void)vkDeviceWaitIdle(context.device());
-        if (fence != VK_NULL_HANDLE) vkDestroyFence(context.device(), fence, nullptr);
-        if (command_pool != VK_NULL_HANDLE) {
-            vkDestroyCommandPool(context.device(), command_pool, nullptr);
-        }
-    };
-
-    VkCommandPoolCreateInfo pool_info{};
-    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
-    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
-    pool_info.queueFamilyIndex = context.graphicsQueueFamilyIndex();
-    VkResult result = vkCreateCommandPool(context.device(), &pool_info, nullptr,
-                                          &command_pool);
-    if (result != VK_SUCCESS) {
-        error = "vkCreateCommandPool(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
-    VkCommandBufferAllocateInfo allocate_info{};
-    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    allocate_info.commandPool = command_pool;
-    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-    allocate_info.commandBufferCount = 1;
-    result = vkAllocateCommandBuffers(context.device(), &allocate_info, &command_buffer);
-    if (result != VK_SUCCESS) {
-        error = "vkAllocateCommandBuffers(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    VkCommandBufferBeginInfo begin_info{};
-    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
-    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    result = vkBeginCommandBuffer(command_buffer, &begin_info);
-    if (result != VK_SUCCESS) {
-        error = "vkBeginCommandBuffer(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    const VkExtent2D extent = targets.extent();
-    for (std::uint32_t slot = 0; slot < VulkanSceneRenderTargets::kFramesInFlight; ++slot) {
-        if (targets.framebuffer(slot) == VK_NULL_HANDLE ||
-            targets.image(slot) == VK_NULL_HANDLE ||
-            targets.imageView(slot) == VK_NULL_HANDLE) {
-            error = "A Scene Render frame slot has an incomplete HDR target.";
-            cleanup();
-            return false;
-        }
-
-        VkClearValue clear{};
-        clear.color.float32[0] = 0.035F;
-        clear.color.float32[1] = 0.012F;
-        clear.color.float32[2] = 0.085F;
-        clear.color.float32[3] = 1.0F;
-
-        VkRenderPassBeginInfo render_begin{};
-        render_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-        render_begin.renderPass = targets.renderPass();
-        render_begin.framebuffer = targets.framebuffer(slot);
-        render_begin.renderArea.offset = {0, 0};
-        render_begin.renderArea.extent = extent;
-        render_begin.clearValueCount = 1;
-        render_begin.pClearValues = &clear;
-
-        vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
-        vkCmdEndRenderPass(command_buffer);
-    }
-
-    result = vkEndCommandBuffer(command_buffer);
-    if (result != VK_SUCCESS) {
-        error = "vkEndCommandBuffer(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    VkFenceCreateInfo fence_info{};
-    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    result = vkCreateFence(context.device(), &fence_info, nullptr, &fence);
-    if (result != VK_SUCCESS) {
-        error = "vkCreateFence(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    VkSubmitInfo submit{};
-    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit.commandBufferCount = 1;
-    submit.pCommandBuffers = &command_buffer;
-    result = vkQueueSubmit(context.graphicsQueue(), 1, &submit, fence);
-    if (result != VK_SUCCESS) {
-        error = "vkQueueSubmit(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-    submitted = true;
-
-    result = vkWaitForFences(context.device(), 1, &fence, VK_TRUE, UINT64_MAX);
-    if (result != VK_SUCCESS) {
-        error = "vkWaitForFences(Scene targets) failed with VkResult " +
-                std::to_string(static_cast<int>(result));
-        cleanup();
-        return false;
-    }
-
-    submitted = false;
-    cleanup();
-    error.clear();
-    return true;
-}
-
 struct Options {
     std::uint32_t seconds = 0;
     std::string output_name;
     std::string vertex_spirv;
     std::string fragment_spirv;
+    std::string post_fragment_spirv;
 };
 
 bool parseOptions(int argc, char** argv, Options& options) {
     for (int i = 1; i < argc; ++i) {
         const std::string argument = argv[i];
         if (argument == "--seconds" || argument == "--output" ||
-            argument == "--vert-spv" || argument == "--frag-spv") {
+            argument == "--vert-spv" || argument == "--frag-spv" ||
+            argument == "--post-frag-spv") {
             if (++i >= argc || argv[i][0] == '\0') {
                 std::cerr << "Missing value for " << argument << ".\n";
                 return false;
@@ -197,8 +70,10 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 options.output_name = value;
             } else if (argument == "--vert-spv") {
                 options.vertex_spirv = value;
-            } else {
+            } else if (argument == "--frag-spv") {
                 options.fragment_spirv = value;
+            } else {
+                options.post_fragment_spirv = value;
             }
             continue;
         }
@@ -207,10 +82,11 @@ bool parseOptions(int argc, char** argv, Options& options) {
     }
 
     if (options.seconds == 0 || options.vertex_spirv.empty() ||
-        options.fragment_spirv.empty()) {
+        options.fragment_spirv.empty() || options.post_fragment_spirv.empty()) {
         std::cerr << "Usage: " << argv[0]
                   << " --seconds 1..300 [--output XRANDR_OUTPUT]"
-                     " --vert-spv VERT_SPV --frag-spv FRAG_SPV\n";
+                     " --vert-spv VERT_SPV --frag-spv SCENE_FRAG_SPV"
+                     " --post-frag-spv POST_FRAG_SPV\n";
         return false;
     }
     return true;
@@ -228,7 +104,9 @@ int main(int argc, char** argv) {
     VulkanSceneDescriptors scene_descriptors;
     VulkanPresenter presenter;
     VulkanSceneRenderTargets scene_targets;
+    VulkanPostDescriptors post_descriptors;
     VulkanSceneProbePipeline scene_probe;
+    VulkanSceneProbePipeline post_probe;
 
     auto cleanup = [&](bool success) {
         VkResult idle_result = VK_SUCCESS;
@@ -241,8 +119,10 @@ int main(int argc, char** argv) {
             }
         }
         presenter.clearDiagnosticPipeline();
+        post_probe.shutdown();
         scene_probe.shutdown();
         presenter.shutdown();
+        post_descriptors.shutdown();
         scene_targets.shutdown();
         scene_descriptors.shutdown();
         lut_textures.shutdown();
@@ -348,6 +228,12 @@ int main(int argc, char** argv) {
         std::cerr << "[FAIL] VulkanSceneRenderTargets::initialize: " << error << '\\n';
         return cleanup(false);
     }
+    if (!post_descriptors.initialize(vulkan, scene_targets, error)) {
+        std::cerr << "[FAIL] VulkanPostDescriptors::initialize: " << error << '\\n';
+        return cleanup(false);
+    }
+    std::cout << "[OK]   Created two Post descriptor sets for matching HDR frame slots.\\n";
+
     const VkExtent2D scene_extent = scene_targets.extent();
     const VkExtent2D expected_scene_extent =
         VulkanSceneRenderTargets::sceneExtentForOutput(presenter.extent());
@@ -360,37 +246,41 @@ int main(int argc, char** argv) {
               << " per-frame HDR targets (RGBA16F) at " << scene_extent.width << 'x'
               << scene_extent.height << " (55% of " << presenter.extent().width << 'x'
               << presenter.extent().height << ").\\n";
-    if (!renderSceneTargetsOnce(vulkan, scene_targets, error)) {
-        std::cerr << "[FAIL] Executing Scene Render HDR clear passes: " << error << '\\n';
-        return cleanup(false);
-    }
-    std::cout << "[OK]   Executed both HDR Scene Render passes; images finish in "
-                 "SHADER_READ_ONLY_OPTIMAL.\\n";
-
-    if (!scene_probe.initialize(vulkan, presenter.renderPass(), scene_descriptors.layout(),
+    if (!scene_probe.initialize(vulkan, scene_targets.renderPass(),
+                                scene_descriptors.layout(),
                                 options.vertex_spirv, options.fragment_spirv, error)) {
-        std::cerr << "[FAIL] VulkanSceneProbePipeline::initialize: " << error << '\n';
+        std::cerr << "[FAIL] Scene Render diagnostic pipeline: " << error << '\\n';
+        return cleanup(false);
+    }
+    if (!post_probe.initialize(vulkan, presenter.renderPass(),
+                               post_descriptors.layout(),
+                               options.vertex_spirv, options.post_fragment_spirv, error)) {
+        std::cerr << "[FAIL] Post diagnostic pipeline: " << error << '\\n';
         return cleanup(false);
     }
 
-    std::array<VkDescriptorSet, VulkanSceneDescriptors::kFramesInFlight> descriptor_sets{};
+    std::array<VkDescriptorSet, VulkanSceneDescriptors::kFramesInFlight> scene_sets{};
+    std::array<VkDescriptorSet, VulkanPostDescriptors::kFramesInFlight> post_sets{};
     for (std::uint32_t slot = 0; slot < VulkanSceneDescriptors::kFramesInFlight; ++slot) {
-        descriptor_sets[slot] = scene_descriptors.descriptorSet(slot);
+        scene_sets[slot] = scene_descriptors.descriptorSet(slot);
+        post_sets[slot] = post_descriptors.descriptorSet(slot);
     }
-    if (!presenter.setDiagnosticPipeline(scene_probe.pipeline(),
-                                         scene_probe.pipelineLayout(),
-                                         descriptor_sets, error)) {
-        std::cerr << "[FAIL] VulkanPresenter::setDiagnosticPipeline: " << error << '\n';
+    if (!presenter.setDiagnosticTwoPassPipelines(
+            scene_targets, scene_probe.pipeline(), scene_probe.pipelineLayout(),
+            scene_sets, post_probe.pipeline(), post_probe.pipelineLayout(),
+            post_sets, error)) {
+        std::cerr << "[FAIL] VulkanPresenter::setDiagnosticTwoPassPipelines: "
+                  << error << '\\n';
         return cleanup(false);
     }
 
     const auto& properties = vulkan.physicalDeviceProperties();
     std::cout << "Vulkan device: " << properties.deviceName << '\n';
     std::cout << "Swapchain format: " << static_cast<int>(presenter.format()) << '\n';
-    std::cout << "[OK]   Bound descriptor sets to diagnostic graphics pipeline.\n";
-    std::cout << "[OK]   Fragment shader samples both deflection and disk-material LUTs.\n";
-    std::cout << "[INFO] Diagnostic fullscreen shader only; not the production HDR Scene Render pass.\n";
-    std::cout << "The selected output will show diagnostic false-color shading for "
+    std::cout << "[OK]   Scene Render shader samples both deflection and disk-material LUTs.\n";
+    std::cout << "[OK]   Separate Post shader samples the matching frame-slot RGBA16F image.\n";
+    std::cout << "[INFO] Diagnostic two-pass pipeline only; not the production analytic disk renderer.\n";
+    std::cout << "The selected output will show tone-mapped diagnostic shading for "
               << options.seconds << " second(s).\n";
 
     const auto stop_at = std::chrono::steady_clock::now() +
@@ -420,8 +310,8 @@ int main(int argc, char** argv) {
                         break;
                     }
                     if (event.width > 0 && event.height > 0 &&
-                        !renderSceneTargetsOnce(vulkan, scene_targets, error)) {
-                        std::cerr << "[FAIL] Rendering resized HDR Scene Render targets: "
+                        !post_descriptors.updateSceneTargets(scene_targets, error)) {
+                        std::cerr << "[FAIL] VulkanPostDescriptors::updateSceneTargets: "
                                   << error << '\\n';
                         success = false;
                         break;
