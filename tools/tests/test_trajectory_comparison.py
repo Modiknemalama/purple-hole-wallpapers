@@ -20,7 +20,7 @@ class RayTrajectoryComparisonTests(unittest.TestCase):
         self.assertIn("v += acc*dt;", shader)
         self.assertIn("p += v*dt;", shader)
         self.assertIn("if(p.y*prev.y < 0.0)", shader)
-        self.assertIn("if(r2 > 1400.0 && dot(p,v) > 0.0) break;", shader)
+        self.assertIn("if(r2 > 1400.0 && dot(p, v) > 0.0) break;", shader)
 
     def test_legacy_cpu_path_records_both_original_disk_crossings(self):
         result = comparison.compare_ray(0.620, 0.440, self.profile)
