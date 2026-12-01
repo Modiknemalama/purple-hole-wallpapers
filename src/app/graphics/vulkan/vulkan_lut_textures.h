@@ -53,6 +53,13 @@ class VulkanLutTextures {
         VkImageView view = VK_NULL_HANDLE;
     };
 
+    bool createImageResource(VkFormat format, std::uint32_t width,
+                             VkDeviceSize byte_size, ImageResource& image,
+                             std::string& error);
+    bool recordAndSubmit(VkBuffer deflection_staging,
+                         VkBuffer material_staging,
+                         std::string& error);
+
     VulkanContext* context_ = nullptr;  // Borrowed; must outlive this owner.
     ImageResource deflection_{};
     ImageResource material_{};
