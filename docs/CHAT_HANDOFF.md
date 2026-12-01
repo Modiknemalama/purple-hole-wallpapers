@@ -316,7 +316,7 @@ Performance decision:
 - Previously used output: HDMI-A-0, 1920×1080.
 - Earlier xwininfo confirmed an old renderer window at 1920×1080. A native PNG capture was not confirmed.
 - The Vulkan/Xlib smoke harness builds and runs on the target GPU, and VK_LAYER_KHRONOS_validation plus Synchronization Validation have been exercised as recorded above.
-- The complete application build, production Scene Render/Post integration, native scene screenshot/A/B comparison, GPU timestamp timings and final-scene performance baseline remain unverified.
+- The complete application build, production Scene Render/Post integration, native scene screenshot/A/B comparison and final-scene performance baseline remain unverified. Diagnostic Scene/Post GPU timestamp timings have since been collected; see the current checkpoint at the top of this file.
 - Do not treat the smoke harness’s approximately 60 accepted presents per second as a final-scene performance benchmark.
 
 ## Analytic lensing / disk prototype — merged into integration branch; production runtime pending
@@ -416,7 +416,7 @@ The descriptor implementation has not yet been confirmed by the user's target GP
 6. Continue toward the native application lifecycle only after these diagnostic stages. Keep direct Vulkan 1.2 + Xlib/XRandR, the separate HDR/Post invariant, and the no-raymarch/no-audio constraints.
 
 
-## 2026-12-01 — One-command Vulkan benchmark checkpoint
+## Historical checkpoint — 2026-12-01 — One-command Vulkan benchmark (before first target-device run)
 
 The feature branch now contains a draft benchmark harness. Read docs/VULKAN_BENCHMARKS.md before running it.
 
@@ -430,4 +430,4 @@ The feature branch now contains a draft benchmark harness. Read docs/VULKAN_BENC
 - Default run is 12 × 10-second live variants, preceded by Python/C++/GLSL compile tests and binary LUT generation. A confirmation prompt appears before temporary desktop windows are mapped.
 - Reports are written to a timestamped /tmp/gargantua-vulkan-bench-* directory.
 
-The harness is diagnostic-only: Scene uses the current analytic probe shader, spatial27 is synthetic, and this is not final-app performance or visual acceptance. No target-device benchmark results have yet been collected for this new harness. Check the latest GitHub Actions run and the user's actual test output before marking it validated.
+The harness is diagnostic-only: Scene uses the current analytic probe shader, spatial27 is synthetic, and this is not final-app performance or visual acceptance. At the time this historical checkpoint was written, no target-device benchmark results had yet been collected; the later full sweep and focused three-repeat retest are recorded in the current checkpoint at the top of this file.
