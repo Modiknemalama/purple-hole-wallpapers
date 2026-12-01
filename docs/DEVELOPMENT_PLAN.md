@@ -17,9 +17,9 @@ The next resource stage has now been implemented on `work/native-lut-binary-load
 - The output-to-scene scale is 55%, rounded to a pixel and then up to an even dimension when needed. For 1920×1080, the target extent is 1056×594.
 - Resize waits for device idle before retiring/recreating these graphics-only targets. Zero-sized/minimized extents are deferred; any descriptor sets referencing old views must be retired/rebuilt before target destruction.
 
-The Scene probe smoke harness now creates both HDR targets and submits a clear-only Scene Render pass to both frame slots. This verifies image allocation, views, framebuffers and render-pass layout transitions once CI and target-device tests pass. It does **not** yet sample the HDR image from a Post pipeline.
+The Scene probe smoke harness now creates both HDR targets and submits a clear-only Scene Render pass to both frame slots. This verifies image allocation, views, framebuffers and render-pass layout transitions CI run #118 has passed; target-device execution remains pending. It does **not** yet sample the HDR image from a Post pipeline.
 
-**Current verification status:** CI run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788) passed all checks, including the 55% even-extent unit tests and compilation of the updated live harness. The new RGBA16F images/render-pass clear have not yet been executed on the RX 5600 XT.
+**Current verification status:** CI run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479) passed all checks, including the 55% even-extent unit tests and compilation of the updated live harness. The new RGBA16F images/render-pass clear have not yet been executed on the RX 5600 XT.
 
 Next implementation stage:
 1. Confirm CI and run the updated offscreen-target smoke once on the target GPU with Synchronization Validation.
