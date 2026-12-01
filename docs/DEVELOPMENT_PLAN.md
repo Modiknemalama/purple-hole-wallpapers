@@ -1,35 +1,41 @@
 # План разработки Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — Analytic disk core in Scene→Post path
+## Current checkpoint — 2026-12-01 — First RX 5600 XT Scene→HDR→Post smoke passed
 
-The first analytic Scene fragment shader is now connected to the native two-pass Vulkan smoke path.
+The first live target-device run of the analytic Scene shader through the native two-pass harness has passed Vulkan validation. This is an infrastructure/initial-core milestone, not visual acceptance of GARGANTUA-Δ9.
 
-### Implemented
+### Implemented and exercised
 
-- `scene/shaders/singularity/scene_analytic.frag` builds camera rays from the fixed-scene UBO, applies the critical-impact capture boundary, samples the deflection LUT, and creates the existing broken-ray approximation.
-- `scene/shaders/singularity/analytic_disk_quadrature.glsl` ports the CPU Gaussian-coordinate quadrature structure: annulus intervals are split at the radial profile boundaries and horizontal closest approach; radial bands are subdivided 1–4 times; shallow pieces use 3-point path-space Gauss-Legendre; steep pieces use the transformed vertical coordinate (x=\sqrt{1.4}\,y/H_{ref}), clipped to ([-4,4]) and partitioned at (-2,0,2); a truly vertical path uses the exact erf integral.
-- Quadrature nodes are processed in increasing path distance, including when (d_y<0). The material LUT is sampled at every node for `K(r), S₀(r)`.
-- Legacy `beamF(toward)` and `diskTint(r,toward)/diskTint(r,0)` are applied to source radiance only. Extinction is not directionally modified.
-- One front-to-back transmittance is preserved through all nodes, both annulus intervals and both straight legs of the broken ray.
-- The broken-ray turning point is still the Euclidean closest point. This is a bounded visual approximation, not an exact Schwarzschild geodesic.
-- The two-pass smoke uses this analytic Scene shader, writes to the per-frame HDR `RGBA16F` target, then samples the matching frame slot in a separate Post pass and writes tone-mapped output to the swapchain.
-- The smoke still uses synthetic 16-texel LUTs. It does not load the generated production LUT assets.
+- `scene/shaders/singularity/scene_analytic.frag` executes as the Scene Render fragment shader in the smoke harness. It builds camera rays, applies the critical-impact capture boundary, samples the deflection LUT, constructs the bounded broken-ray approximation, and calls the analytic disk quadrature on the two straight legs.
+- `analytic_disk_quadrature.glsl` carries ordered Gaussian-coordinate nodes and a shared front-to-back transmittance through the disk intervals and both legs.
+- Two per-frame `RGBA16F` Scene targets were created at 1056×594 (55% of 1920×1080); matching Post descriptor sets sampled the corresponding frame-slot image; the separate Post pass wrote to the swapchain.
+- User target run on AMD Radeon RX 5600 XT / RADV NAVI10 reported `B8G8R8A8_UNORM`, FIFO, 604 presents over 10 seconds, zero swapchain recreations, zero X11 resize events, zero Vulkan validation errors and zero warnings.
+- Current PR code CI full rerun [#148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46655045123) passed the compile/test workflow; it explicitly compiles and validates both Scene and Post SPIR-V and the two-pass harness.
 
-### Verification
+### What the current image does not prove — and why lensing is not visible yet
 
-- CI run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`.
-- CI run [#140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652887049) was cancelled by subsequent pushes while the corrected shader was being checked.
-- Current PR-head CI [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed all 17 main steps. Its log explicitly shows compilation/SPIR-V validation of `scene_analytic.frag` and `post_probe.frag` and the successful message `Vulkan analytic Scene Render + Post two-pass path: compiled and SPIR-V validated.`
-- No target RX 5600 XT run has yet exercised RGBA16F allocation, Scene→Post transitions, the Gaussian quadrature, or the analytic output. The earlier 608-frame LUT sampling run is not evidence for this new path.
-- Numeric GPU/CPU quadrature comparisons and actual GPU timestamps remain pending.
+The test is still labelled diagnostic because it is a standalone smoke harness, not the production application. It does execute `scene_analytic.frag`; however, the C++ test supplies synthetic data:
+
+- Deflection LUT: 16 samples generated as `index * 0.001`, spanning only 0–0.015 radians. This is not the generated physical lensing table.
+- Material LUT: all 16 entries are identical `{0.25, 0.12, 0.20, 0.35}`, so there is no radial material profile.
+- The shader currently computes the background with the original `rayDirection`. The deflected `outgoingDirection` is used for the outgoing disk leg, but not to remap the stars/nebula behind the black hole. Therefore the background has no gravitational lens distortion.
+- The photon-ring highlight is a simple impact-parameter Gaussian, not a computed higher-order image.
+- The smooth core intentionally lacks the original high-frequency grooves, turbulent disk detail, arcs, meteors, holographic sweep and other visual overlays.
+- Production LUT file loading and integration into the main wallpaper application's frame lifecycle are still absent.
+
+### Performance status
+
+The 604-frame count is consistent with FIFO/vsync at roughly 60 Hz; it does not measure GPU utilization or shader execution time. The two 1056×594 RGBA16F images use about 9.57 MiB combined, so the intermediate-target allocation alone is not a large VRAM footprint. The nested, per-fragment disk quadrature is the likely computation hotspot, but no GPU timestamp measurements exist yet.
 
 ### Next work
 
-1. On the local machine, check `git status --short --branch`; preserve uncommitted changes, then safely fetch/switch/pull the latest PR branch.
-2. Run the current two-pass shader smoke on the RX 5600 XT with Synchronization Validation. Require both passes, nonzero presents, and zero validation errors/warnings; inspect the visible output.
-3. Compare the GLSL quadrature against the CPU corpus for vertical, shallow, steep, negative-(d_y), two-interval and both-broken-leg cases. The present CI verifies compilation, not numeric equivalence on GPU.
-4. Tune the smooth core against the real generated LUT assets. Add arcs, grooves, meteors, holographic sweep and other details as separate bounded overlays; do not fold high-frequency noise into every core quadrature node.
-5. Integrate actual LUT-file loading and native Scene/Post objects into application lifecycle. Only then begin controlled Sokol/Slang removal; do not re-import upstream or re-enable volume raymarching.
+1. Feed the smoke harness real generated/decoded deflection and material LUT assets and validate their metadata against the fixed Scene UBO.
+2. Implement and verify background lens remapping using the correct deflected/asymptotic ray direction. First use a high-contrast coordinate/star test background to validate bend orientation and strength.
+3. Add deterministic image capture and A/B comparison with the legacy scene; then port selected old detail layers separately. Keep volumetric raymarching disabled.
+4. Add Vulkan timestamp queries for Scene and Post separately. Profile representative disk-hit and disk-miss rays at several Scene scales before claiming performance.
+5. Compare GPU quadrature against the CPU reference, record observed/worst-case node counts, and reduce duplicated per-node calculations and loop bounds where the error budget permits.
+6. Integrate the validated native Scene/Post path into the application lifecycle. Only after the native app builds/runs should Sokol/Slang and unused upstream runtime pieces be removed in controlled stages.
+
 
 ---
 
