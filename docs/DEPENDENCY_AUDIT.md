@@ -1,6 +1,6 @@
 # Dependency audit — Purple Hole Wallpapers
 
-Status: pinned upstream source tree was imported and merge-verified in the user's local integration branch `integration/upstream-azpepoze-dbc43d6` (merge commit `b2cc18fec415a054c7aced032fa503cf2ba583a8`). The branch is not pushed. This document contains a preliminary static xmake inventory and scene/shader review; the complete include/call graph, baseline build and binary dependency audit are still pending.
+Status: the pinned upstream source tree is published on `integration/upstream-azpepoze-dbc43d6` (original import merge `b2cc18fec415a054c7aced032fa503cf2ba583a8`). This document contains a preliminary static xmake inventory and scene/shader review; a complete include/call graph, full main-target build and binary dependency audit remain pending.
 
 ## Purpose
 
@@ -121,9 +121,15 @@ For each dependency, record:
 - verification command and result;
 - commit that performed the change.
 
+## Current native renderer status
+
+The active integration branch contains direct Vulkan/Xlib context and swapchain smoke components. They currently render a clear-only frame and are not integrated into the main application's lifecycle. The main executable still builds from a broad source glob and follows upstream Sokol App/GFX plus runtime Slang. Do not mark Sokol, Slang, miniaudio, QuickJS, FFmpeg/VA-API, Wayland or other universal-engine dependencies removed until target sources, callsites and the resulting binary prove they are absent.
+
+A separate development PR adds C++20 CPU LUT decoders and malformed-file tests. It does not yet allocate or upload Vulkan images. Keep CPU validation and GPU resource ownership as separate steps.
+
 ## Removal sequence
 
-1. [Completed locally] Import pinned upstream source and preserve license/provenance; see `UPSTREAM_IMPORT.md`. The merge branch is not pushed.
+1. [Completed and published on integration] Import pinned upstream source and preserve license/provenance; see `UPSTREAM_IMPORT.md`.
 2. Build the unmodified pinned baseline where feasible; not yet confirmed.
 3. Identify the executable target and feature/build options.
 4. Create a dependency graph before editing.
