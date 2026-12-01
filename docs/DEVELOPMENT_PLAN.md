@@ -823,7 +823,7 @@ Do not treat CI compilation as GPU validation. Do not merge this draft PR before
 - Destroy descriptor sets/pool and their UBO buffers before destroying the LUT image views/sampler; destroy pipeline layouts before descriptor-set layouts when a pipeline owner is added.
 - Descriptor set 0 binding 0 references a distinct UBO for each of the two in-flight frame slots. Binding 1 is the R32_SFLOAT deflection sampler1D; binding 2 is the RGBA32F disk material sampler1D.
 - Update a UBO only after the matching frame-slot fence has signaled. Non-coherent host-visible memory is flushed before submission.
-- This is a fixed scene-specific layout, not a generic material system. Descriptor allocation/updates have been added to the smoke path but have not yet been run on the target GPU or consumed by a graphics pipeline.
+- This is a fixed scene-specific layout, not a generic material system. At the time this historical checkpoint was recorded, descriptor allocation/updates had not yet been run on the target GPU or consumed by a graphics pipeline; later diagnostic Scene→HDR→Post and timestamp runs superseded that status.
 
 ### Next validation and renderer steps
 
