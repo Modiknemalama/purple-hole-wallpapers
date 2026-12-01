@@ -21,7 +21,7 @@
 - Direct Vulkan 1.2 Xlib presenter, two frame slots and one render-finished semaphore per swapchain image.
 - RandR geometry and actual X11 client-window dimensions are separate; only real changed ConfigureNotify triggers recreation.
 - Clear-only swapchain render pass. No HDR, descriptor sets, offscreen targets or Scene Render/Post yet.
-- The next source change enables `VK_EXT_surface_maintenance1` plus its `VK_KHR_get_surface_capabilities2` dependency when available, queries/enables `VK_EXT_swapchain_maintenance1` and its feature, and attaches one present fence per swapchain image.
+- Current source commit `8c6d820fc4cb5392ea5b9a43126eaf487e891fb0` enables `VK_EXT_surface_maintenance1` plus its `VK_KHR_get_surface_capabilities2` dependency when available, queries/enables `VK_EXT_swapchain_maintenance1` and its feature, and attaches one present fence per swapchain image. GitHub CI is compiling this update; target-machine validation is still pending.
 - In the extension-enabled path, a per-image present fence is waited before its wait semaphore is reused; all outstanding present fences are waited before old swapchain resources are destroyed on recreation/shutdown. `vkDeviceWaitIdle` remains for graphics submissions, not as a substitute for presentation fences.
 - If the extension/feature is not exposed, the code reports that and retains the Vulkan 1.2 image-reacquire fallback.
 

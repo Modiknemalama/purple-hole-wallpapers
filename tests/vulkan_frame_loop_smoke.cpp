@@ -130,7 +130,7 @@ int main(int argc, char** argv) {
               << (vulkan.swapchainMaintenance1Enabled()
                       ? "VK_EXT_swapchain_maintenance1 enabled"
                       : "unavailable; image reacquire fallback")
-              << '\\n';
+              << '\n';
     if (vulkan.validationEnabled()) {
         std::cout << "[OK]   VK_LAYER_KHRONOS_validation enabled\n";
     } else {
