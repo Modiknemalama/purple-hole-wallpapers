@@ -50,24 +50,33 @@ The 27 count is the number of shader texture sampling operations, not a count of
 
 Other post operations are mostly arithmetic: glitch UV displacement, ripple/pulse distortion, radial shadow mask, scanline modulation, tear, vignette, tone mapping, gamma encoding, saturation and grain.
 
-## Resolution: an important distinction
+## Resolution: legacy upstream versus native Vulkan
 
-The scene script defines `OUTPUT_SCALE = 0.55` and writes `uRes = (W*0.55, H*0.55)`. This uniform controls shader calculations such as aspect ratio and scanline/grain coordinates; it does not, by itself, allocate or resize a render target.
+The old upstream scene script defines `OUTPUT_SCALE = 0.55` and writes `uRes = (W*0.55, H*0.55)`. That uniform controls shader calculations such as aspect ratio and scanline/grain coordinates; it does not, by itself, allocate or resize a render target.
 
-In the reviewed upstream code:
+In the reviewed **legacy upstream effect chain**:
 - effect-chain dimensions come from the engine's effect resolution;
 - the named target size is derived from the effect-chain size and the pass render scale;
-- the scene's `effect.json` declares `_rt_SingularityBH` with `scale: 1`;
-- the second pass has no named render target and renders at the effect-chain dimensions as well.
+- `effect.json` declares `_rt_SingularityBH` with `scale: 1`;
+- the second pass has no named render target and also renders at the effect-chain dimensions.
 
-Therefore both passes use the effect-chain resolution. With an effect resolution of 1056x594, both passes render at 1056x594; the finished layer is then composed/scaled to the physical output. Do not describe this as a 1056x594 raymarch followed by a 1920x1080 post pass. Confirm the actual runtime effect resolution from the launch configuration/log before recording a measured target size.
+Therefore both legacy passes use the effect-chain resolution. This is a statement about the old upstream effect-chain implementation only.
 
-The native renderer should represent these dimensions explicitly:
+The **current native Vulkan probe is different and already decouples the two extents**:
+- `VulkanSceneRenderTargets::kRenderScalePercent` is currently 55;
+- the Scene HDR target is derived from the output extent and is `1056x594` for a `1920x1080` output;
+- `VulkanPresenter::recordClear` uses that smaller extent for Scene Render, then uses the full swapchain extent for Post;
+- the Scene target is linear `VK_FORMAT_R16G16B16A16_SFLOAT`, and the Post pass samples it while rendering to the full-size swapchain.
+
+Thus the current native path is a **55%-linear-resolution Scene pass followed by a 100%-resolution Post pass**. The Scene target contains 30.25% of the output pixel count. The current 55% value is a diagnostic starting point, not yet a visually accepted production setting.
+
+Keep these values separate in all APIs and shaders:
 - physical output/swapchain extent;
-- effect/render extent;
-- scale factor between them.
+- Scene Render extent;
+- any individual layer or bloom extent;
+- shader uniforms describing the extent actually used by that pass.
 
-Do not overload the shader `uRes` uniform as the source of Vulkan image dimensions.
+Do not assume the old upstream effect-chain resolution rules apply to the native renderer, and do not overload a shader `uRes` uniform as the source of Vulkan image dimensions.
 
 ## Why full fusion is usually slower or visually different
 
@@ -154,3 +163,91 @@ The raymarch-specific optimization inventory above describes the legacy referenc
 The target Scene Render is now the analytic path described in docs/ANALYTIC_LENSING_DISK.md: 1D impact-parameter deflection LUT, a two-segment bent-ray approximation, analytic annulus intersections and Gaussian column-density integration. Keep the two-pass HDR/post architecture and measure Scene Render and post independently.
 
 Do not spend implementation effort on optimizing the old uSteps loop as the target renderer. Keep it available for visual A/B reference until the analytic path passes quality and performance checks.
+
+## Native analytic shader optimization review — 2026-12-01
+
+This section supersedes the older raymarch-only optimization checklist for the target native renderer. The old shader remains a visual reference; **do not restore its runtime raymarch loop for lensing or disk thickness**.
+
+### Current native Scene shader: static hot-spot audit
+
+Files reviewed on `work/native-lut-binary-loader`:
+- `scene/shaders/singularity/scene_analytic.frag`
+- `scene/shaders/singularity/analytic_disk.glsl`
+- `scene/shaders/singularity/analytic_disk_quadrature.glsl`
+- `src/app/graphics/vulkan/vulkan_scene_render_targets.cpp`
+- `src/app/graphics/vulkan/vulkan_presenter.cpp`
+
+The target shader is a full-screen fragment shader with a 1D deflection LUT, a bounded broken-ray approximation, analytic annulus intersections and Gaussian-coordinate disk integration. It is not the old 80-step raymarch. The integration has bounded but nested control flow: up to two annulus intervals per straight leg, up to 12 radial bands per interval, up to four radial subdivisions per band, and either a three-node shallow quadrature or a bounded steep-path quadrature. The code can take different paths per pixel, so the static upper bounds are not a substitute for measuring the real distribution.
+
+Concrete candidates visible in the current source:
+
+1. `scene_analytic.frag` calls `gargImpactParameter` before the capture test, then `gargBuildBrokenRay` computes it again. The helper also computes an unscaled axis rotation for `outgoingDirection`; the caller subsequently calculates the scaled rotation from the original ray direction and overwrites that result. This is redundant math, **not two sequential bends**. Refactor the helper contract so impact and the unrotated bend axis/angle are computed once, then apply the chosen lens scale once. Verify the capture boundary and output against the current CPU reference corpus.
+2. Camera forward/right/up vectors and the screen roll are frame constants, but the fragment shader normalizes the camera basis and evaluates roll sine/cosine per fragment. Precompute the basis and roll transform on the CPU and pass them in the frame UBO. Keep per-pixel direction normalization where it is mathematically required.
+3. `gargBuildRadialBandCuts` collects up to 13 cuts and insertion-sorts them for each interval. Inspect the compiled shader's register pressure and instruction timing before replacing the sort. A specialized ordering based on the closest-approach split may be possible, but it must preserve all zero/one/two-crossing and coincident-boundary cases.
+4. `gargAccumulateDiskNode` repeatedly samples the radial material LUT with two `texelFetch` operations and a manual interpolation. If the device reports linear-filter support for the selected LUT format, compare one correctly texel-centred linear sample against the two-fetch version. Keep the CPU interpolation corpus as the numerical oracle.
+5. The background currently evaluates nested trigonometric functions, exponentials and hash-based star logic per Scene fragment. Separate smooth nebula from point-like stars only if a split-resolution test demonstrates a benefit and the deflected-coordinate mapping remains correct.
+6. The analytic path uses `sqrt`, `exp`, `log`, `sin` and `cos`; some are in hot per-pixel or per-node code. The AMD RDNA guide warns that transcendental instructions can be relatively throughput-limited and that arc functions such as `atan`/`acos` can be expensive. Do not replace them with approximations by inspection alone: first find the hot instruction range in RGA/RGP, then validate error and image quality.
+
+### Measurement and analysis procedure
+
+1. Add four asynchronous timestamp queries per frame slot: Scene start/end and Post start/end. Read a slot only after its frame fence signals; reuse its queries only after that fence. Convert ticks with `timestampPeriod`, mask/wrap using the graphics queue family's `timestampValidBits`, discard warm-up frames, and report sample count plus median/P95/max. Do not wait for the device idle every frame.
+2. Run with the **real generated and decoded LUT files**, not the synthetic 16-entry tables used by the current diagnostic smoke. Fix camera, phase and output extent for repeatable comparisons.
+3. Measure Scene at 55%, 65%, 70%, 75%, 80% and 100% linear scale while keeping Post at 100%. Record GPU milliseconds for each pass and compare captures. The 55% probe is a baseline point, not a quality target.
+4. Use Radeon GPU Analyzer (RGA) to inspect the Navi/RDNA shader ISA, VGPR allocation, live-register peaks and scratch/spills. Use Radeon GPU Profiler (RGP), when available in the target Linux setup, to inspect real GPU timings, wave occupancy, instruction hot spots, cache behavior and stalls. `amdgpu_top` remains useful for global activity but cannot attribute load to Scene versus Post.
+5. Change one item at a time: duplicate-math removal, CPU-precomputed camera transforms, cut-generation/sort, LUT sampling, then selected transcendentals. For every change compare GPU time and deterministic output. Optimize the legacy reference shader only when an A/B reference requires it.
+
+### Layer resolution plan for a 1920x1080 output
+
+The values below are **starting ranges to test**, not accepted final settings. Scale is linear in both axes; 50% means 960x540 and 25% means 480x270.
+
+| Layer | Suggested initial resolution | Suggested attachment/data format | Reason and constraints |
+|---|---:|---|---|
+| Analytic black-hole lensing, shadow edge, smooth disk core and primary photon ring | 70–80% Scene target; retain 55% as the lower benchmark | `RGBA16F` linear HDR (64 bits/pixel) | The silhouette and disk edge are high-contrast. Keep enough samples to avoid stair-stepping; compare 70/75/80/100% before selecting the default. |
+| Broad nebula/cloud haze | 25–50% per axis, only if split into its own pass/texture | `R11G11B10_UFLOAT_PACK32` (32 bits/pixel) for positive RGB without alpha, or `RGBA16F` if alpha is needed | Low-frequency content tolerates upsampling. Sample it using the correctly deflected background direction. Do not add a separate pass unless its reduced shading cost exceeds the extra pass/sample cost. |
+| Tiny stars and sharp point sources | 100% overlay, or analytic full-resolution contribution in the final composite | `R8_UNORM` mask/coverage (8 bits/pixel) plus HDR colour in the Scene/Post composite; use `R16_SFLOAT` if the mask itself stores HDR intensity | Low-resolution star masks can drop or alias single-pixel stars. Preserve lens mapping; a cheap antialiased procedural star contribution may be preferable to another full-size target. |
+| Disk filaments, sharp arcs, meteors, holographic rings and other thin detail | Scene resolution at 70–100%; use a 100% overlay only for genuinely sub-pixel lines | Draw directly into the Scene HDR target where possible; `R8_UNORM` coverage mask if separately required | Thin lines and sparks are high-frequency. Their blurred glow may be low resolution, but the luminous source/core should remain sharp. Avoid a separate target for every detail layer. |
+| Soft glow / bloom halo | 25% per axis (480x270), with a 50% level if the halo needs more shape detail | `R11G11B10_UFLOAT_PACK32` when positive RGB is enough; otherwise `RGBA16F` | Downsample the linear HDR source, blur/build a small pyramid, then composite in full-resolution Post. This can replace many full-resolution glow taps if visual A/B confirms the same look. |
+| Horizontal anamorphic streak | Start with 50% 2D resolution; if vertical sharpness matters, test full width × 50% height | Positive-RGB packed float or `RGBA16F` | The streak is horizontally elongated. An anisotropic target is a candidate, not an assumed win; compare against the existing full-resolution 16-sample implementation. |
+| Final chromatic aberration, glitch/ripple warp, vignette, scanlines, grain, tone mapping and output conversion | 100% output resolution | Swapchain `B8G8R8A8_UNORM` (8 bits/channel, 32 bits/pixel) | These effects are tied to final pixel coordinates. Apply output transfer/gamma exactly once; add subtle final dithering if gradients band. Keep spatial sampling in Post rather than rerunning the Scene shader. |
+| Optional broad jet/atmosphere haze | 25–50% per axis if later approved as a stylized overlay | `RGBA16F` for HDR compositing, or positive-RGB packed float when alpha is unnecessary | This is optional visual work only. Do not restore volumetric raymarching or use it to implement disk thickness. |
+
+Practical rule: render **the sharp source at high enough resolution, then its soft halo at lower resolution**. Low-resolution glow does not require low-resolution arcs, ring edges or star cores. If a layer is cheap when calculated in the existing Scene/Post shader, fusing it there may be faster than creating a new image and pass.
+
+### Pixel-format and precision policy
+
+- Keep the current Scene attachment as `VK_FORMAT_R16G16B16A16_SFLOAT` for the first visual baseline. It is four 16-bit floating channels (64 bits/pixel, 8 bytes/pixel), linear HDR, filterable and already exercised by the target-device diagnostic path.
+- Consider `VK_FORMAT_B10G11R11_UFLOAT_PACK32` for opaque positive-RGB intermediates such as bloom. It is 32 bits/pixel and has no alpha or negative values; query `COLOR_ATTACHMENT`, `SAMPLED_IMAGE` and linear-filter support on the physical device before use. Do not assume format features from the Vulkan version alone.
+- Use `R8_UNORM` for masks/coverage, `R16_SFLOAT` for scalar HDR masks, and `R16G16_SFLOAT` for signed two-component vector data only where their quantization error is acceptable and the exact attachment/sample features are supported.
+- Keep the deflection LUT in `R32_SFLOAT` and the material LUT in `R32G32B32A32_SFLOAT` initially. Their memory footprint is tiny compared with full-screen targets, and preserving the near-critical deflection and integrated source/extinction precision is more valuable than saving a few KiB. Consider FP16 LUT storage only after comparing quantized values against the CPU reference corpus.
+- Keep the 80-byte Scene UBO in FP32. It is small, and lens-domain, impact-parameter and quadrature calculations are precision-sensitive.
+- Keep the final SDR swapchain at 8 bits per channel unless a real 10-bit surface/display path is verified. For the current UNORM output, the shader owns the linear-to-display conversion; if an sRGB attachment is selected instead, avoid applying a second gamma conversion.
+- No depth attachment is needed for the current fullscreen analytic renderer: it has no depth-tested scene geometry.
+
+Important distinction: an `RGBA16F` render target does **not** make GLSL `float` calculations FP16. Vulkan 1.2's `shaderFloat16` arithmetic feature is optional and must be queried and enabled. The current `VulkanContext` does not yet query or enable that feature. Continue using FP32 for lens geometry, impact parameters, radial roots, optical depth, quadrature and radiance accumulation. If FP16 arithmetic is investigated later, isolate it to well-bounded colour/post blocks and avoid repeated FP16↔FP32 conversions. Keep a complete FP32 path.
+
+### Estimated Scene HDR memory at 1920x1080
+
+The following estimates are unpadded texel storage for `RGBA16F` (8 bytes/pixel), excluding allocation alignment/metadata, swapchain images and any other intermediates:
+
+| Scene scale | Scene extent | Pixels vs output | One target | Two frame-slot targets |
+|---:|---:|---:|---:|---:|
+| 55% | 1056x594 | 30.25% | 4.79 MiB | 9.57 MiB |
+| 65% | 1248x702 | 42.25% | 6.68 MiB | 13.37 MiB |
+| 70% | 1344x756 | 49.00% | 7.75 MiB | 15.50 MiB |
+| 75% | 1440x810 | 56.25% | 8.90 MiB | 17.80 MiB |
+| 80% | 1536x864 | 64.00% | 10.13 MiB | 20.25 MiB |
+| 100% | 1920x1080 | 100.00% | 15.82 MiB | 31.64 MiB |
+
+A 25%-linear-resolution `RGBA16F` bloom image is about 0.99 MiB; a 50%-linear-resolution image is about 7.91 MiB. These are small relative to the RX 5600 XT's 6 GiB VRAM, but full-screen read/write bandwidth and shader execution still need measurement.
+
+### External references reviewed
+
+- AMD, [RDNA Performance Guide](https://gpuopen.com/learn/rdna-performance-guide/) (2023-03-22): transcendental/arc function costs, VGPR pressure, memory traffic and resource-format recommendations.
+- AMD, [Occupancy explained](https://gpuopen.com/learn/occupancy-explained/) (2023-12-20; updated 2024-06-26): theoretical versus measured occupancy, VGPR/LDS limits and register spilling.
+- AMD, [First Steps When Implementing FP16](https://gpuopen.com/learn/first-steps-implementing-fp16/) (2018-04-20): FP16 can reduce register use, but conversion overhead and mixed-precision boundaries can erase the gain.
+- AMD, [Radeon GPU Analyzer](https://gpuopen.com/rga/) and [Radeon GPU Profiler](https://gpuopen.com/rgp/): offline ISA/resource inspection and runtime GPU timing/occupancy analysis.
+- Khronos, [Vulkan timestamp queries](https://docs.vulkan.org/spec/latest/chapters/queries.html): asynchronous query results, queue timestamp-valid bits and timestamp-period conversion.
+- Khronos, [Vulkan formats](https://docs.vulkan.org/spec/latest/chapters/formats.html) and [format properties](https://docs.vulkan.org/refpages/latest/refpages/source/VkFormatProperties.html): component/storage sizes and per-device image feature checks.
+- Khronos, [shader features](https://docs.vulkan.org/guide/latest/extensions/shader_features.html) and [Vulkan 1.2 feature definitions](https://docs.vulkan.org/spec/latest/chapters/features.html): `shaderFloat16` is an optional device feature, not implied by Vulkan 1.2.
+
+These recommendations are source-level design guidance. No new scene-resolution comparison, RGA shader analysis, RGP capture or visual acceptance is claimed by this document update.
