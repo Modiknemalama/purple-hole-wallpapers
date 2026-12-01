@@ -395,7 +395,8 @@ int main(int argc, char** argv) {
                          std::chrono::seconds(options.seconds);
     bool success = true;
     std::uint64_t resize_events = 0;
-    while (std::chrono::steady_clock::now() < stop_at && !platform.closeRequested()) {
+    while (std::chrono::steady_clock::now() < stop_at &&
+           !platform.closeRequested() && success) {
         Event event;
         while (platform.pollEvent(event)) {
             if (event.type == EventType::Resized) {
