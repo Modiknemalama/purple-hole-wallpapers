@@ -54,6 +54,63 @@ Scene median: 0.9903 ms (55%) → 2.2292 ms (100%). `spatial27` Post: 0.8108–1
 4. Продолжить background lens mapping, numerical validation и интеграцию реальных LUT/typed SceneState в приложение.
 5. Сохранить PR #5 Draft и не трогать integration branch до отдельного решения пользователя.
 
+## Текущая контрольная точка — 2026-12-01 — retest Scene/Post timestamps
+
+### Последний результат на целевом GPU
+
+Пользователь выполнил focused 3-repeat benchmark на AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080:
+
+```bash
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
+bash tools/run_vulkan_benchmarks.sh --skip-tests \
+  --scales "65 70 75" \
+  --post-modes minimal \
+  --seconds 20 \
+  --repeats 3
+```
+
+- Result directory: `/tmp/gargantua-vulkan-bench-20261201-194428`.
+- 9/9 вариантов прошли; каждый отчитал 0 Vulkan validation errors и 0 warnings.
+- GPU timestamps: enabled, valid bits=64, timestamp period=10 ns.
+- Каждый run: 1204–1205 presented frames и столько же timestamp records. После warm-up discard 120 кадров — 3254–3255 samples на scale по трём повторениям.
+- Присланный output не доказывает явно, что validation layer была активна. Переменная SyncVal выставлена; проверь `system_info.txt` и run logs перед тем, как утверждать строгий SyncVal pass.
+
+### Retest summary
+
+| Scale | Samples | Scene median ms | Post minimal median ms | Combined P95 ms |
+|---:|---:|---:|---:|---:|
+| 65% | 3254 | 1.0487 | 0.1284 | 1.2020 |
+| 70% | 3255 | 1.1945 | 0.1323 | 1.3458 |
+| 75% | 3254 | 1.4203 | 0.1430 | 1.5891 |
+
+Первое измерение на 70% / minimal Post было 0.6872 ms, но три повторения дали 0.1323 ms. Исходная аномалия не воспроизвелась; считать её устойчивой стоимостью 70% нельзя. Scene time растёт примерно пропорционально числу пикселей, а Post minimal почти постоянен, потому что работает на полном output extent.
+
+Это три повтора для трёх Scene scales и одного Post profile, а не для полной 12-вариантной матрицы. Визуальный acceptance и выбор default scale остаются впереди.
+
+### Первый полный sweep
+
+- Result directory: `/tmp/gargantua-vulkan-bench-20261201-193531`.
+- 12/12 variants прошли: Scene 55/65/70/75/80/100% × Post minimal/spatial27, один repeat.
+- Scene median: 0.9903 ms при 55% → 2.2292 ms при 100%.
+- Synthetic spatial27 Post median: 0.8108–1.1521 ms.
+- Первоначальный 70% / minimal Post spike 0.6872 ms опровергнут targeted retest выше.
+- Полная таблица обоих прогонов: `docs/VULKAN_BENCHMARKS.md`.
+
+### GitHub / PR state
+
+- PR #5 открыт и остаётся Draft; base `integration/upstream-azpepoze-dbc43d6`, head branch `work/native-lut-binary-loader`. Не мержить без согласия пользователя.
+- Remote HEAD на последней проверке: `5f2ce0e302916ca40708b0481d6300bbff1f9e42`.
+- Actions run [#46694379148](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46694379148) на этом HEAD завершился `success`.
+- Новый пользовательский benchmark output не включает manifest contents или `git rev-parse HEAD`; проверь `benchmark_manifest.txt` в последнем result dir, если нужна точная привязка замера к commit.
+
+### Следующие действия
+
+1. Проверить явную активацию `VK_LAYER_KHRONOS_validation` в обоих result directories.
+2. Получить deterministic image captures и A/B сравнение тонкого диска/дуг/photon ring при нескольких Scene scales; не утверждать visual quality по timing harness.
+3. Продолжить background lens mapping и numerical GPU/CPU validation.
+4. Интегрировать native Scene/Post и production LUT path в main app lifecycle только после diagnostic acceptance.
+5. Сохранить PR #5 Draft и не менять integration branch.
+
 ## Earlier checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample (before timestamp benchmark)
 
 ### Latest target run and device-activity sample — 2026-12-01
