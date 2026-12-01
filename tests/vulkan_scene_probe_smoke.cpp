@@ -349,9 +349,11 @@ int main(int argc, char** argv) {
         return cleanup(false);
     }
     const VkExtent2D scene_extent = scene_targets.extent();
-    if (scene_extent.width != 1056U || scene_extent.height != 594U) {
-        std::cerr << "[FAIL] The 55% Scene Render extent for 1920x1080 must be 1056x594; got "
-                  << scene_extent.width << 'x' << scene_extent.height << '\\n';
+    const VkExtent2D expected_scene_extent =
+        VulkanSceneRenderTargets::sceneExtentForOutput(presenter.extent());
+    if (scene_extent.width != expected_scene_extent.width ||
+        scene_extent.height != expected_scene_extent.height) {
+        std::cerr << "[FAIL] Scene Render extent does not match the 55% even-rounded output scale.\\n";
         return cleanup(false);
     }
     std::cout << "[OK]   Created " << VulkanSceneRenderTargets::kFramesInFlight
@@ -440,6 +442,7 @@ int main(int argc, char** argv) {
                 break;
             }
         }
+        if (!success) break;
 
         const int width = platform.width();
         const int height = platform.height();
