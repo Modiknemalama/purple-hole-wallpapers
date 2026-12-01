@@ -122,18 +122,18 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 if (parsed.ec != std::errc{} ||
                     parsed.ptr != value.data() + value.size() ||
                     !std::isfinite(parsed_value)) {
-                    std::cerr << argument << " must be a finite number.\\n";
+                    std::cerr << argument << " must be a finite number.\n";
                     return false;
                 }
                 if (argument == "--disk-height-base") {
                     if (parsed_value <= 0.0) {
-                        std::cerr << "--disk-height-base must be positive.\\n";
+                        std::cerr << "--disk-height-base must be positive.\n";
                         return false;
                     }
                     options.disk_height_base = parsed_value;
                 } else {
                     if (parsed_value < 0.0) {
-                        std::cerr << "--disk-height-slope must be nonnegative.\\n";
+                        std::cerr << "--disk-height-slope must be nonnegative.\n";
                         return false;
                     }
                     options.disk_height_slope = parsed_value;
@@ -284,8 +284,8 @@ int main(int argc, char** argv) {
         material_lut.color_mix = 0.08;
         material_lut.inner_radius = 2.9;
         material_lut.outer_radius = 10.8;
-        material_lut.height_base = 0.10;
-        material_lut.height_slope = 0.035;
+        material_lut.height_base = options.disk_height_base;
+        material_lut.height_slope = options.disk_height_slope;
         material_lut.alpha_scale = 2.2;
         material_lut.max_alpha = 0.95;
         material_lut.entries.resize(material_lut.count);

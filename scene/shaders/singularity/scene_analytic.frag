@@ -190,7 +190,8 @@ void main() {
         float incomingLength = gargIncomingLegLength(observer, rayDirection);
         radiance = gargIntegrateDiskLeg(
             radiance, transmittance, observer, rayDirection, incomingLength,
-            diskMaterialLut, innerRadius, outerRadius, 0.10, 0.035,
+            diskMaterialLut, innerRadius, outerRadius,
+            GARG_DISK_HEIGHT_BASE, GARG_DISK_HEIGHT_SLOPE,
             0.08, 1.0
         );
 
@@ -199,7 +200,8 @@ void main() {
         float outgoingLength = max(observerRadius * 2.0, outerRadius * 4.0);
         radiance = gargIntegrateDiskLeg(
             radiance, transmittance, turnPoint, outgoingDirection, outgoingLength,
-            diskMaterialLut, innerRadius, outerRadius, 0.10, 0.035,
+            diskMaterialLut, innerRadius, outerRadius,
+            GARG_DISK_HEIGHT_BASE, GARG_DISK_HEIGHT_SLOPE,
             0.08, 1.0
         );
     }
