@@ -1,23 +1,31 @@
 # План разработки Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — Descriptor-backed LUT shader sampling
+## Current checkpoint — 2026-12-01 — HDR Scene Render target resources
 
-The diagnostic-only Scene Render probe now executes on the target RX 5600 XT (RADV NAVI10):
+The descriptor-backed LUT sampling milestone is complete on the target RX 5600 XT (RADV NAVI10):
 
-- The dedicated harness uploaded both synthetic 16-texel 1D LUT images, created two descriptor sets, wrote both frame-slot UBOs, built a graphics pipeline against the presenter's swapchain render pass, bound the matching descriptor set for each frame slot, and issued a fullscreen triangle draw.
-- The fragment shader calls `gargSampleDeflectionLut()` and `gargSampleDiskMaterialLut()`; both helpers use `texelFetch` from their respective `sampler1D` resources.
-- User-reported 10-second run: 608 presented frames, 1920×1080 B8G8R8A8_UNORM, two same-extent ConfigureNotify events, two swapchain recreations, zero Synchronization Validation errors and zero warnings. The harness passed.
-- The reported black circle on blue is expected from the fixture: the near-black branch marks rays with impact at/below the critical capture boundary; surrounding pixels use constant synthetic blue-weighted material entries and tiny synthetic deflection values. The probe does not draw an annulus or render the wallpaper.
+- Both synthetic 1D LUT images uploaded; two descriptor sets and two per-frame UBOs were created.
+- The diagnostic fullscreen fragment shader executed both `texelFetch`-based LUT helpers.
+- The 10-second target run presented 608 frames with zero Synchronization Validation errors and warnings.
+- The black capture region on a blue field is expected from the fixture's capture branch and repeated synthetic blue-weighted material entries. It is not the final accretion disk.
 
-A follow-up commit filters no-op ConfigureNotify events by comparing the event extent to the presenter's current extent. It avoids rebuilding an unchanged swapchain. GitHub Actions run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750) passed with this fix included.
+The next resource stage has now been implemented on `work/native-lut-binary-loader`:
 
-**This closes the target-GPU LUT upload → descriptor setup → fragment-sampling milestone.** It does not close the production renderer milestone.
+- `VulkanSceneRenderTargets` owns two independent per-frame `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers.
+- The format check requires optimal-tiling color-attachment, sampled-image and linear-filter support, plus valid 2D extent/sample properties.
+- The Scene Render render pass clears/stores HDR color, uses `UNDEFINED` as the discard initial layout and finishes in `SHADER_READ_ONLY_OPTIMAL`. External dependencies cover a previous fragment-stage sample before a later write and make color writes available to a following fragment-stage sample.
+- The output-to-scene scale is 55%, rounded to a pixel and then up to an even dimension when needed. For 1920×1080, the target extent is 1056×594.
+- Resize waits for device idle before retiring/recreating these graphics-only targets. Zero-sized/minimized extents are deferred; any descriptor sets referencing old views must be retired/rebuilt before target destruction.
+
+The Scene probe smoke harness now creates both HDR targets and submits a clear-only Scene Render pass to both frame slots. This verifies image allocation, views, framebuffers and render-pass layout transitions once CI and target-device tests pass. It does **not** yet sample the HDR image from a Post pipeline.
+
+**Current verification status:** source added; workflow [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670) was triggered by this development batch. Check the latest PR-head CI before claiming the owner compiles. The new RGBA16F target has not yet been run on the RX 5600 XT.
 
 Next implementation stage:
-1. Add per-frame linear HDR `RGBA16F` Scene Render attachments, views and framebuffers with explicit lifecycle/extent handling.
-2. Add a separate Post-processing pass from the HDR scene image to the SDR swapchain.
-3. Build the production analytic scene shader around the existing LUT/UBO ABI, including critical capture, broken-ray approximation, analytic annulus intervals, Gaussian-coordinate disk integration and front-to-back transfer with continuous transmittance across both bent-ray legs.
-4. Keep this diagnostic fullscreen pipeline separate from the final two-pass renderer. Do not re-enable the old volumetric raymarch merely to produce disk thickness.
+1. Confirm CI and run the updated offscreen-target smoke once on the target GPU with Synchronization Validation.
+2. Add a separate Post-processing pass that samples the same frame-slot HDR image and writes to the acquired swapchain image. Keep the two passes separate and make the frame-slot resource pairing explicit.
+3. Replace the diagnostic scene probe with the production analytic Scene Render shader: camera rays, critical capture, broken-ray approximation, analytic annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
+4. Only after those pass interfaces stabilize, integrate the native objects into the application lifecycle and remove Sokol/Slang/audio/unneeded runtime features in controlled stages.
 
 ---
 
