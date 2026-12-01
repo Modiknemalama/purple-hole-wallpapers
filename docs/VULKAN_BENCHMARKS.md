@@ -1,6 +1,6 @@
 # Native Vulkan benchmark harness
 
-Status: the benchmark infrastructure is implemented and the first full 12-variant target-device sweep completed on the RX 5600 XT on 2026-12-01. The results are diagnostic GPU timings, not visual or full-application acceptance. Repetition and a validation-layer activation check remain outstanding.
+Status: the 12-variant target-device sweep and a focused three-repeat Scene-scale retest completed on the RX 5600 XT on 2026-12-01. The first 70% `minimal` Post spike did not reproduce; the results remain diagnostic GPU timings, not visual or full-application acceptance. Explicit validation-layer activation and visual acceptance remain outstanding.
 
 ## First full target-device run — 2026-12-01
 
@@ -31,10 +31,43 @@ The user ran the default profile with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_EN
 
 - Scene median rose from 0.9903 ms at 55% to 2.2292 ms at 100%. The 80% result was 1.5645–1.5668 ms across the two Post profiles; 100% was about 2.22 ms. These are measurements of the current analytic diagnostic shader and its HDR target, not the finished scene.
 - The `spatial27` synthetic Post workload measured 0.8108–1.1521 ms median. It is a fixed-cost 27-fetch approximation, not the production Post shader.
-- `minimal` Post was about 0.124–0.144 ms in five of six scale pairs, but the 70% run reported 0.6872 ms. Treat that point, and the elevated combined P95 values in several runs, as an unresolved outlier until repeated.
-- The first run used one repetition per combination. Do not select a final default resolution from this single sweep. An 80% Scene scale is a useful candidate for a follow-up visual/performance comparison, not an accepted default.
+- In the first sweep, `minimal` Post was about 0.124–0.144 ms in five of six scale pairs, while the single 70% sample reported 0.6872 ms. The focused three-repeat retest measured 0.1323 ms at 70%, so the original spike did not reproduce and should be treated as an isolated outlier.
+- The focused retest aggregates three repetitions at 65/70/75% for `minimal` only. It does not replace repeats of the full 12-variant matrix. Do not select a final default resolution without deterministic image captures and a visual sharpness/aliasing comparison. 80% remains a candidate, not an accepted default.
 - These intervals measure the Scene and Post GPU command ranges. They do not measure CPU work, compositor/display latency, final image quality, the complete wallpaper application, or final production shader cost. FIFO frame counts are not an uncapped FPS benchmark.
 
+
+## Focused three-repeat retest — 2026-12-01
+
+The first sweep's 70% / `minimal` Post median (0.6872 ms) was substantially higher than the other scale runs. To determine whether it was scale-dependent, the user reran 65%, 70% and 75% with `minimal` Post, 20 seconds per run and 3 repetitions:
+
+```bash
+VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
+bash tools/run_vulkan_benchmarks.sh --skip-tests \
+  --scales "65 70 75" \
+  --post-modes minimal \
+  --seconds 20 \
+  --repeats 3
+```
+
+Result directory: `/tmp/gargantua-vulkan-bench-20261201-194428`.
+
+- All 9 variants passed on RX 5600 XT / RADV NAVI10. Each reported 0 Vulkan validation errors and 0 warnings.
+- GPU timestamps were enabled (64 valid bits, 10 ns period). Every run produced 1204–1205 presents / timestamp records; after excluding 120 warm-up frames, the report retained 3254–3255 samples per scale across the three repetitions.
+- The second repetition reverses scale order; the reported medians are stable across the scale progression.
+
+| Scene scale | Samples | Scene median ms | Post minimal median ms | Combined P95 ms |
+|---:|---:|---:|---:|---:|
+| 65% | 3254 | 1.0487 | 0.1284 | 1.2020 |
+| 70% | 3255 | 1.1945 | 0.1323 | 1.3458 |
+| 75% | 3254 | 1.4203 | 0.1430 | 1.5891 |
+
+### Retest interpretation
+
+- The previous 70% Post value of 0.6872 ms did not reproduce. The three-repeat result is 0.1323 ms, close to 65% (0.1284 ms) and 75% (0.1430 ms). Treat the original value as an isolated transient/outlier, not a 70%-scale cost.
+- Scene median increases monotonically with scale. From 65% to 75%, Scene time increases by about 35.4%, close to the 33.1% increase in pixel count. This is consistent with the current Scene shader being substantially pixel-workload-bound over this range.
+- Post `minimal` remains relatively flat because the Post pass stays at full output extent for all Scene scales.
+- This is a focused 3-scale / 1-Post-profile repeat, not a three-repeat repetition of the entire 12-variant matrix. It reduces uncertainty around the 70% anomaly but does not characterize all scale/Post combinations statistically.
+- The command set the Synchronization Validation enable environment variable, and the harness reported zero diagnostics. The supplied console excerpt still does not explicitly state that `VK_LAYER_KHRONOS_validation` was enabled; inspect `system_info.txt` / run logs before claiming a confirmed SyncVal pass.
 
 ## One-command workflow
 
@@ -177,8 +210,8 @@ The runner does not run the entire application target. It builds the diagnostic 
 
 ## Next benchmark improvements
 
-1. Repeat the scale/Post comparison at least 3 times with stable display, power and desktop conditions. Investigate the 70% `minimal` Post result (0.6872 ms versus roughly 0.12–0.14 ms elsewhere) and the larger-than-expected combined P95 tails.
-2. Inspect `system_info.txt` and run logs from the first result directory to record explicit validation-layer activation; the console excerpt reports zero diagnostics but does not print the layer-enabled line.
+1. Repeat the full 12-variant matrix at least 3 times only when a statistically comparable result across all Scene/Post profiles is needed; the focused 65/70/75% `minimal` retest has already resolved the original 70% spike as non-reproducible.
+2. Inspect `system_info.txt` and run logs from both result directories to record explicit validation-layer activation; zero diagnostics without an enabled validation layer are not a SyncVal pass.
 3. Add deterministic image captures and a visual sharpness/aliasing comparison for thin disk/arc/ring details before choosing a default Scene scale. Treat 80% as a candidate only.
 4. Only after the production Post shader is ported, replace the synthetic `spatial27` workload with exact production Post benchmarks.
 5. Keep RGA/RGP or RADV tracing as a separate shader/ISA investigation stage; do not make those tools a prerequisite for the timestamp suite.
