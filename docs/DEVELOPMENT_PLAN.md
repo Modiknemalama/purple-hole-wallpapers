@@ -1,31 +1,35 @@
 # План разработки Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — HDR Scene Render target resources
+## Current checkpoint — 2026-12-01 — Diagnostic Scene Render + Post pipeline
 
-The descriptor-backed LUT sampling milestone is complete on the target RX 5600 XT (RADV NAVI10):
+The preceding descriptor-backed LUT sampling milestone is target-tested on the RX 5600 XT (RADV NAVI10):
 
 - Both synthetic 1D LUT images uploaded; two descriptor sets and two per-frame UBOs were created.
 - The diagnostic fullscreen fragment shader executed both `texelFetch`-based LUT helpers.
 - The 10-second target run presented 608 frames with zero Synchronization Validation errors and warnings.
-- The black capture region on a blue field is expected from the fixture's capture branch and repeated synthetic blue-weighted material entries. It is not the final accretion disk.
+- Its black capture region on a blue field is expected from the synthetic fixture; it is not the final accretion disk.
 
-The next resource stage has now been implemented on `work/native-lut-binary-loader`:
+The initial HDR target owner and diagnostic Post path now exist on `work/native-lut-binary-loader`:
 
-- `VulkanSceneRenderTargets` owns two independent per-frame `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers.
-- The format check requires optimal-tiling color-attachment, sampled-image and linear-filter support, plus valid 2D extent/sample properties.
-- The Scene Render render pass clears/stores HDR color, uses `UNDEFINED` as the discard initial layout and finishes in `SHADER_READ_ONLY_OPTIMAL`. External dependencies cover a previous fragment-stage sample before a later write and make color writes available to a following fragment-stage sample.
-- The output-to-scene scale is 55%, rounded to a pixel and then up to an even dimension when needed. For 1920×1080, the target extent is 1056×594.
-- Resize waits for device idle before retiring/recreating these graphics-only targets. Zero-sized/minimized extents are deferred; any descriptor sets referencing old views must be retired/rebuilt before target destruction.
+- `VulkanSceneRenderTargets` owns two per-frame `VK_FORMAT_R16G16B16A16_SFLOAT` images, views and framebuffers. The extent is 55% of output with deterministic even rounding (1920×1080 → 1056×594).
+- The Scene render pass clears/stores HDR and ends in `SHADER_READ_ONLY_OPTIMAL`.
+- `VulkanPostDescriptors` owns one linear/clamp sampler and two descriptor sets; each set samples the HDR image from its matching frame slot.
+- `VulkanPresenter` can record two diagnostic fullscreen passes in one command buffer: Scene/LUT probe → HDR target, then a separate Post shader samples that HDR image, performs Reinhard tone mapping + linear-to-sRGB conversion, and writes the swapchain.
+- The Scene→Post external dependency is whole-image scoped (no `VK_DEPENDENCY_BY_REGION_BIT`), because Post samples the full HDR image. The incoming dependency likewise orders the previous frame-slot Post sample before target reuse.
+- Resize waits for GPU idle, recreates targets if the scaled extent changes, then updates Post descriptors before another frame is submitted.
+- The legacy clear-only frame-loop mode remains available and is still compiled by CI.
 
-The Scene probe smoke harness now creates both HDR targets and submits a clear-only Scene Render pass to both frame slots. This verifies image allocation, views, framebuffers and render-pass layout transitions CI run #118 has passed; target-device execution remains pending. It does **not** yet sample the HDR image from a Post pipeline.
+**CI:** run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed all 17 main steps, including the legacy frame-loop link, extent unit tests, Post shader SPIR-V validation and two-pass harness compilation.
 
-**Current verification status:** CI run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479) passed all checks, including the 55% even-extent unit tests and compilation of the updated live harness. The new RGBA16F images/render-pass clear have not yet been executed on the RX 5600 XT.
+**Still pending on target hardware:** actual RGBA16F format/image creation, Scene pass execution, final-layout transition, Post sampler reads and visible tone-mapped output on the RX 5600 XT. The diagnostic Scene shader still renders only the synthetic LUT false-color fixture; the production analytic disk integration is not yet connected.
 
 Next implementation stage:
-1. Confirm CI and run the updated offscreen-target smoke once on the target GPU with Synchronization Validation.
-2. Add a separate Post-processing pass that samples the same frame-slot HDR image and writes to the acquired swapchain image. Keep the two passes separate and make the frame-slot resource pairing explicit.
-3. Replace the diagnostic scene probe with the production analytic Scene Render shader: camera rays, critical capture, broken-ray approximation, analytic annulus intervals, Gaussian-coordinate quadrature, directional source and front-to-back transfer with one continuous transmittance across both bent-ray legs.
-4. Only after those pass interfaces stabilize, integrate the native objects into the application lifecycle and remove Sokol/Slang/audio/unneeded runtime features in controlled stages.
+1. Run the new two-pass smoke once on the target RX 5600 XT with Synchronization Validation after safely updating the local feature branch.
+2. Verify visible output and zero validation errors/warnings; do not call the diagnostic result the final wallpaper.
+3. Replace only the diagnostic Scene fragment shader with the production analytic lensing/disk integration. Preserve the separate Post pass and matching frame-slot resources.
+4. Integrate both native passes into the application lifecycle only after resize, descriptor lifetime and per-frame synchronization are verified. Remove Sokol/Slang/audio/unneeded runtime features in later, controlled steps.
+
+---
 
 ---
 
