@@ -38,6 +38,10 @@ glslangValidator -V --target-env vulkan1.2 \
   -o "$build_dir/scene_probe.frag.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.vert.spv"
 spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.frag.spv"
+glslangValidator -V --target-env vulkan1.2 \
+  "$repo_root/tools/tests/shaders/post_probe.frag" \
+  -o "$build_dir/post_probe.frag.spv"
+spirv-val --target-env vulkan1.2 "$build_dir/post_probe.frag.spv"
 
 "$cxx" -std=c++20 -Wall -Wextra -Wpedantic \
   -I"$repo_root/src" \
@@ -47,20 +51,22 @@ spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.frag.spv"
   "$repo_root/src/app/graphics/vulkan/vulkan_presenter.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_lut_textures.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_scene_descriptors.cpp" \
+  "$repo_root/src/app/graphics/vulkan/vulkan_post_descriptors.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_scene_probe_pipeline.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_scene_render_targets.cpp" \
   -o "$build_dir/vulkan_scene_probe_smoke" \
   -lX11 -lXrandr -lvulkan
 
-echo "Vulkan Scene Render LUT sampling probe: compiled and SPIR-V validated."
-echo "Live GPU execution is opt-in; the diagnostic shader replaces the clear color."
+echo "Vulkan Scene Render + Post two-pass probe: compiled and SPIR-V validated."
+echo "Live GPU execution is opt-in; the diagnostic two-pass shader covers the selected output."
 
 if (($# > 0)); then
   echo
   echo "WARNING: the live probe maps a temporary desktop window over the selected output."
-  echo "It renders a diagnostic fullscreen triangle sampling both 1D LUTs."
+  echo "It renders the diagnostic HDR Scene pass and a separate tone-mapping Post pass."
   "$build_dir/vulkan_scene_probe_smoke" \
     --vert-spv "$build_dir/scene_probe.vert.spv" \
     --frag-spv "$build_dir/scene_probe.frag.spv" \
+    --post-frag-spv "$build_dir/post_probe.frag.spv" \
     "$@"
 fi
