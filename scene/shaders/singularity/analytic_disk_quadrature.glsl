@@ -259,13 +259,13 @@ vec3 gargIntegrateDiskLeg(
                             : sectionOrder;
                         float xa = xCuts[sectionIndex];
                         float xb = xCuts[sectionIndex + 1];
-                        float half = 0.5 * (xb - xa);
+                        float halfSpan = 0.5 * (xb - xa);
                         float center = 0.5 * (xa + xb);
 
                         for (int gaussOrder = 0; gaussOrder < 3; ++gaussOrder)
                         {
                             int gaussIndex = dy < 0.0 ? 2 - gaussOrder : gaussOrder;
-                            float xValue = center + half * GARG_GAUSS3_NODES[gaussIndex];
+                            float xValue = center + halfSpan * GARG_GAUSS3_NODES[gaussIndex];
                             float y = referenceHeight * xValue / sqrt(1.4);
                             float t = start + (y - yStart) / dy;
                             vec3 position = origin + direction * t;
@@ -274,7 +274,7 @@ vec3 gargIntegrateDiskLeg(
                             float correction = exp(
                                 -1.4 * y * y / (height * height) + xValue * xValue
                             );
-                            float weight = half * GARG_GAUSS3_WEIGHTS[gaussIndex] *
+                            float weight = halfSpan * GARG_GAUSS3_WEIGHTS[gaussIndex] *
                                 referenceHeight / (sqrt(1.4) * abs(dy)) *
                                 exp(-xValue * xValue) * correction;
                             gargAccumulateDiskNode(
