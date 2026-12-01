@@ -1,6 +1,21 @@
 # Analytic disk integration audit
 
-Status: source-level design review. No Scene Render integration exists yet, and no GPU/image test has been run.
+Status: CPU-reference design plus an initial GLSL Scene Render implementation. The analytic shader and two-pass harness compile/SPIR-V validation passed CI #141; RGBA16F target execution, GPU/CPU numerical agreement and target image validation remain pending.
+
+## Implementation checkpoint — 2026-12-01 — Initial analytic GLSL Scene core
+
+The current feature branch now has an initial Scene Render entry point and connects it to the separate Post pass:
+
+- `scene/shaders/singularity/scene_analytic.frag` builds camera rays from the fixed UBO, tests the critical boundary, samples the deflection LUT and uses the existing broken-ray approximation.
+- `scene/shaders/singularity/analytic_disk_quadrature.glsl` ports the CPU Gaussian-coordinate design: analytic annulus/radial-band cuts, bounded 1–4 radial subdivisions, 3-point path quadrature for shallow segments, transformed Gaussian-coordinate quadrature for steep segments, and exact erf integration for a vertical path.
+- Nodes are processed in increasing path distance for either sign of (d_y). The material LUT is sampled at every node for (K(r), S₀(r)). Legacy `beamF) and `diskTint) directional correction changes source radiance only.
+- One (T) is carried continuously through all nodes, both annulus intervals and both straight legs of the broken ray.
+- The bend at the Euclidean closest point remains an approximation, not an exact Schwarzschild geodesic.
+- CI [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) compiled and SPIR-V validated `scene_analytic.frag`, `post_probe.frag` and the complete two-pass harness. This is not GPU execution.
+- The smoke still uses synthetic 16-texel LUTs. The RGBA16F allocation, Scene→Post sample path, quadrature agreement with CPU and visible result have not been tested on the RX 5600 XT.
+- Old high-frequency grooves, arcs, meteors, holographic sweep and other overlays are not part of this smooth core. Add these later as separate bounded layers; do not put high-frequency noise into every core quadrature node.
+
+This checkpoint supersedes later historical statements in this audit that say the Scene Render entry point or LUT shader callsite does not exist yet.
 
 ## 1. Why one midpoint per annulus interval is not enough
 
@@ -137,7 +152,7 @@ A compact offline LUT can store four float channels per radial sample: `R=K(r)`,
 
 The offline implementation is `tools/generate_disk_material_lut.py`. Its version-1 binary header is `<8sIIII8d>` (88 bytes): magic `GARG1DMT`, version, radial entry count, angle sample count, phase sample count, seed, color mix, inner/outer radii, scale-height base/slope, alpha scale and maximum alpha. The payload is four little-endian float32 channels per radial entry. With defaults (128 entries, 128 angles, 64 phases), the file is 2136 bytes. A CLI smoke test now invokes the real script with a reduced sample count, verifies parent-directory creation, decodes the header and checks the float32 payload. No generated LUT asset is committed yet.
 
-`scene/shaders/singularity/analytic_disk.glsl` now has `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for this `{K,S0.r,S0.g,S0.b}` layout. The include is compiled through a Vulkan 1.2 test fixture in CI, but it is not yet included by the real Scene Render entry point; descriptor setup, upload/conversion and active shader use are still pending.
+`scene/shaders/singularity/analytic_disk.glsl` provides `gargSampleDiskMaterialLut()`, a manual `texelFetch` interpolator for `{K,S0.r,S0.g,S0.b}`. The new `scene_analytic.frag` includes it and actively samples the material LUT in the initial Scene shader. The current smoke still supplies synthetic arrays rather than decoding the generated production files.
 
 The source-level material experiment is implemented by `tools/generate_disk_material_lut.py` and covered by `tools/tests/test_generate_disk_material_lut.py`. The tests verify normal-incidence reconstruction, deterministic averaging, radial interpolation, the binary serializer, float32 values near the dark outer edge, directional beaming/tint correction and the real CLI writer. The strict readers and CLI writer/reader path passed in GitHub Actions run [#34](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46460343283), which ran the full 46-test Python suite. No generated material asset has been committed, and the profile has not yet been compared with deterministic screenshots of the legacy shader.
 
