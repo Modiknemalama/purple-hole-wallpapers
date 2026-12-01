@@ -1,6 +1,43 @@
 # План разработки Purple Hole Wallpapers
 
-## Current checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample
+## Текущая контрольная точка — 2026-12-01 — первый полный GPU timestamp sweep на RX 5600 XT
+
+### Что выполнено
+
+- Пользователь запустил `tools/run_vulkan_benchmarks.sh --skip-tests` на AMD Radeon RX 5600 XT (RADV NAVI10), HDMI-A-0, 1920×1080.
+- Все 12 комбинаций (6 Scene scales: 55/65/70/75/80/100% × 2 Post profiles: `minimal` / `spatial27`) успешно завершились.
+- В каждом варианте созданы два frame-slot HDR `RGBA16F` target. GPU timestamps включены: 64 valid bits, timestamp period 10 ns.
+- Каждый прогон выдал 604–605 presents; после исключения первых 120 кадров осталось 484–485 samples.
+- Все прогоны показали 0 зарегистрированных Vulkan validation errors и 0 warnings. Пользователь задал `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`, однако присланный консольный фрагмент не содержит строки с явным подтверждением включённого `VK_LAYER_KHRONOS_validation`. Перед формулировкой «SyncVal pass» проверить `system_info.txt` и отдельные run logs в result directory.
+
+### Сводка результатов
+
+| Scene scale | Scene median ms | Post minimal median ms | Post spatial27 median ms | Combined P95 minimal / spatial27 ms |
+|---:|---:|---:|---:|---:|
+| 55% | 0.9903 | 0.1241 | 0.8815 | 1.1379 / 1.8955 |
+| 65% | 1.0570 | 0.1287 | 1.1521 | 1.8260 / 2.3343 |
+| 70% | 1.2964 | 0.6872 | 0.9031 | 2.3147 / 2.7776 |
+| 75% | 1.4322 | 0.1439 | 0.9496 | 2.2680 / 2.8240 |
+| 80% | 1.5645 | 0.1429 | 0.9765 | 1.7297 / 2.9821 |
+| 100% | 2.2292 | 0.1441 | 0.8108 | 2.4280 / 3.4340 |
+
+### Выводы и ограничения
+
+- Scene median вырос с 0.9903 ms при 55% до 2.2292 ms при 100%. 80% даёт примерно 1.56 ms на текущем analytic diagnostic Scene shader.
+- Synthetic `spatial27` Post стоит примерно 0.81–1.15 ms median и не является портом production Post.
+- `minimal` Post обычно показывает 0.12–0.14 ms, но значение при 70% — 0.6872 ms. Один повтор не позволяет отличить системный выброс от стабильной стоимости; нужны повторные замеры.
+- 80% — кандидат для следующего visual/performance сравнения, а не утверждённое разрешение по умолчанию.
+- Это измерение двух GPU pass ranges, не готового wallpaper-приложения, compositor/scanout latency или финального качества изображения. Не выводить из FIFO presents фактический предел FPS.
+
+### Следующие шаги
+
+1. Повторить sweep минимум с 3 повторениями; отдельно проверить нестабильность `minimal` при 70% и хвосты Combined P95.
+2. Проверить явную активацию validation layer в `system_info.txt` / логах первого результата.
+3. Получить детерминированные captures и сравнить резкость/алиасинг тонкого диска, дуг и photon-ring на 55/75/80/100%; после этого выбрать Scene scale.
+4. Продолжить исправление background lens mapping и сверку GPU quadrature с CPU reference corpus.
+5. После стабилизации диагностической сцены интегрировать native Scene/Post, production LUT assets и typed SceneState в application lifecycle. Не удалять Sokol/Slang до успешной сборки и запуска native application.
+
+## Historical checkpoint — 2026-12-01 — RX 5600 XT two-pass smoke and GPU activity sample (before timestamp benchmark)
 
 ### Implemented and exercised on the target GPU
 
