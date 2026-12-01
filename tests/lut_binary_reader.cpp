@@ -1,6 +1,8 @@
 #include "app/graphics/vulkan/lut_binary.h"
 
 #include <bit>
+
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
