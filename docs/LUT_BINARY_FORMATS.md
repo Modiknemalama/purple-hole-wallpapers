@@ -182,14 +182,13 @@ The strict reference implementation currently performs these checks in decode_de
 
 ## Implementation boundary
 
-This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs and does not parse file headers. VulkanSceneDescriptors binds the two LUT views/sampler plus a fixed per-frame UBO. The diagnostic-only VulkanSceneProbePipeline and fullscreen fragment probe bind each frame slot's descriptor set and execute the existing texelFetch-based deflection/material LUT helpers on the target GPU. This is not a production shader callsite and renders to the presenter's swapchain-format attachment.
+This document and the Python/C++ decoders define a version-1 CPU contract. The standalone Vulkan upload owner is separate from the format decoders; it receives validated CPU structs and does not parse file headers. `VulkanSceneDescriptors` binds the two LUT views/sampler plus a fixed per-frame UBO. The diagnostic Scene pipeline samples both LUTs with the existing texelFetch helpers.
 
-The feature branch also contains `VulkanSceneRenderTargets`: two independent `VK_FORMAT_R16G16B16A16_SFLOAT` color-attachment + sampled images, views and framebuffers, plus a render pass whose final layout is `SHADER_READ_ONLY_OPTIMAL`. The output-to-scene scale is 55% with deterministic even-sized rounding. The smoke harness records one clear pass into each frame slot; CI run #118 passed the build and extent tests. Target-GPU execution is still required. A separate Post pipeline that samples these targets is not implemented yet.
+The feature branch contains `VulkanSceneRenderTargets`: two independent `VK_FORMAT_R16G16B16A16_SFLOAT` images/views/framebuffers at 55% even-rounded resolution. The Scene pass ends in `SHADER_READ_ONLY_OPTIMAL`. `VulkanPostDescriptors` binds the HDR view for each frame slot to its matching Post set; the separate Post shader samples that image with a linear/clamp sampler, applies diagnostic Reinhard tone mapping and linear-to-sRGB encoding, then writes to the swapchain. Both passes are recorded in one command buffer using the same frame slot.
+
+CI run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763) passed compilation/SPIR-V validation for this two-pass diagnostic path and the legacy frame-loop. RGBA16F image creation and Scene→Post sampling still need target-GPU execution. The diagnostic Scene shader does not integrate annulus geometry or physical/stylized disk radiance and is not the production wallpaper.
 
 Do not commit generated binary LUT files until the renderer has a clear asset path and the generated defaults have been checked against the exact runtime parameter block.
-
- 
-
 
 ## Native C++ CPU reader — implementation branch checkpoint
 
