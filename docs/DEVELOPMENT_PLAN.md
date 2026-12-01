@@ -1,6 +1,46 @@
+## 2026-12-01 — RandR resize race diagnosed and fixed; target retest pending
+
+Пользователь подтвердил реальное изменение разрешения на Linux Mint 22.3 Cinnamon/X11 во время 60-секундного Vulkan frame-loop теста. Использовался поддерживаемый режим HDMI-A-0: 1680×1050 @ 59.88 Гц, затем восстановлен 1920×1080.
+
+### Наблюдавшийся результат до исправления
+
+- Начальный swapchain: 1920×1080.
+- RandR сообщил переход на 1680×1050, но Vulkan повторно создавал swapchain на старом размере 1920×1080 несколько раз.
+- После фактического X11 ConfigureNotify swapchain перешёл на 1680×1050.
+- При возврате к 1920×1080 аналогично происходили повторные создания с предыдущим размером 1680×1050, пока не пришёл ConfigureNotify.
+- Итог за 60 секунд: 3593 успешные операции present, 20 swapchain recreations, 4 X11 resize/output events, конечный extent 1920×1080. Harness завершился без runtime failure, но 20 пересозданий — функционально неправильное поведение, поэтому resize-проверка не была принята.
+
+### Причина
+
+`XlibPlatform::refreshOutputGeometry()` обновлял `width_`/`height_` сразу после RandR, хотя `XMoveResizeWindow()` асинхронен и фактический размер окна ещё не подтверждён X11-событием `ConfigureNotify`. Одновременно harness немедленно помечал swapchain dirty по событию `OutputChanged`. В последующих итерациях `drawFrame()` получал целевой новый размер, тогда как Vulkan surface `currentExtent` ещё указывал старый размер. Из-за повторного сравнения запрошенного extent с действующим presenter extent происходили повторные дорогостоящие пересоздания swapchain со старым размером.
+
+### Исправление — source commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`
+
+- `XlibPlatform::width()/height()` теперь отражают фактическую геометрию клиентского окна и меняются только при обработке `ConfigureNotify`.
+- RandR `OutputChanged` обновляет выбранную геометрию выхода и отправляет `XMoveResizeWindow()`, но не подменяет фактические размеры окна.
+- Smoke harness больше не инициирует swapchain recreation непосредственно по `OutputChanged`; он ждёт соответствующий `ConfigureNotify`.
+- Диагностика разделена на `X11 window resize events` и `XRandR output geometry events`.
+
+Изменены:
+- `src/app/platform/x11_platform/xlib_platform.cpp`
+- `src/app/platform/x11_platform/xlib_platform.h`
+- `tests/vulkan_frame_loop_smoke.cpp`
+
+### Обязательная повторная проверка
+
+Сначала compile-only, затем повторить переключение 1920×1080 → 1680×1050 → 1920×1080 во время 60-секундного теста. Ожидается:
+- два реальных изменения размера окна и два RandR-события геометрии (если X-сервер выдаст по одному каждого типа на переход);
+- по одному swapchain recreation на каждое фактическое изменение размера, без серии пересозданий на старом extent;
+- конечный swapchain extent 1920×1080;
+- отсутствие ошибок Vulkan и аварийного завершения.
+
+Точная кратность XRandR-событий зависит от доставки событий сервером; критерий приёмки — именно отсутствие повторных пересозданий до ConfigureNotify и правильные фактические extents.
+
+Пользовательские логи не подтверждают непрерывную визуальную видимость кадра на протяжении всего теста; это нужно спросить отдельно. `VK_LAYER_KHRONOS_validation` по-прежнему не установлен. HDR targets и Scene Render/Post пока не добавлять.
+
 # План разработки Purple Hole Wallpapers
 
-## 2026-11-30 — Continuous Vulkan present loop verified on target workstation
+## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 
 Последнее подтверждённое состояние локального репозитория по выводу пользователя:
 - Branch: `integration/upstream-azpepoze-dbc43d6`.

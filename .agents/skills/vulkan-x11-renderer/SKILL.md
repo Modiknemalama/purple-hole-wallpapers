@@ -63,23 +63,24 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 - Use timestamp queries to measure Scene Render and post independently.
 - Treat validation errors and synchronization warnings as blockers, not noise.
 
-## Current continuous-presenter checkpoint
+## Current continuous-presenter checkpoint — 2026-12-01
 
 - One-shot dark-purple frame is user-confirmed visible on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
-- On 2026-11-30, the user ran compile-only plus live 30-second and 60-second clear/present tests after pulling commit `9b29bd6`; both passed.
-- Results: 1804 accepted present operations / 30 seconds (~60.13/s), and 3605 / 60 seconds (~60.08/s), FIFO mode. These numbers characterize the clear-only smoke test, not the final scene renderer.
-- Both runs ended at 1920×1080 with zero swapchain recreations and zero X11 resize/output events. The initial same-extent ConfigureNotify was logged as ignored.
-- The logs do not explicitly confirm uninterrupted visual visibility during the complete intervals; keep that separate confirmation pending.
-- No true resolution change occurred, so recreation at a different extent is still unverified. During the next 60-second run, change HDMI-A-0 to another mode listed by `xrandr --query` via Cinnamon Display settings, confirm a changed extent and successful recreation, then restore 1920×1080. Never force an unsupported mode.
+- On 2026-11-30, compile-only plus live 30-second and 60-second clear/present tests passed at a fixed 1920×1080 extent: 1804 and 3605 accepted present operations, respectively, with zero swapchain recreations. These rates characterize only the clear-only smoke test.
+- A real mode change was tested on 2026-12-01: 1920×1080 → 1680×1050 → 1920×1080 during a 60-second run. Before the fix, the harness reported 3593 accepted presents, 20 swapchain recreations, 4 combined resize/output events and final extent 1920×1080. It exited without a runtime error, but repeatedly recreated the swapchain at stale extents; do not count this as accepted resize behavior.
+- Root cause: XRandR output geometry was copied into the Xlib platform's reported window width/height before asynchronous `XMoveResizeWindow()` completed. The harness also requested recreation immediately on `OutputChanged`, before Vulkan surface `currentExtent` followed the native window.
+- Source fix: commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`. Window width/height now update only from actual `ConfigureNotify`; RandR output changes update output geometry and request the window resize, but do not directly dirty the swapchain. The harness logs window-resize and RandR-geometry counts separately.
+- The new source fix still requires target-device compile-only and live resize retesting. Expected behavior: one swapchain recreation per real window-size transition, no repeated recreation at the old `currentExtent`, final extent 1920×1080.
+- Uninterrupted visual visibility during the complete live tests/resize has not been explicitly confirmed.
 - It uses two frame slots and per-swapchain-image present-wait semaphores. Track image fences by acquired image index.
 - Reset the frame fence only after successful acquisition and immediately before submission.
 - Image acquisition uses a bounded 100 ms timeout so the X11 event loop can process minimize, resize and close events.
 - Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
-- Zero-sized extent pauses acquisition; Xlib ConfigureNotify/RandR events mark the swapchain dirty only when the extent actually changes.
+- Zero-sized extent pauses acquisition. RandR and ConfigureNotify are separate: only a changed actual window ConfigureNotify requests swapchain recreation.
 - No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
 - `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
 - `VK_LAYER_KHRONOS_validation` is unavailable on the target workstation; synchronization/lifetime validation remains outstanding.
-- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until genuine resize behavior and continuous visual output are confirmed on the target device.
+- Keep this stage clear-only. Do not add RGBA16F or Scene Render/Post until the patched genuine-resize path and continuous visual output are confirmed on the target device.
 
 ## Keep the implementation small
 

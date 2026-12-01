@@ -1,35 +1,35 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Current verified checkpoint — 2026-11-30
+## Current checkpoint — 2026-12-01
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User pulled `9b29bd65fb87f79d804c99d223f8aeff3904dc3c` successfully using `git pull --ff-only`.
-- Target workstation: Linux Mint 22.3 Cinnamon/X11, display `:0`, HDMI-A-0 at 1920×1080, AMD Radeon RX 5600 XT (RADV NAVI10). Driver reports Vulkan API 1.4.318; app requests Vulkan 1.2.
-- GitHub Actions for `9b29bd6`: run `46503349638`, conclusion `success`.
-- Compile-only `tools/test_vulkan_frame_loop.sh`: passed.
-- Live continuous run, 30 seconds: 1804 accepted present operations, 0 swapchain recreations, 0 X11 resize/output events, final extent 1920×1080; passed.
-- Live continuous run, 60 seconds: 3605 accepted present operations, 0 swapchain recreations, 0 X11 resize/output events, final extent 1920×1080; passed.
-- Both runs logged `Ignoring no-op ConfigureNotify (extent unchanged: 1920x1080)`. The spurious initial same-size notification is now ignored.
-- Approximately 60 accepted present operations/s in FIFO mode. This is a clear-only smoke-test rate, not a measured final-scene FPS.
-- These logs do not explicitly confirm uninterrupted visual visibility for the complete 30/60 seconds. A previous single purple frame was visually confirmed with Nemo Desktop running; continuous visual confirmation remains pending.
-- No real resize took place in either run. The recreation path at a changed extent is still unverified.
+- User pulled documentation checkpoint `b005a7b21e07a1486911a707418c0cb5329c03dd`.
+- Real display-mode change was tested on Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10): 1920×1080 → 1680×1050 → 1920×1080 during one 60-second run.
+- Before the fix, the test finished with 3593 accepted present operations, 20 swapchain recreations, 4 combined X11 resize/output events and final extent 1920×1080. The smoke harness returned passed, but the repeated recreations exposed a resize race; this is not accepted as a successful resize test.
+- Root cause: RandR output geometry was copied into the platform's window width/height before asynchronous `XMoveResizeWindow()` had been confirmed by `ConfigureNotify`. The test also marked the swapchain dirty immediately on `OutputChanged`, while Vulkan surface `currentExtent` still reflected the previous window size.
+- Source fix commit: `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`. `XlibPlatform::width()/height()` now change only on actual `ConfigureNotify`; RandR updates output geometry and requests the window move/resize but does not directly trigger swapchain recreation.
+- The smoke harness now counts `X11 window resize events` separately from `XRandR output geometry events`; only a real changed `ConfigureNotify` marks the swapchain dirty.
+- Compile-only and live retest of the new source commit have not yet been run by the user. CI result for the new source commit must be checked before claiming it passed.
+- A previous one-shot dark-purple frame was visually confirmed with Nemo Desktop running, but uninterrupted visibility throughout the full 30/60-second runs and during a resize has not been explicitly confirmed.
 - `VK_LAYER_KHRONOS_validation` is not installed/enabled on the target workstation.
 
 ## Current implementation — continuous presenter
 
 - `src/app/graphics/vulkan/vulkan_presenter.h/.cpp`: two frame slots, per-slot command buffers/acquire semaphores/fences, image-indexed present semaphores, image-in-flight fence map, swapchain recreation, zero-extent pause, bounded 100 ms acquire polling.
-- `tests/vulkan_frame_loop_smoke.cpp` ignores same-extent ConfigureNotify and RandR notifications; only changed or zero extents trigger resize handling.
-- `tools/test_vulkan_frame_loop.sh` supports compile-only mode and timed live presentation.
+- XRandR output geometry and actual X11 client-window dimensions are now separate states. The latter is updated only by `ConfigureNotify`.
+- RandR `OutputChanged` causes `XMoveResizeWindow()`; only the subsequent changed `ConfigureNotify` requests swapchain recreation.
+- Smoke output reports window resize and output geometry event counts independently.
 - No queue/device idle in the steady-state loop. Controlled recreation/shutdown still uses `vkDeviceWaitIdle`.
 - Known lifetime limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled; device idle does not formally prove that every presentation-engine operation has completed. Resolve before production.
 
 ## Next local verification
 
-First check which modes are available:
+Pull the source fix:
 
 ```bash
 cd ~/src/purple-hole-wallpapers
-xrandr --query
+git pull --ff-only
+bash tools/test_vulkan_frame_loop.sh
 ```
 
 Then run:
@@ -38,9 +38,22 @@ Then run:
 bash tools/test_vulkan_frame_loop.sh --seconds 60 --output HDMI-A-0
 ```
 
-While it is running, use Cinnamon Display settings to switch HDMI-A-0 to another listed/supported resolution. Wait for the log to show the changed extent and successful swapchain recreation. Restore 1920×1080 before the harness exits. Do not force an unlisted/unsupported mode, stop Nemo, or change EWMH desktop hints.
+During the run, switch to the already confirmed supported mode and restore the original mode:
 
-Also explicitly observe whether the dark-purple frame stays continuously visible for the full interval. Only after these checks move on to validation-layer/synchronization testing and a formal present-resource retirement strategy. Keep the renderer clear-only until then.
+```bash
+xrandr --output HDMI-A-0 --mode 1680x1050
+xrandr --output HDMI-A-0 --mode 1920x1080 --rate 60
+```
+
+Wait a few seconds at 1680×1050 before restoring 1920×1080. Acceptance:
+- exactly one actual window resize notification and one swapchain recreation for each size transition (normally two of each total);
+- no repeated recreate loop while Vulkan surface `currentExtent` still has the old size;
+- the recreated extents are 1680×1050 and then 1920×1080;
+- test exits normally with final extent 1920×1080 and no Vulkan errors.
+
+Report whether the purple frame remains visible while the display changes and for the rest of the run. Do not stop Nemo or change EWMH desktop hints.
+
+Only after resize is clean, continue with Vulkan validation-layer/synchronization testing and a formal present-resource retirement strategy. Keep the renderer clear-only; do not add HDR targets or Scene Render/Post before synchronization and lifetime issues are resolved.
 
 ## Project goal
 
