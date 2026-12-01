@@ -42,6 +42,7 @@ Configuration lives in tools/vulkan_benchmark_profile.env:
 | BENCH_REPEATS | 1 | Repetitions per combination |
 | BENCH_WARMUP_FRAMES | 120 | Initial timestamp frames excluded from statistics |
 | BENCH_LUT_PROFILE | benchmark | LUT generation quality/time profile |
+| BENCH_OBSERVER_RADIUS | 24.3090620963 | Observer radius matching the Scene camera vector norm |
 | BENCH_RESULT_ROOT | /tmp | Parent folder for result sets |
 
 The default sweep is 6 Scene scales × 2 Post profiles × 1 repetition = 12 live runs, roughly 120 seconds of GPU rendering, plus test/build/LUT-generation startup. At 1920×1080, the Scene extents are 1056×594, 1248×702, 1344×756, 1440×810, 1536×864 and 1920×1080. Post remains at the full swapchain extent for every run.
@@ -112,7 +113,7 @@ A synthetic, fixed-cost workload with 3 chromatic samples + 8 glow samples + 16 
 
 ### Scene shader and LUTs
 
-The Scene pass uses the current analytic diagnostic shader and strict file-based GARG1DLT/GARG1DMT decoders. The default benchmark LUT profile uses fewer samples/steps to reduce offline setup time; production uses generator defaults. The LUT metadata is checked against the benchmark's Scene UBO contract before upload.
+The Scene pass uses the current analytic diagnostic shader and strict file-based GARG1DLT/GARG1DMT decoders. The benchmark LUT is calibrated to the actual probe camera vector (19.8, 3.84, -13.57), whose length is approximately 24.3090621. This is deliberately not rounded to 24.0: the impact-parameter helper uses the length of that camera vector. The default benchmark LUT profile uses fewer samples/steps to reduce offline setup time; production uses generator defaults. The LUT metadata is checked against the benchmark's Scene UBO contract before upload.
 
 This harness provides useful comparative GPU timings for the current analytic diagnostic shader. It does not constitute visual acceptance, a benchmark of the complete wallpaper application, or final-scene performance. The current shader's background mapping and scene-detail layers still require integration and visual validation.
 

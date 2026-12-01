@@ -169,14 +169,14 @@ if [[ -z "$deflection_lut" ]]; then
   if [[ "$lut_profile" == "benchmark" ]]; then
     echo "=== Generate benchmark-resolution binary LUTs ==="
     python3 "$repo_root/tools/generate_deflection_lut.py" \
-      --output "$deflection_lut" --mass 0.45 --observer-radius 24.0 \
+      --output "$deflection_lut" --mass 0.45 --observer-radius "$BENCH_OBSERVER_RADIUS" \
       --count 1024 --steps 512
     python3 "$repo_root/tools/generate_disk_material_lut.py" \
       --output "$material_lut" --count 64 --angles 64 --phases 32
   else
     echo "=== Generate production-default binary LUTs ==="
     python3 "$repo_root/tools/generate_deflection_lut.py" \
-      --output "$deflection_lut" --mass 0.45 --observer-radius 24.0
+      --output "$deflection_lut" --mass 0.45 --observer-radius "$BENCH_OBSERVER_RADIUS"
     python3 "$repo_root/tools/generate_disk_material_lut.py" \
       --output "$material_lut"
   fi
@@ -241,6 +241,7 @@ post_profiles=${post_list[*]}
 repeats=$repeats
 warmup_frames_discarded=$warmup_frames
 lut_profile=$lut_profile
+observer_radius=$BENCH_OBSERVER_RADIUS
 deflection_lut=$deflection_lut
 material_lut=$material_lut
 EOF

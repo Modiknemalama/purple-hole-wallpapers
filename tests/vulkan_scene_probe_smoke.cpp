@@ -214,7 +214,7 @@ int main(int argc, char** argv) {
                    std::max(1.0e-8, std::abs(expected) * 1.0e-6);
         };
         if (!close_enough(deflection_lut.mass, 0.45) ||
-            !close_enough(deflection_lut.observer_radius, 24.0) ||
+            !close_enough(deflection_lut.observer_radius, 24.3090620963) ||
             !close_enough(material_lut.inner_radius, 2.9) ||
             !close_enough(material_lut.outer_radius, 10.8) ||
             !close_enough(material_lut.height_base, 0.10) ||
