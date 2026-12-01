@@ -125,7 +125,7 @@ For each dependency, record:
 
 The active integration branch contains direct Vulkan/Xlib context and swapchain smoke components. They currently render a clear-only frame and are not integrated into the main application's lifecycle. The main executable still builds from a broad source glob and follows upstream Sokol App/GFX plus runtime Slang. Do not mark Sokol, Slang, miniaudio, QuickJS, FFmpeg/VA-API, Wayland or other universal-engine dependencies removed until target sources, callsites and the resulting binary prove they are absent.
 
-A separate development PR adds C++20 CPU LUT decoders and malformed-file tests. It does not yet allocate or upload Vulkan images. Keep CPU validation and GPU resource ownership as separate steps.
+A separate development PR adds C++20 CPU LUT decoders and malformed-file tests, plus a standalone Vulkan 1D image/view/sampler owner that uploads validated payloads through staging. It is not yet attached to the main application or a production shader; target-device validation remains pending. Keep CPU format validation, Vulkan resource ownership and Scene Render descriptor integration as separate steps.
 
 ## Removal sequence
 
