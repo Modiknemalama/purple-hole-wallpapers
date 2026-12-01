@@ -105,6 +105,17 @@ vec3 gargRotateAroundAxis(vec3 value, vec3 axis, float angle)
     return value * c + cross(n, value) * s + n * dot(n, value) * (1.0 - c);
 }
 
+// Background is viewed along the ray's outgoing asymptotic direction after
+// lensing. Direct/non-lensed rays retain their incoming camera direction.
+// Captured rays return before the background is evaluated by the Scene shader.
+vec3 gargSelectBackgroundDirection(
+    int rayStatus,
+    vec3 incomingDirection,
+    vec3 outgoingDirection)
+{
+    return rayStatus == 1 ? outgoingDirection : incomingDirection;
+}
+
 // Thin-lens approximation: retain the incoming straight segment up to its
 // Euclidean closest approach, then rotate the outgoing direction by the LUT
 // deflection around the orbital-plane normal. This is intentionally not an
