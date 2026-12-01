@@ -571,3 +571,33 @@ Present-fence signal permits safe recycling/destruction of resources and semapho
 The prototype was merged into `integration/upstream-azpepoze-dbc43d6` by `58efff82d7360cab01fd3e86f5e2c1b7019f6707`. The helper and its compile fixture are present. CI's `xmake validate-shaders` compiles `tools/tests/shaders/analytic_disk_compile.frag` and validates its SPIR-V; this is a fixture check, not production Scene Render integration.
 
 Still pending: production fragment shader, UBO/descriptor contract, binary LUT runtime loading, per-frame RGBA16F Scene Render targets, separate Post pass, target-GPU image A/B and per-pass timestamps.
+
+
+## 2026-12-01 — Native LUT data path, stage 1: CPU decoding
+
+The active integration branch is published. Previous notes that native source was available only in the user's local tree are historical and superseded; GitHub integration HEAD was verified at 8d1e70afa945bb88433710129db0fe86a874303d. The developer workstation's local HEAD and dirty state still require a fresh local check before running builds or editing in that clone.
+
+PR #2 is based on a divergent history (99 commits ahead / 794 behind integration), so its changes are being selectively ported in work/native-lut-binary-loader rather than merged wholesale.
+
+### Implemented on the feature branch
+
+- Scene-compatible deflection defaults: M_eff=0.45 from fixed uLens=0.9; R_o=24; b_critical=3*sqrt(3)*M; b_max stays inside the observer local tangent impact domain.
+- Correct finite-observer reference uses sin(alpha)=b*sqrt(1-2M/R_o)/R_o.
+- Radial disk material LUT generation and strict version-1 Python decoders for GARG1DLT/GARG1DMT.
+- Bounded Gaussian-coordinate quadrature and ordered node/transfer tests for both signs of vertical ray direction.
+- GLSL helper coverage for material sampling, directional source correction and front-to-back transfer accumulation.
+- Native C++20 CPU decoder, filesystem readers and malformed-file tests. Output structs are updated only after complete validation; no Vulkan resource is allocated in this stage.
+
+### Validation gate
+
+The feature branch CI must pass: Python discovery tests, the standalone C++20 reader test script, the Vulkan 1.2 helper fixture compile, SPIR-V validation, and the existing xmake/Xlib/Vulkan smoke compile checks. The C++ reader is also in the broad src/**.cpp xmake target and thus will be compiled by the main target when that target is built; the current workflow still does not build the complete main application.
+
+### Next stage
+
+1. Check Vulkan 1D image format/usage support and maxImageDimension1D on the selected physical device.
+2. Upload both validated float32 payloads through staging buffers; define resource lifetime across two in-flight frames.
+3. Add descriptors/samplers and a production Scene Render GLSL 450 entry point.
+4. Add per-frame RGBA16F scene output and the separate post-processing pass.
+5. Then run one target-machine image A/B and per-pass GPU timing session. Do not re-enable the old volume raymarch for disk thickness.
+
+The native parser branch is a PR-only milestone until reviewed and merged into integration. No result from this feature branch should be described as merged or GPU-validated before that happens.
