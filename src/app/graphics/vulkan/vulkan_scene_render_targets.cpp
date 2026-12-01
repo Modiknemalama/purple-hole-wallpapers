@@ -98,7 +98,8 @@ bool VulkanSceneRenderTargets::resize(VkExtent2D output_extent,
     if (output_extent.width == 0U || output_extent.height == 0U) {
         return fail(error, "Scene Render target resize requires a non-zero output extent.");
     }
-    if (output_extent.width == output_extent_.width &&
+    if (initialized() &&
+        output_extent.width == output_extent_.width &&
         output_extent.height == output_extent_.height) {
         return true;
     }
