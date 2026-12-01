@@ -1,3 +1,37 @@
+## CURRENT SOURCE OF TRUTH — 2026-12-01 — CPU trajectory comparison
+
+### GitHub state
+- Feature branch: \`work/native-lut-binary-loader\`.
+- PR [#5](https://github.com/Modiknemalama/purple-hole-wallpapers/pull/5) remains open, Draft, and unmerged. Do not merge without explicit user approval.
+- Code/test additions: \`tools/compare_ray_trajectories.py\` and \`tools/tests/test_trajectory_comparison.py\`. The current PR workflow already runs \`python3 -m unittest discover -s tools/tests -v\`; no workflow YAML change is needed.
+- Detailed audit: [docs/RAY_TRAJECTORY_COMPARISON.md](RAY_TRAJECTORY_COMPARISON.md). Plan checkpoint: [docs/DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
+- Code/test commit before the documentation updates: \`7dfe3f3a6db50370b01426b3b22238fe8eeeb32d\`. Documentation audit commit: \`36fd48cd0594eead7e2d8a6bad45a3bf721e3b93\`. Recheck the live branch ref for the latest tip after the handoff commit.
+
+### CPU model and measured findings
+- The CPU legacy model reads the committed preset values from \`scene/materials/singularity/raymarch.json\`: camera (19.8, 3.84, -13.57), \`uLens=0.9\`, \`uSteps=80\`, \`uThick=0.01\`, \`uDiskOut=10.8\`.
+- It mirrors the old shader's variable dt, acceleration, semi-implicit \`v += acc*dt; p += v*dt;\` order, capture/escape tests and interpolated \`y=0\) plane crossings. It preserves step-limit outcomes. The active legacy disk is a plane crossing because \`uThick=0.01\` does not satisfy the old \`uThick > 0.01\` volume-branch guard.
+- The analytic model mirrors \`gargBuildBrokenRay()\` with the exact generator deflection evaluated directly (to isolate geometry from float32 texture interpolation), its Euclidean closest point, one direction rotation and one outgoing straight segment.
+- At UV (0.620, 0.440), legacy disk-plane radii are 7.2601 / 10.6030; broken-ray radii are 7.2886 / 7.2655. The far crossing error is 3.3375 units.
+- At UV (0.625, 0.425), legacy radii are 8.6471 / 10.1266; broken-ray radii are 8.6665 / 7.2731.
+- At UV (0.610, 0.550), legacy crosses the disk annulus at r=3.9341 while the broken ray misses the annulus mid-plane crossing.
+- In the first case, legacy \`minR=3.0082\`, Schwarzschild turning radius=3.0470, and the analytic Euclidean bend radius=3.5620.
+- Weak-field rays that escape within the old 80-step budget have total bend-angle differences below about 0.02 rad in this sample set. This isolates the defect to intermediate trajectory shape / pericenter position rather than only the total asymptotic bend.
+- The near-critical sample (0.630, 0.500) is above the metric critical impact, but the original visual shader reaches its 80-step cap before checking escape. Do not relabel this old result as captured.
+
+### Interpretation and next task
+The current one-angle-per-impact LUT can reproduce total deflection but does not encode the radial progression along the orbit. A single Euclidean closest-point bend therefore puts the far-side disk-plane crossing at the wrong radius or misses it. This matches the persistent broad near/far bridge in the A/B captures.
+
+Next: design a bounded CPU trajectory profile \(r(b,\phi)\) (or equivalent), including finite-observer and near-critical behavior. Validate its interpolation/convergence against both the original 80-step visual algorithm and a higher-resolution CPU reference; separate the old shader's step-size error from the target metric. Only after error bounds exist should the GPU consume a compact trajectory lookup. Do not restore the full per-pixel gravitational ODE loop or the old disk-volume march.
+
+### Verification status
+- The audit and tests are committed; the final-head Actions result must be checked before saying the tests passed.
+- CPU uses Python double precision and evaluates the analytic generator function directly; it is not bit-identical GPU float arithmetic and does not include GARG1DLT texture interpolation in the trajectory comparison. Existing LUT tests cover interpolation separately.
+- The diagnostic Vulkan Scene→HDR→Post path is still not integrated into the main app; \`src/app/main.cpp\` uses upstream Sokol/Slang. PR #5 remains Draft.
+
+> Historical sections below retain their original dated context and are superseded by this current checkpoint.
+
+---
+
 # CHAT HANDOFF — Purple Hole Wallpapers
 
 ## CURRENT SOURCE OF TRUTH — 2026-12-01 — background lensing + active starfield verification (HEAD c152686)
