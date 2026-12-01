@@ -37,7 +37,7 @@ The reported black circle on a blue background is expected from the synthetic pr
 - Output extent is scaled to 55%, rounded to a pixel and then rounded up when odd so dimensions stay even: 1920×1080 → 1056×594.
 - `resize()` waits for device idle before retiring/recreating the per-frame images. The caller must defer zero-sized/minimized extents and rebuild any descriptors that reference the old views before destroying them.
 - `tests/vulkan_scene_probe_smoke.cpp` now creates both HDR targets and executes one clear-only Scene Render pass into each frame slot. This exercises image allocation, framebuffers and render-pass layout transitions; it does not yet sample the HDR images in a Post pass.
-- CI run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788) passed all 17 main steps, including the HDR extent rounding test and compilation of the live Scene probe harness with the HDR target owner. The run did not execute Vulkan on the workstation GPU. No target-GPU result exists yet for RGBA16F target creation or render-pass execution.
+- CI run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479) passed all 17 main steps, including the HDR extent rounding test and compilation of the live Scene probe harness with the HDR target owner. The run did not execute Vulkan on the workstation GPU. No target-GPU result exists yet for RGBA16F target creation or render-pass execution.
 
 ### Other implemented native owners
 
@@ -53,7 +53,7 @@ The reported black circle on a blue background is expected from the synthetic pr
 - Run [#86](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46642387290): diagnostic sampling pipeline/harness + probe GLSL/SPIR-V passed.
 - Run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750): no-op ConfigureNotify filter and full test suite passed.
 - Run [#92](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46644178626): documentation checkpoint passed.
-- Run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788): passed all checks with the HDR Scene Render target owner, 55% even-extent unit tests and updated live clear-pass smoke harness.
+- Run [#118](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46647391479): passed all checks with the HDR Scene Render target owner, 55% even-extent unit tests and updated live clear-pass smoke harness.
 - CI still does not build the complete upstream `linux-wallpaperengine` application target.
 
 ### Next actions
