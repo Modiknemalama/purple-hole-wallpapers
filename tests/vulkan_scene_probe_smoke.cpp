@@ -128,8 +128,6 @@ bool parseOptions(int argc, char** argv, Options& options) {
                      " --post-frag-spv POST_FRAG_SPV [--scene-scale 1..100]"
                      " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
                      " [--timings-csv FILE]\n";
-                     " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
-                     " [--timings-csv FILE]\n";
         return false;
     }
     return true;

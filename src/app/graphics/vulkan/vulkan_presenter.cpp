@@ -141,7 +141,7 @@ bool VulkanPresenter::initialize(VulkanContext& context, std::uint32_t width, st
         context.graphicsTimestampValidBits() > 0U &&
         context.physicalDeviceProperties().limits.timestampPeriod > 0.0F;
     if (enable_gpu_timestamps && !gpu_timestamps_enabled_) {
-        std::cout << "[Vulkan][INFO] GPU timestamps unavailable on the selected graphics queue.\\n";
+        std::cout << "[Vulkan][INFO] GPU timestamps unavailable on the selected graphics queue.\n";
     }
     if (!createFrameResources(error)) {
         shutdown();
