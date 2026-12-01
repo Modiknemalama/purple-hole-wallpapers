@@ -245,6 +245,7 @@ After pulling the current feature branch, run once on the user's Linux Mint/X11 
 
 ```bash
 cd ~/src/purple-hole-wallpapers
+git status --short --branch
 git fetch origin
 git switch work/native-lut-binary-loader
 git pull --ff-only
