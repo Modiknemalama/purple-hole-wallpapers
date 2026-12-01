@@ -19,7 +19,7 @@ The next resource stage has now been implemented on `work/native-lut-binary-load
 
 The Scene probe smoke harness now creates both HDR targets and submits a clear-only Scene Render pass to both frame slots. This verifies image allocation, views, framebuffers and render-pass layout transitions once CI and target-device tests pass. It does **not** yet sample the HDR image from a Post pipeline.
 
-**Current verification status:** source added; workflow [#96](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46645557670) was triggered by this development batch. Check the latest PR-head CI before claiming the owner compiles. The new RGBA16F target has not yet been run on the RX 5600 XT.
+**Current verification status:** CI run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788) passed all checks, including the 55% even-extent unit tests and compilation of the updated live harness. The new RGBA16F images/render-pass clear have not yet been executed on the RX 5600 XT.
 
 Next implementation stage:
 1. Confirm CI and run the updated offscreen-target smoke once on the target GPU with Synchronization Validation.
@@ -29,7 +29,7 @@ Next implementation stage:
 
 ---
 
-## Current checkpoint — 2026-12-01 — Swapchain synchronization and present fences
+## Historical checkpoint — 2026-12-01 — Swapchain synchronization and present fences
 
 ### Fixed acquire/layout synchronization hazard
 
@@ -70,7 +70,7 @@ The new code waits on an image-indexed present fence before reusing that image�
 - **Not yet completed:** resize/recreation with present fences enabled. The successful earlier resize test must remain recorded as passed; it must not be requested again as if never run. One extension-specific resize run is useful only to verify the new retirement branch under replacement.
 - Present fences establish safe reuse/destruction of associated presentation resources and wait-semaphore payloads; they do not prove physical scanout completion.
 
-Do not add HDR Scene Render resources solely because the static test passed. First decide whether to close the one extension-specific resize gap with a targeted run or explicitly accept it as a documented limitation. The older resize test remains valid evidence for the earlier acquire/reacquire path.
+At this historical checkpoint the HDR Scene Render owner had not yet been added. The current top checkpoint records its implementation. The extension-specific swapchain resize gap remains separate and should be closed before full application integration; the earlier resize test remains valid evidence for the acquire/reacquire path.
 
 ## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 
