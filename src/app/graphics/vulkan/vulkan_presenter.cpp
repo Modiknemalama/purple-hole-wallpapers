@@ -1,4 +1,5 @@
 #include "app/graphics/vulkan/vulkan_presenter.h"
+#include "app/graphics/vulkan/vulkan_scene_render_targets.h"
 
 #include <algorithm>
 #include <array>
@@ -224,9 +225,51 @@ bool VulkanPresenter::setDiagnosticPipeline(
         }
     }
 
+    clearDiagnosticPipeline();
     diagnostic_pipeline_ = pipeline;
     diagnostic_pipeline_layout_ = pipeline_layout;
     diagnostic_descriptor_sets_ = descriptor_sets;
+    diagnostic_pipeline_format_ = surface_format_;
+    return true;
+}
+
+bool VulkanPresenter::setDiagnosticTwoPassPipelines(
+    const VulkanSceneRenderTargets& scene_targets,
+    VkPipeline scene_pipeline, VkPipelineLayout scene_pipeline_layout,
+    const std::array<VkDescriptorSet, kFramesInFlight>& scene_descriptor_sets,
+    VkPipeline post_pipeline, VkPipelineLayout post_pipeline_layout,
+    const std::array<VkDescriptorSet, kFramesInFlight>& post_descriptor_sets,
+    std::string& error) {
+    error.clear();
+    if (!initialized_ || context_ == nullptr || render_pass_ == VK_NULL_HANDLE) {
+        error = "Two-pass diagnostic pipelines require an initialized presenter.";
+        return false;
+    }
+    if (!scene_targets.initialized()) {
+        error = "Two-pass diagnostic pipelines require initialized HDR Scene Render targets.";
+        return false;
+    }
+    if (scene_pipeline == VK_NULL_HANDLE || scene_pipeline_layout == VK_NULL_HANDLE ||
+        post_pipeline == VK_NULL_HANDLE || post_pipeline_layout == VK_NULL_HANDLE) {
+        error = "Scene and Post pipelines and pipeline layouts must all be valid.";
+        return false;
+    }
+    for (std::uint32_t slot = 0; slot < kFramesInFlight; ++slot) {
+        if (scene_descriptor_sets[slot] == VK_NULL_HANDLE ||
+            post_descriptor_sets[slot] == VK_NULL_HANDLE) {
+            error = "Every frame slot must provide Scene and Post descriptor sets.";
+            return false;
+        }
+    }
+
+    clearDiagnosticPipeline();
+    diagnostic_scene_targets_ = &scene_targets;
+    diagnostic_scene_pipeline_ = scene_pipeline;
+    diagnostic_scene_pipeline_layout_ = scene_pipeline_layout;
+    diagnostic_scene_descriptor_sets_ = scene_descriptor_sets;
+    diagnostic_post_pipeline_ = post_pipeline;
+    diagnostic_post_pipeline_layout_ = post_pipeline_layout;
+    diagnostic_post_descriptor_sets_ = post_descriptor_sets;
     diagnostic_pipeline_format_ = surface_format_;
     return true;
 }
@@ -235,6 +278,13 @@ void VulkanPresenter::clearDiagnosticPipeline() noexcept {
     diagnostic_pipeline_ = VK_NULL_HANDLE;
     diagnostic_pipeline_layout_ = VK_NULL_HANDLE;
     diagnostic_descriptor_sets_ = {};
+    diagnostic_scene_targets_ = nullptr;
+    diagnostic_scene_pipeline_ = VK_NULL_HANDLE;
+    diagnostic_scene_pipeline_layout_ = VK_NULL_HANDLE;
+    diagnostic_scene_descriptor_sets_ = {};
+    diagnostic_post_pipeline_ = VK_NULL_HANDLE;
+    diagnostic_post_pipeline_layout_ = VK_NULL_HANDLE;
+    diagnostic_post_descriptor_sets_ = {};
     diagnostic_pipeline_format_ = VK_FORMAT_UNDEFINED;
 }
 
@@ -738,9 +788,16 @@ bool VulkanPresenter::waitForAllPresentFences(std::string& error) {
 
 bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t image_index,
                                   std::string& error) {
-    if (diagnostic_pipeline_ != VK_NULL_HANDLE &&
+    const bool diagnostic_two_pass = diagnostic_scene_targets_ != nullptr;
+    if ((diagnostic_pipeline_ != VK_NULL_HANDLE || diagnostic_two_pass) &&
         diagnostic_pipeline_format_ != surface_format_) {
-        error = "The diagnostic pipeline is incompatible with the recreated swapchain format.";
+        error = "A diagnostic pipeline is incompatible with the recreated swapchain format.";
+        return false;
+    }
+    if (diagnostic_two_pass &&
+        (!diagnostic_scene_targets_->initialized() ||
+         diagnostic_scene_targets_->framebuffer(current_frame_) == VK_NULL_HANDLE)) {
+        error = "The current frame slot has no initialized HDR Scene Render framebuffer.";
         return false;
     }
 
@@ -751,6 +808,43 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
     if (result != VK_SUCCESS) {
         error = vkResultText("vkBeginCommandBuffer", result);
         return false;
+    }
+
+    if (diagnostic_two_pass) {
+        const VkExtent2D scene_extent = diagnostic_scene_targets_->extent();
+        VkClearValue scene_clear{};
+        scene_clear.color.float32[0] = 0.035F;
+        scene_clear.color.float32[1] = 0.012F;
+        scene_clear.color.float32[2] = 0.085F;
+        scene_clear.color.float32[3] = 1.0F;
+
+        VkRenderPassBeginInfo scene_begin{};
+        scene_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        scene_begin.renderPass = diagnostic_scene_targets_->renderPass();
+        scene_begin.framebuffer = diagnostic_scene_targets_->framebuffer(current_frame_);
+        scene_begin.renderArea.offset = {0, 0};
+        scene_begin.renderArea.extent = scene_extent;
+        scene_begin.clearValueCount = 1;
+        scene_begin.pClearValues = &scene_clear;
+
+        vkCmdBeginRenderPass(command_buffer, &scene_begin, VK_SUBPASS_CONTENTS_INLINE);
+        const VkViewport scene_viewport{
+            0.0F, 0.0F, static_cast<float>(scene_extent.width),
+            static_cast<float>(scene_extent.height), 0.0F, 1.0F
+        };
+        const VkRect2D scene_scissor{{0, 0}, scene_extent};
+        const VkDescriptorSet scene_set =
+            diagnostic_scene_descriptor_sets_[current_frame_];
+
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          diagnostic_scene_pipeline_);
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                diagnostic_scene_pipeline_layout_, 0, 1, &scene_set,
+                                0, nullptr);
+        vkCmdSetViewport(command_buffer, 0, 1, &scene_viewport);
+        vkCmdSetScissor(command_buffer, 0, 1, &scene_scissor);
+        vkCmdDraw(command_buffer, 3, 1, 0, 0);
+        vkCmdEndRenderPass(command_buffer);
     }
 
     VkClearValue clear{};
@@ -769,7 +863,24 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
     render_begin.pClearValues = &clear;
 
     vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
-    if (diagnostic_pipeline_ != VK_NULL_HANDLE) {
+    if (diagnostic_two_pass) {
+        const VkViewport post_viewport{
+            0.0F, 0.0F, static_cast<float>(extent_.width),
+            static_cast<float>(extent_.height), 0.0F, 1.0F
+        };
+        const VkRect2D post_scissor{{0, 0}, extent_};
+        const VkDescriptorSet post_set =
+            diagnostic_post_descriptor_sets_[current_frame_];
+
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          diagnostic_post_pipeline_);
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                diagnostic_post_pipeline_layout_, 0, 1, &post_set,
+                                0, nullptr);
+        vkCmdSetViewport(command_buffer, 0, 1, &post_viewport);
+        vkCmdSetScissor(command_buffer, 0, 1, &post_scissor);
+        vkCmdDraw(command_buffer, 3, 1, 0, 0);
+    } else if (diagnostic_pipeline_ != VK_NULL_HANDLE) {
         const VkViewport viewport{
             0.0F, 0.0F, static_cast<float>(extent_.width),
             static_cast<float>(extent_.height), 0.0F, 1.0F
