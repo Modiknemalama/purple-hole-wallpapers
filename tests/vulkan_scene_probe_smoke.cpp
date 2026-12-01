@@ -13,10 +13,13 @@
 #include <charconv>
 #include <chrono>
 #include <cstdint>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <string>
 #include <system_error>
 #include <thread>
+#include <vector>
 
 namespace {
 
@@ -43,6 +46,11 @@ struct Options {
     std::string vertex_spirv;
     std::string fragment_spirv;
     std::string post_fragment_spirv;
+    std::string deflection_lut_path;
+    std::string material_lut_path;
+    std::string timings_csv_path;
+    std::uint32_t scene_scale_percent = 55;
+    std::uint32_t warmup_frames = 120;
 };
 
 bool parseOptions(int argc, char** argv, Options& options) {
@@ -50,7 +58,9 @@ bool parseOptions(int argc, char** argv, Options& options) {
         const std::string argument = argv[i];
         if (argument == "--seconds" || argument == "--output" ||
             argument == "--vert-spv" || argument == "--frag-spv" ||
-            argument == "--post-frag-spv") {
+            argument == "--post-frag-spv" || argument == "--scene-scale" ||
+            argument == "--warmup-frames" || argument == "--deflection-lut" ||
+            argument == "--material-lut" || argument == "--timings-csv") {
             if (++i >= argc || argv[i][0] == '\0') {
                 std::cerr << "Missing value for " << argument << ".\n";
                 return false;
@@ -72,8 +82,31 @@ bool parseOptions(int argc, char** argv, Options& options) {
                 options.vertex_spirv = value;
             } else if (argument == "--frag-spv") {
                 options.fragment_spirv = value;
-            } else {
+            } else if (argument == "--post-frag-spv") {
                 options.post_fragment_spirv = value;
+            } else if (argument == "--scene-scale" || argument == "--warmup-frames") {
+                std::uint32_t parsed_value = 0;
+                const auto parsed =
+                    std::from_chars(value.data(), value.data() + value.size(), parsed_value);
+                if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size()) {
+                    std::cerr << argument << " must be an unsigned integer.\n";
+                    return false;
+                }
+                if (argument == "--scene-scale") {
+                    if (parsed_value < 1U || parsed_value > 100U) {
+                        std::cerr << "--scene-scale must be from 1 through 100.\n";
+                        return false;
+                    }
+                    options.scene_scale_percent = parsed_value;
+                } else {
+                    options.warmup_frames = parsed_value;
+                }
+            } else if (argument == "--deflection-lut") {
+                options.deflection_lut_path = value;
+            } else if (argument == "--material-lut") {
+                options.material_lut_path = value;
+            } else if (argument == "--timings-csv") {
+                options.timings_csv_path = value;
             }
             continue;
         }
@@ -81,12 +114,18 @@ bool parseOptions(int argc, char** argv, Options& options) {
         return false;
     }
 
+    if (options.deflection_lut_path.empty() != options.material_lut_path.empty()) {
+        std::cerr << "Pass both --deflection-lut and --material-lut, or neither.\n";
+        return false;
+    }
     if (options.seconds == 0 || options.vertex_spirv.empty() ||
         options.fragment_spirv.empty() || options.post_fragment_spirv.empty()) {
         std::cerr << "Usage: " << argv[0]
                   << " --seconds 1..300 [--output XRANDR_OUTPUT]"
                      " --vert-spv VERT_SPV --frag-spv SCENE_FRAG_SPV"
-                     " --post-frag-spv POST_FRAG_SPV\n";
+                     " --post-frag-spv POST_FRAG_SPV [--scene-scale 1..100]"
+                     " [--warmup-frames N] [--deflection-lut FILE --material-lut FILE]"
+                     " [--timings-csv FILE]\n";
         return false;
     }
     return true;
