@@ -869,3 +869,24 @@ Do not treat CI compilation as GPU validation. Do not merge this draft PR before
 2. Run the default GPU sweep on the RX 5600 XT with Synchronization Validation enabled; confirm timestamp support, non-empty samples and zero validation warnings/errors.
 3. Repeat with at least three repetitions before choosing the default Scene scale.
 4. Save the Markdown/CSV report and compare deterministic images before making resolution or precision decisions.
+
+
+## 2026-12-01 — Visual A/B: captured-ray disk cutout
+
+### Confirmed source discrepancy
+
+- Legacy `raymarch.frag` accumulates the disk into `col` before capture. The `captured` flag prevents only background and the two artistic ring terms from being added after the loop; it does not erase near-side radiance already accumulated.
+- The analytic Scene shader had returned immediately for `impact <= bCritical`, before its ray-status classifier and disk quadrature. This made the capture disk a hard opaque cut through any foreground disk contribution.
+- The legacy Post has a luminance-aware radial shadow mask; the current diagnostic Post is still tone-map-only. That is a second, separate visual gap.
+
+### Bounded correction
+
+Captured status now integrates the incoming straight ray segment only up to the Euclidean closest point, using the existing radial material LUT, annulus intersections, bounded Gaussian quadrature and Beer–Lambert transfer. It does not sample the background, create an outgoing leg, add the photon-ring accent, or reintroduce gravitational/disk-volume raymarching. This is a near-side approximation; a captured geodesic's actual post-turn path and multiple disk-plane crossings are not represented by the total-deflection LUT.
+
+### Acceptance gate
+
+1. Pass source-level regression tests and production GLSL/SPIR-V validation.
+2. Repeat the real GARG1DLT/GARG1DMT Scene probe on RX 5600 XT with fixed camera/phase and capture only the probe window.
+3. Confirm that near-side disk emission is no longer abruptly cut by the shadow, while pixels with no disk contribution remain black and no background leaks into captured rays.
+4. Compare the central strip against the legacy capture. If it remains incomplete, evaluate a separately bounded captured-ray disk-crossing approximation; do not restore the old gravitational or volumetric raymarch.
+5. Port the legacy luminance-aware shadow mask and enabled Post effects as a separate follow-up after the Scene compositing correction is visually validated.

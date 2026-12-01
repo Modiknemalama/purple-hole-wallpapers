@@ -495,3 +495,14 @@ The feature branch now contains a draft benchmark harness. Read docs/VULKAN_BENC
 - Reports are written to a timestamped /tmp/gargantua-vulkan-bench-* directory.
 
 The harness is diagnostic-only: Scene uses the current analytic probe shader, spatial27 is synthetic, and this is not final-app performance or visual acceptance. At the time this historical checkpoint was written, no target-device benchmark results had yet been collected; the later full sweep and focused three-repeat retest are recorded in the current checkpoint at the top of this file.
+
+
+## Visual A/B checkpoint — 2026-12-01 — captured-ray foreground disk
+
+The user's first RX 5600 XT analytic Scene→HDR→Post capture was compared with the supplied legacy reference. In addition to the smooth disk/ring differences, the analytic shadow boundary visibly cut through the bright disk crossing the black-hole silhouette.
+
+Source-level diagnosis (not a visual guess): legacy `raymarch.frag` retains `col` accumulated before its `r < 1.0` capture event and suppresses only background + artistic ring terms for captured rays. The analytic Scene shader had an early `impact <= bCritical` return before `gargBuildBrokenRay` and disk integration, so captured rays lost all foreground disk radiance. Legacy `post.frag` also has a luminance-aware radial shadow mask; diagnostic `post_probe.frag` is currently only a tone mapper.
+
+The correction now being validated on this branch removes the premature impact return. Status-2 captured rays integrate only the incoming straight leg up to the Euclidean closest point using the existing disk LUT, bounded quadrature and shared transmittance, then return without background/outgoing ray/photon-ring contribution. This preserves the black capture region where no disk is in front while allowing near-side disk light to cross it. This remains an approximation, not a reconstruction of captured Schwarzschild geodesics or repeated disk crossings.
+
+New Python regression coverage checks the captured branch's integration/order contract and the incoming-leg bound. Run the latest Actions check and then repeat the real-LUT Scene probe on RX 5600 XT with the same camera/phase as the legacy capture. Do not mark the visual issue accepted until the new screenshot is reviewed.

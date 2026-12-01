@@ -58,6 +58,13 @@ def select_background_direction(
     return outgoing if ray_status == 1 else incoming
 
 
+def incoming_leg_length(
+    observer: tuple[float, float, float],
+    direction: tuple[float, float, float],
+) -> float:
+    return max(-dot(observer, direction), 0.0)
+
+
 class BackgroundLensingTests(unittest.TestCase):
     def test_positive_bend_moves_ray_toward_black_hole_axis(self) -> None:
         # Observer is on +Z; the ray approaches the hole with a +X offset.
@@ -102,6 +109,38 @@ class BackgroundLensingTests(unittest.TestCase):
         self.assertIn("gargStarfield(normalize(direction), phase) * 0.82", scene)
         self.assertIn("GARG_BACKGROUND_SEED = 7.3", scene)
         self.assertIn("GARG_CLUSTER_CORE", scene)
+
+    def test_captured_rays_keep_near_side_disk_but_not_background(self) -> None:
+        helper = HELPER.read_text(encoding="utf-8")
+        scene = SCENE.read_text(encoding="utf-8")
+        self.assertIn("float gargIncomingLegLength(", helper)
+        self.assertIn(
+            "return max(-dot(observerPosition, rayDirection), 0.0);", helper
+        )
+        self.assertNotIn("if (impact <= bCritical)", scene)
+
+        capture_start = scene.index("if (rayStatus == 2) {")
+        capture_end = scene.index("if (rayStatus == 1) {", capture_start)
+        capture_branch = scene[capture_start:capture_end]
+        self.assertIn("gargIncomingLegLength(observer, rayDirection)", capture_branch)
+        self.assertIn("gargIntegrateDiskLeg(", capture_branch)
+        self.assertIn("capturedRadiance, capturedTransmittance", capture_branch)
+        self.assertIn(
+            "outColor = vec4(max(capturedRadiance, vec3(0.0)), 1.0);",
+            capture_branch,
+        )
+        self.assertNotIn("gargSceneBackground", capture_branch)
+        self.assertNotIn("photonRing", capture_branch)
+
+    def test_incoming_leg_length_stops_at_closest_approach(self) -> None:
+        observer = (0.0, 0.0, 24.0)
+        toward = normalize((0.2, 0.0, -0.98))
+        outward = normalize((0.2, 0.0, 0.98))
+        self.assertGreater(incoming_leg_length(observer, toward), 0.0)
+        self.assertAlmostEqual(
+            incoming_leg_length(observer, toward), -dot(observer, toward), places=12
+        )
+        self.assertEqual(incoming_leg_length(observer, outward), 0.0)
 
 
 if __name__ == "__main__":

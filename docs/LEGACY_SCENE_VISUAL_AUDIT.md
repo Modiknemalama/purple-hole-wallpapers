@@ -177,3 +177,16 @@ The same transmittance is carried through all annulus intervals and both legs of
 The initial audit itself was source inspection only. Subsequent source patches added `gargSelectBackgroundDirection()`, routed the background through the selected bent direction, and ported the active legacy starfield while omitting the disabled nebula/atmosphere contributions. A Python regression module and a CI compile step for the production Scene shader were also added. No build, test, capture or new benchmark has yet been confirmed for the updated head.
 
 Performance evidence already recorded in [Vulkan benchmark results](VULKAN_BENCHMARKS.md) is diagnostic-only: it measures the analytic probe and Post workloads, not a legacy-vs-analytic visual or performance A/B. The main executable is still on the upstream Sokol App/GFX + runtime Slang path, and the diagnostic native Vulkan presenter is not yet attached to the main application lifecycle.
+
+
+## Captured-ray foreground disk compositing — 2026-12-01
+
+The new/legacy screenshot comparison exposed a hard cut through the bright disk at the shadow boundary. Source inspection identified the cause:
+
+- In the legacy `raymarch.frag`, `col` is accumulated while the ray advances. When `r < 1.0`, the shader marks the ray captured and exits the loop, but it does not clear the radiance already accumulated. The final `if (!captured)` block suppresses only the background and the two artistic ring terms.
+- The analytic Scene shader previously returned a near-black color immediately when `impact <= bCritical`. That happened before `gargBuildBrokenRay()` could return status 2 and before the analytic disk integrator ran. Consequently, foreground/near-side disk radiance was discarded for every captured pixel.
+- The legacy Post shader additionally uses a luminance-aware radial shadow mask (`keep` / `shadowMul`) so bright scene pixels are not blindly erased by the shadow mask. The current diagnostic `post_probe.frag` only tone-maps; the full legacy Post look remains a separate porting task. It cannot restore scene radiance that the Scene pass has already discarded.
+
+The analytic path now lets `gargBuildBrokenRay()` classify captured rays, integrates the incoming straight segment up to its Euclidean closest approach with the same disk LUT/quadrature/Beer–Lambert path, then returns without sampling the background, constructing an outgoing leg, or adding the photon-ring accent. This mirrors the legacy compositing contract while keeping the dark capture region and avoiding the old gravitational or disk-volume raymarch.
+
+This is deliberately bounded: the total-deflection LUT does not provide the captured geodesic trajectory, so this first correction preserves only the incoming near-side segment. It does not claim to reproduce repeated near-photon-sphere disk crossings or far-side lensed images. The target-GPU screenshot must confirm whether this is sufficient for the reference's central disk strip.

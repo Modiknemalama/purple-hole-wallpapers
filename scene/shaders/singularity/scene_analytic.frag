@@ -134,12 +134,6 @@ void main() {
     float observerRadius = scene.lutDomain.w;
     float phase = scene.viewportPhase.z;
 
-    float impact = gargImpactParameter(observer, rayDirection, mass);
-    if (impact <= bCritical) {
-        outColor = vec4(0.0015, 0.0007, 0.0030, 1.0);
-        return;
-    }
-
     vec3 turnPoint;
     vec3 outgoingDirection;
     float verifiedImpact;
@@ -149,6 +143,23 @@ void main() {
         epsilon, lowFraction, deflectionLut,
         turnPoint, outgoingDirection, verifiedImpact, deflection
     );
+    if (rayStatus == 2) {
+        // Match the legacy compositing rule: a captured ray keeps disk light
+        // accumulated before capture, but receives no background or photon ring.
+        // The incoming straight leg is the bounded approximation used here;
+        // it does not invent an outgoing path for a captured ray.
+        vec3 capturedRadiance = vec3(0.0);
+        float capturedTransmittance = 1.0;
+        float incomingLength = gargIncomingLegLength(observer, rayDirection);
+        capturedRadiance = gargIntegrateDiskLeg(
+            capturedRadiance, capturedTransmittance, observer, rayDirection,
+            incomingLength, diskMaterialLut, innerRadius, outerRadius,
+            0.10, 0.035, 0.08, 1.0
+        );
+        outColor = vec4(max(capturedRadiance, vec3(0.0)), 1.0);
+        return;
+    }
+
     if (rayStatus == 1) {
         // The LUT is calibrated to the scene's reference uLens=0.9. Keep
         // the fixed critical boundary, and scale only the tabulated bend
@@ -166,7 +177,7 @@ void main() {
     if (rayStatus == 1) {
         // The helper uses a single Euclidean closest-point bend. This is the
         // approved bounded approximation, not an exact Schwarzschild geodesic.
-        float incomingLength = max(-dot(observer, rayDirection), 0.0);
+        float incomingLength = gargIncomingLegLength(observer, rayDirection);
         radiance = gargIntegrateDiskLeg(
             radiance, transmittance, observer, rayDirection, incomingLength,
             diskMaterialLut, innerRadius, outerRadius, 0.10, 0.035,

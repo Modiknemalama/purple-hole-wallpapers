@@ -167,6 +167,15 @@ int gargBuildBrokenRay(
     return 1;
 }
 
+// Length of the incoming straight leg up to its Euclidean closest approach.
+// Captured rays retain this near-side segment so disk radiance accumulated
+// before capture is not discarded. This is a bounded approximation: it does
+// not reconstruct the post-turn captured geodesic or any far-side crossings.
+float gargIncomingLegLength(vec3 observerPosition, vec3 rayDirection)
+{
+    return max(-dot(observerPosition, rayDirection), 0.0);
+}
+
 // Return code: 0 = not a lensing ray, 1 = valid broken ray, 2 = captured.
 // Intersect a finite ray segment p + t*d, 0 <= t <= tMax, with the inside
 // of a vertical cylinder. d need not be normalized.
