@@ -215,11 +215,18 @@ int main(int argc, char** argv) {
         };
         if (!close_enough(deflection_lut.mass, 0.45) ||
             !close_enough(deflection_lut.observer_radius, 24.3090620963) ||
+            !close_enough(deflection_lut.b_critical, 3.0 * 1.7320508075688772 * 0.45) ||
+            !close_enough(deflection_lut.b_split, 6.75) ||
+            !close_enough(deflection_lut.epsilon, 1.0e-4) ||
+            !close_enough(deflection_lut.low_fraction, 0.55) ||
+            !close_enough(material_lut.seed, 7.3) ||
             !close_enough(material_lut.inner_radius, 2.9) ||
             !close_enough(material_lut.outer_radius, 10.8) ||
             !close_enough(material_lut.height_base, 0.10) ||
             !close_enough(material_lut.height_slope, 0.035) ||
-            !close_enough(material_lut.color_mix, 0.08)) {
+            !close_enough(material_lut.color_mix, 0.08) ||
+            !close_enough(material_lut.alpha_scale, 2.2) ||
+            !close_enough(material_lut.max_alpha, 0.95)) {
             std::cerr << "[FAIL] LUT metadata does not match the benchmark shader contract.\n";
             return cleanup(false);
         }
