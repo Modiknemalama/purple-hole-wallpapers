@@ -92,8 +92,8 @@ This is engineering guidance, not legal advice.
 | Python analytic math, material and binary format tests | Passed in PR #5 CI |
 | Native C++ CPU decoders and malformed-file tests | Passed in PR #5 CI |
 | Vulkan LUT uploader C++ compile/link | Passed in PR #5 CI |
-| Actual target-GPU 1D LUT upload with SyncVal | Pending; frame-loop smoke now exercises it |
-| Production Scene Render descriptors/shader and RGBA16F pass | Not implemented |
+| Actual target-GPU 1D LUT upload with SyncVal | Passed: 10 s, 604 frames, 0 validation errors/warnings |
+| Scene Render descriptor ABI and two per-frame sets | Implemented on PR #5; compile + target run pending |
 | Separate Post pass integrated into native app | Not implemented |
 | Complete main application target build in CI | Not implemented |
 | Scene screenshot/A-B/per-pass GPU timings | Pending |
@@ -110,9 +110,9 @@ This is engineering guidance, not legal advice.
 
 ## Next engineering stages
 
-1. Pull PR #5 to the target machine and run the documented 10-second Synchronization Validation frame-loop smoke once. It uploads synthetic deflection/material LUTs before presenting a clear-only frame.
-2. Define the actual fixed Scene Render UBO and descriptor layout; bind both 1D LUT image views and sampler.
-3. Implement a production GLSL 450 fragment entry point using the LUT, bounded broken-ray lensing and tested Gaussian-coordinate disk integration.
+1. The two 1D image uploads passed once on the target RX 5600 XT with Synchronization Validation: 604 presents, 0 errors/warnings.
+2. Complete CI and one target run for the new two-frame UBO/descriptor owner; this code was added after the successful upload test.
+3. Add a diagnostic graphics pipeline that binds set 0 and samples both LUTs, then implement the analytic Scene Render fragment shader.
 4. Add per-frame `RGBA16F` Scene Render targets and a distinct Post pass.
 5. Integrate Xlib/Vulkan owners into the existing application lifecycle, then remove Sokol/Slang/audio and unused universal runtime features in controlled steps.
 6. Add complete main-target build CI and only then run scene screenshots/A-B and per-pass GPU timing.
