@@ -40,7 +40,7 @@ The reported black circle on a blue background is expected from the synthetic pr
 - The two-pass smoke script now compiles and uses this analytic Scene shader rather than the earlier LUT false-color fixture. It still uses synthetic 16-texel LUTs; the output is an early smooth-core image, not final scene acceptance.
 - Procedural grooves, arcs, meteors, holographic sweep, foreground volume and other visual overlays are deliberately not part of this core yet.
 
-**CI status:** run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`. Run #140 is checking the corrected shader. The previous two-pass infrastructure passed run [#133](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46649872763).
+**CI status:** run [#139](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652230173) caught the GLSL reserved identifier `half`; it was renamed to `halfSpan`. Run [#140](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46652887049) was cancelled by subsequent pushes. Current PR-head run [#141](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46653455623) passed all 17 main steps and explicitly compiled/validated `scene_analytic.frag`, `post_probe.frag`, and the two-pass harness.
 
 **Target-GPU boundary:** no user run has yet confirmed RGBA16F allocation, Scene/Post layout transitions, the new Gaussian quadrature, or the analytic output on the RX 5600 XT. The previously accepted LUT upload/descriptor and earlier standalone LUT sampling runs remain separate evidence.
 
@@ -50,7 +50,9 @@ The reported black circle on a blue background is expected from the synthetic pr
 - `vulkan_lut_textures.h/.cpp`: 1D device-local LUT images, staging uploads, image views and shared sampler.
 - `scene_render_ubo.h/.glsl`: five 16-byte `vec4` fields, fixed 80-byte std140 ABI with C++ offset assertions.
 - `vulkan_scene_descriptors.h/.cpp`: set 0 binding 0 per-frame UBO, binding 1 deflection `sampler1D`, binding 2 disk-material `sampler1D`; two sets and two persistently mapped UBOs.
-- `vulkan_scene_probe_pipeline.h/.cpp`: diagnostic-only fullscreen graphics pipeline, separate from the production Scene Render pipeline.
+- `vulkan_scene_probe_pipeline.h/.cpp`: reusable fullscreen graphics-pipeline owner for Scene and Post probe stages.
+- `vulkan_post_descriptors.h/.cpp`: per-frame Post sets and a linear/clamp sampler referencing the same-slot HDR views.
+- `scene/shaders/singularity/analytic_disk_quadrature.glsl` + `scene_analytic.frag`: initial smooth analytic disk core; see the checkpoint above for its math and limitations.
 
 ### CI evidence
 
