@@ -1,3 +1,4 @@
+#include "app/graphics/vulkan/lut_binary.h"
 #include "app/graphics/vulkan/scene_render_ubo.h"
 #include "app/graphics/vulkan/vulkan_context.h"
 #include "app/graphics/vulkan/vulkan_lut_textures.h"
