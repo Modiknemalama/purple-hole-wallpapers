@@ -48,6 +48,7 @@ spirv-val --target-env vulkan1.2 "$build_dir/scene_probe.frag.spv"
   "$repo_root/src/app/graphics/vulkan/vulkan_lut_textures.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_scene_descriptors.cpp" \
   "$repo_root/src/app/graphics/vulkan/vulkan_scene_probe_pipeline.cpp" \
+  "$repo_root/src/app/graphics/vulkan/vulkan_scene_render_targets.cpp" \
   -o "$build_dir/vulkan_scene_probe_smoke" \
   -lX11 -lXrandr -lvulkan
 
