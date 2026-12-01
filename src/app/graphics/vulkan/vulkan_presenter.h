@@ -30,12 +30,18 @@ class VulkanPresenter {
     bool drawFrame(std::uint32_t width, std::uint32_t height, bool& presented,
                    std::string& error);
     void notifyResize(const char* reason = "X11 surface changed") noexcept;
+    bool setDiagnosticPipeline(
+        VkPipeline pipeline, VkPipelineLayout pipeline_layout,
+        const std::array<VkDescriptorSet, kFramesInFlight>& descriptor_sets,
+        std::string& error);
+    void clearDiagnosticPipeline() noexcept;
     void shutdown() noexcept;
 
     std::uint64_t presentedFrameCount() const noexcept { return presented_frames_; }
     std::uint64_t swapchainRecreationCount() const noexcept { return swapchain_recreations_; }
     VkExtent2D extent() const noexcept { return extent_; }
     VkFormat format() const noexcept { return surface_format_; }
+    VkRenderPass renderPass() const noexcept { return render_pass_; }
     bool paused() const noexcept { return paused_; }
 
    private:
@@ -65,6 +71,10 @@ class VulkanPresenter {
     VkFormat surface_format_ = VK_FORMAT_UNDEFINED;
     VkExtent2D extent_{};
     VkRenderPass render_pass_ = VK_NULL_HANDLE;
+    VkPipeline diagnostic_pipeline_ = VK_NULL_HANDLE;          // Borrowed.
+    VkPipelineLayout diagnostic_pipeline_layout_ = VK_NULL_HANDLE;  // Borrowed.
+    std::array<VkDescriptorSet, kFramesInFlight> diagnostic_descriptor_sets_{};
+    VkFormat diagnostic_pipeline_format_ = VK_FORMAT_UNDEFINED;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
     std::array<FrameSlot, kFramesInFlight> frames_{};
     std::vector<VkImage> swapchain_images_;
