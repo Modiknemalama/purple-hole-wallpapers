@@ -26,4 +26,9 @@ fi
   -c "$repo_root/src/app/graphics/vulkan/vulkan_lut_textures.cpp" \
   -o "$build_dir/vulkan_lut_textures.o"
 
-echo "Native Vulkan 1D LUT uploader: compiled."
+"$cxx" -std=c++20 -Wall -Wextra -Wpedantic -Werror \
+  -I"$repo_root/src" \
+  -c "$repo_root/src/app/graphics/vulkan/vulkan_scene_descriptors.cpp" \
+  -o "$build_dir/vulkan_scene_descriptors.o"
+
+echo "Native Vulkan LUT uploader and Scene Render descriptors: compiled."
