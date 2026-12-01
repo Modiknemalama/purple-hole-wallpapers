@@ -911,3 +911,14 @@ The visual source audit produced two corrections:
 2. The two legacy ring Gaussians were defined in physical closest radius, not impact-parameter space. The analytic shader now uses the closed-form Schwarzschild impact-to-outer-turning-radius mapping before evaluating those profiles.
 
 **Still pending:** run the updated real-LUT probe on RX 5600 XT and compare a deterministic capture against the legacy reference. The Post diagnostic remains a simple tone mapper, not the complete legacy Post shader. Do not close the visual acceptance gate or merge PR #5 based on CI alone.
+
+
+## 2026-12-01 — Lower front/back ring merge: source-derived diagnosis
+
+The user's cropped capture shows the upper/back arc separated but the lower bright structures blending into a broad cyan-violet bridge. The uploaded image is in a separate repository and does not encode the code SHA that rendered it.
+
+The strongest measurable scene-shape difference is disk thickness: legacy `diskSample()` samples the `y=0` crossing, while its volume branch is disabled at the default `uThick=0.01` because the guard is strict `>0.01`. The analytic disk uses a Gaussian volume with `H(r)=0.10+0.035r`, yielding FWHM approximately 0.284–0.673 scene units across radii 2.9–10.8. This preserves normal-incidence integrated opacity through LUT calibration but not the same edge-on image shape.
+
+The second likely cause is the two-segment broken-ray approximation: although disk intervals and transmittance are correctly ordered, a single Euclidean closest-point turn does not recover the true curved orbit and disk-crossing positions near the photon sphere. The artistic ring Gaussians may further fill the gap; their exact Schwarzschild turning-radius mapping is not guaranteed to reproduce the legacy ODE's `minR`.
+
+Next GPU A/B must isolate, in order: (1) current versus thinner Gaussian H with LUT metadata and shader call-site changed consistently; (2) ring accents disabled/enabled at fixed H; (3) lower-pixel intersection/path comparison if the merge persists. Keep camera/phase/scale/Post fixed. Do not restore the old gravitational or disk-volume raymarch.

@@ -528,3 +528,12 @@ Latest code-bearing commit: `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b` (`fix: ma
 ### Next acceptance gate
 
 Pull the latest branch locally and rerun `tools/test_vulkan_scene_probe.sh` on the RX 5600 XT with the same real `GARG1DLT/GARG1DMT` files, camera, phase and 100% Scene scale. Capture the probe window only. Review whether the foreground disk now crosses the silhouette without background leaking into captured rays, and whether both ring lobes match the legacy reference. CI success is compile/test evidence only; visual acceptance remains pending. PR #5 remains Draft and unmerged.
+
+
+## Latest user crop — lower front/back merge
+
+The user uploaded a cropped black-hole image to the separate repository `Modiknemalama/Gargantua-Delta9`: [`test-screen/уже обрезан.jpeg`](https://github.com/Modiknemalama/Gargantua-Delta9/blob/main/test-screen/%D1%83%D0%B6%D0%B5%20%D0%BE%D0%B1%D1%80%D0%B5%D0%B7%D0%B0%D0%BD.jpeg), commit `72f576e5a2373d929b09929c0c78e666d22da48c`. The image commit does not identify the renderer code SHA that produced it.
+
+Observed: the upper/back arc is comparatively distinct, while the lower bright structures merge into a broad cyan-violet bridge. Code comparison found a major shape mismatch: legacy `diskSample()` evaluates the thin `y=0` plane crossing; its volume branch is disabled by `uThick=0.01` with a strict `>0.01` guard. The analytic path instead uses a Gaussian volume `H=0.10+0.035r`, equivalent to FWHM about 0.284–0.673 scene units over the disk. Its LUT preserves normal-incidence integrated alpha, not the thin sheet's edge-on projected shape. The two-segment broken-ray path is also an approximation near the photon sphere; the radial glow is a third possible contributor.
+
+Next: controlled GPU A/B, changing one factor at a time (thin H with matching LUT metadata + shader H; then ring-glow off/on; then path-intersection diagnostics if needed). Do not combine changes or restore the legacy raymarch. See the latest section in `docs/LEGACY_SCENE_VISUAL_AUDIT.md`.

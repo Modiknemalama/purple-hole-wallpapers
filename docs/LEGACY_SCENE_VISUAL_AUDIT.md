@@ -213,3 +213,31 @@ then applies the legacy two Gaussian radius profiles and amplitudes only to esca
 The captured-ray foreground-disk and turning-radius ring corrections are in code HEAD `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b`. GitHub Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781) passed, including production Scene shader compilation/SPIR-V validation and the Scene→HDR→Post probe build. This confirms source/build contracts only. A new RX 5600 XT real-LUT screenshot is still required to accept the visual correction.
 
 The first correction preserves only the captured ray's incoming disk leg up to its Euclidean closest point; it is not an exact captured geodesic. The second applies both legacy ring Gaussian profiles in the Schwarzschild outer turning-radius coordinate. The diagnostic Post still omits the legacy luminance-aware shadow mask and other enabled post effects.
+
+
+## Cropped black-hole capture — lower near/far ring merge — 2026-12-01
+
+Reference capture supplied by the user: [`test-screen/уже обрезан.jpeg`](https://github.com/Modiknemalama/Gargantua-Delta9/blob/main/test-screen/%D1%83%D0%B6%D0%B5%20%D0%BE%D0%B1%D1%80%D0%B5%D0%B7%D0%B0%D0%BD.jpeg), added in `Modiknemalama/Gargantua-Delta9` commit `72f576e5a2373d929b09929c0c78e666d22da48c`. The image is a separate-repository asset; its commit does not identify which `purple-hole-wallpapers` shader HEAD produced it.
+
+### Visual observation
+
+The top/back arc remains relatively narrow and separated. On the lower side, the two luminous structures lose their dark gap and blend into a broad cyan-violet bridge. The diagonal disk band also remains bright across the center. This is a geometric/compositing separation issue, not just an overall exposure difference.
+
+### Source comparison: facts
+
+1. **Legacy disk is a plane-crossing surface, not the current Gaussian volume.** In `raymarch.frag`, `diskSample(hp,...)` is called when `p.y*prev.y < 0` and evaluates one intersection at `hp.y=0`. The separate volume branch is guarded by `uThick > 0.01`, while the checked-in material sets `uThick=0.01`; it is therefore disabled. The reference does not use a finite Gaussian disk thickness through that branch.
+2. **The analytic core has a finite Gaussian scale height.** The current Scene call sites and material LUT profile use `H(r)=0.10+0.035r`: H=0.2015 at r=2.9 and H=0.478 at r=10.8. For `exp(-1.4*y²/H²)`, the full width at half maximum is `2*sqrt(ln(2)/1.4)*H ≈ 1.407H`, i.e. about 0.284–0.673 scene units across the annulus. The LUT generator converts legacy mean surface alpha into an equivalent Gaussian volume extinction, preserving the normal-incidence integrated optical depth, but that does not make its projected edge-on shape identical to the zero-thickness plane sample.
+3. **The analytic path is only a two-segment broken ray.** `gargBuildBrokenRay()` keeps the incoming Euclidean straight segment to its closest point and rotates one outgoing straight segment by the total LUT deflection. Each leg can intersect the annulus in up to two intervals, and the code correctly carries one front-to-back transmittance through the ordered intervals/legs. However, the two straight segments do not reproduce the continuous high-curvature orbit or its exact disk-plane crossing locations near the photon sphere. Correct interval ordering cannot compensate for an incorrect path geometry.
+4. **The legacy `minR` ring profiles are artistic terms on a different path model.** The old shader derives `minR` from its own numerical acceleration loop. Mapping the impact parameter to an exact Schwarzschild turning radius is mathematically exact for that Schwarzschild model, but it is not guaranteed to reproduce the legacy loop's `minR`; the earlier weak-field mass match does not establish full trajectory equivalence. The two radial Gaussians also overlap by construction and are added after Scene radiance, so they can reinforce a bridge rather than encode separate front/back surfaces.
+
+### Likely explanation and confidence
+
+The finite Gaussian scale height is the strongest directly measurable difference from the reference and is a plausible contributor to the lower merge. The single-turn broken-ray geometry is a second, independent likely cause of incorrect placement/overlap of the front and back disk images. The radial ring glow can amplify the merge. The screenshot alone cannot identify the relative contribution of these three effects, and it is not currently tied to a confirmed renderer commit.
+
+### Controlled next experiments (do not change all three together)
+
+1. Hold camera, phase, LUT impact profile, Scene scale and Post fixed. Render a baseline with current H, then a thin-profile variant with both generator metadata and Scene call-site H reduced by the same factor. Compare lower-arc gap width and total disk optical depth. Do not change only the LUT generator: the integrator's H must match the profile's H.
+2. With the chosen H fixed, render the same frame with both artistic ring Gaussian additions disabled, then enabled. This isolates halo overlap from disk-volume overlap.
+3. If the merge remains with a thin profile and ring accents disabled, inspect actual incoming/outgoing annulus intersection coordinates for the lower pixels against the legacy continuous orbit. The next geometry fix should approximate the curved path near periapsis or use a bounded precomputed trajectory profile; do not restore the full 80-step raymarch or the old disk-volume march.
+
+No visual fix is accepted from source inspection alone. Preserve the current branch and A/B reference; keep the two-pass HDR→Post boundary and no-raymarch constraint.

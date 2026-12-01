@@ -345,3 +345,12 @@ The user's supplied analytic/legacy screenshots exposed a central foreground-dis
 The same comparison found that the analytic photon-ring Gaussian used `impact - 1.28*bCritical`, while the legacy profiles use minimum physical radius centered at 1.45 and 1.28. A closed-form Schwarzschild turning-radius inversion now maps impact to the proper radial coordinate before evaluating both profiles. Python tests cover the critical-radius and 1.45 round-trip cases.
 
 The code-bearing commit `37b56cb0a5f62eed725e7365a5a2a2c0619a2d5b` passed Actions run [#46720572781](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46720572781), including production Scene shader SPIR-V validation and the native two-pass probe build. The supplied screenshot remains the pre-fix visual result; a fresh real-LUT capture on RX 5600 XT is required before judging whether the correction matches the reference. The total-deflection LUT/broken-ray trajectory remains approximate, and complete legacy Post/shadow-mask port is outstanding.
+
+
+## Lower front/back ring merge — 2026-12-01
+
+The uploaded crop shows the back/top arc separated more clearly than the lower structures. Source inspection identifies three independent candidates: (1) the new finite Gaussian scale height, unlike the legacy thin `y=0` surface sample; (2) a single-turn broken-ray geometry that cannot reproduce exact high-curvature disk crossings; (3) overlapping post-composited radial glow terms.
+
+The default H profile gives FWHM `≈1.407H`, or 0.284–0.673 scene units from inner to outer disk. The legacy `uThick>0.01` volume branch is disabled at `uThick=0.01`; the base disk is instead sampled at a plane crossing. Matching the vertical integrated alpha in GARG1DMT does not guarantee matching the edge-on projected image.
+
+Next validation: deterministic GPU A/B with current/thin H (generator and Scene integrator parameters kept in sync), then ring terms off/on at fixed H, then inspect lower-pixel incoming/outgoing intervals versus the legacy curved orbit. No source fix is accepted until the new GPU images are compared; don't restore the old raymarch.
