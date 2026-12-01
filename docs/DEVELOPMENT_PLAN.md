@@ -1,27 +1,15 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-12-01 — RandR resize исправлен и подтверждён на целевой машине
+## 2026-12-01 — Resize и визуальная непрерывность подтверждены; Validation Layers установлены
 
-Текущая рабочая ветка пользователя обновлена до source/documentation checkpoint `81a9bc19aabf485177750d8896ace0a877425b9c`.
+Рабочая ветка пользователя обновлена до документационного checkpoint `dbc023b94f6d624d6fb8b5609fcdde1bef6a7bde`.
 
-### Подтверждённая причина и исправление
+### Подтверждённый live Vulkan результат
 
-Первый live resize тест обнаружил гонку: обработчик RandR заранее копировал новую геометрию выхода в `XlibPlatform::width()/height()`, хотя `XMoveResizeWindow()` асинхронен и фактический размер окна ещё не был подтверждён через `ConfigureNotify`. Smoke harness также помечал swapchain dirty уже по `OutputChanged`, в момент когда Vulkan surface `currentExtent` ещё имел старый размер.
-
-Исправление опубликовано в source commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`:
-- геометрия активного RandR output отделена от фактического размера X11 client window;
-- `width()/height()` обновляются только при фактическом `ConfigureNotify`;
-- событие `OutputChanged` просит X-сервер переместить/изменить окно, но не запускает swapchain recreation напрямую;
-- smoke harness отдельно считает `X11 window resize events` и `XRandR output geometry events`.
-
-### Повторная проверка пользователя — успешно
-
-На Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10), во время 60-секундного smoke test пользователь переключил разрешение:
+На Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10) пользователь выполнил 60-секундный frame-loop test с реальными изменениями режима:
 `1920×1080 → 1680×1050 → 1920×1080`.
 
-Лог зафиксировал:
-- один реальный переход окна к `1680×1050`, после которого создан swapchain ровно `1680×1050`;
-- один реальный переход окна к `1920×1080`, после которого создан swapchain ровно `1920×1080`;
+Лог:
 - `Presented frames: 3587`;
 - `Swapchain recreations: 2`;
 - `X11 window resize events: 2`;
@@ -29,18 +17,31 @@
 - `Final swapchain extent: 1920x1080`;
 - `Vulkan continuous frame-loop smoke test: passed`.
 
-Это закрывает ранее обнаруженную гонку и подтверждает ровно одно пересоздание swapchain на каждый фактический resize в проверенном сценарии. Первый запуск до исправления (3593 presents / 20 recreations) сохранён как историческое свидетельство дефекта, а не как принятый результат.
+Swapchain был один раз создан на 1680×1050 и один раз восстановлен на 1920×1080. Повторных пересозданий со старым размером не было. Пользователь отдельно подтвердил, что тёмно-фиолетовый кадр оставался визуально видимым во время обоих переключений и до конца теста.
+
+### Validation Layers
+
+Пользователь установил пакет Ubuntu Noble:
+- package: `vulkan-validationlayers`;
+- version: `1.3.275.0-1`;
+- источник apt: `noble/universe`.
+
+`VulkanContext` уже автоматически включает `VK_LAYER_KHRONOS_validation`, если слой найден. Однако базовый слой не означает, что synchronization validation включена: её нужно активировать отдельно через настройку validation layer. Следующий тест должен проверить, что в логах есть подтверждение включения слоя и нет validation/synchronization ошибок.
+
+Пакет установлен, но пользователь ещё не прислал `vulkaninfo` с перечнем device extensions/features. Поддержка `VK_KHR_swapchain_maintenance1` или `VK_EXT_swapchain_maintenance1` пока не подтверждена на RADV NAVI10.
 
 ### CI
 
-GitHub Actions для commit `81a9bc19aabf485177750d8896ace0a877425b9c`: run `46615957328`, conclusion `success`. Успешно завершены static analysis, Python reference math tests, analytic GLSL/SPIR-V validation, Xlib platform tests и compile smoke tests Vulkan bootstrap / one-shot present / continuous frame loop. CI компиляция не заменяет live test на RX 5600 XT; live resize test выше выполнен пользователем на целевой машине.
+GitHub Actions для source/doc checkpoint `81a9bc1`: run `46615957328`, conclusion `success`. Успешны static analysis, Python reference math tests, analytic GLSL/SPIR-V validation, Xlib tests и компиляция Vulkan bootstrap / one-shot present / continuous frame-loop smoke tests.
 
-### Что ещё не подтверждено и следующий этап
+### Следующий этап
 
-- Пользовательский лог не сообщает, оставался ли тёмно-фиолетовый кадр визуально видимым на протяжении всего 60-секундного интервала и во время двух изменений режима. Попросить явное визуальное подтверждение.
-- `VK_LAYER_KHRONOS_validation` не установлен/не включён на целевой машине. Следующий технический шаг — определить подходящий validation-layer package для Linux Mint 22.3/Ubuntu 24.04 base, установить только при согласии/выполнении пользователем, включить слой в smoke test и прогнать synchronization validation.
-- Отдельно решить retirement presentation resources: `VK_EXT/KHR_swapchain_maintenance1` present fences, если extension/feature поддерживается, либо строго обоснованная Vulkan 1.2 deferred-retirement стратегия. Не считать `vkDeviceWaitIdle` формальным подтверждением завершения всех presentation-engine операций.
-- До закрытия validation/lifetime вопросов держать renderer clear-only; пока не добавлять HDR targets и Scene Render/Post.
+1. Запустить frame-loop с включённой synchronization validation и проверить полный лог. Первая цель — ошибки semaphore/fence, submit/present ordering, resource lifetime.
+2. Получить из `vulkaninfo` точный список device extensions и features для maintenance1; выбрать KHR variant, если он рекламируется, иначе EXT variant, если он поддержан и его зависимости удовлетворены.
+3. Реализовать явные present fences и корректный retirement старого swapchain, если maintenance1 доступен. Иначе разработать Vulkan 1.2 fallback, не полагающийся на неподтверждённое предположение о `vkDeviceWaitIdle`.
+4. После чистого validation run и исправления lifetime/synchronization рисков перейти к per-frame RGBA16F Scene Render targets и отдельному Post pass.
+
+До этого момента renderer остаётся clear-only. Не подключать analytic scene shaders и не добавлять HDR pipeline преждевременно.
 
 ## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 

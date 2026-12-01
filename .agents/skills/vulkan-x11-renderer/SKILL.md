@@ -65,21 +65,16 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 
 ## Current continuous-presenter checkpoint — 2026-12-01
 
-- One-shot dark-purple frame was visually confirmed on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running. Uninterrupted visual visibility throughout the full-duration tests has not yet been explicitly confirmed.
-- On 2026-11-30, fixed-extent clear/present tests passed for 30 and 60 seconds: 1804 and 3605 accepted present operations, zero swapchain recreations. These rates characterize only the clear-only smoke test.
-- On 2026-12-01, a real mode change was tested before the fix: 1920×1080 → 1680×1050 → 1920×1080 resulted in 3593 accepted presents, 20 swapchain recreations and final extent 1920×1080. This exposed a race, not an accepted resize result.
-- Root cause and source fix: RandR geometry was incorrectly used as the current client-window extent before asynchronous `XMoveResizeWindow()` completed. Commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263` separates output geometry from actual window size; only `ConfigureNotify` updates `width()/height()` and triggers swapchain recreation.
-- The user's patched 60-second retest switched 1920×1080 → 1680×1050 → 1920×1080 and passed: 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR output geometry events, final extent 1920×1080. The log showed swapchain ready at each actual extent with no stale-extent recreate loop.
+- One-shot dark-purple frame was visually confirmed on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
+- Fixed-extent clear/present tests passed for 30 and 60 seconds: 1804 and 3605 accepted present operations. These rates characterize only the clear-only smoke test.
+- The RandR resize race was fixed in commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`: output geometry is separate from actual window extent; only the real changed `ConfigureNotify` triggers swapchain recreation.
+- User's patched 60-second retest switched 1920×1080 → 1680×1050 → 1920×1080 and passed: 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR output geometry events, final extent 1920×1080. User explicitly confirmed the dark-purple frame remained visible continuously during both mode changes and until test completion.
 - GitHub Actions for checkpoint `81a9bc1`: run `46615957328`, success. Static analysis, Python reference tests, analytic GLSL/SPIR-V validation, Xlib tests and Vulkan smoke-test compilations passed.
-- Validation layer `VK_LAYER_KHRONOS_validation` is not installed/enabled on the target workstation.
-- Keep two frame slots and per-swapchain-image present-wait semaphores; track image fences by acquired image index.
-- Reset the frame fence only after successful acquisition and immediately before submission.
-- Image acquisition uses a bounded 100 ms timeout so the X11 event loop can process minimize, resize and close events.
-- Re-query surface support on recreation; create replacement with `oldSwapchain`; rebuild image-count-dependent resources.
-- Zero-sized extent pauses acquisition. RandR and ConfigureNotify are separate; only a changed actual window ConfigureNotify requests swapchain recreation.
-- No queue/device idle in the steady-state loop. The current base Vulkan 1.2 retirement fallback uses `vkDeviceWaitIdle` only during recreation/shutdown.
-- `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled yet. Do not treat the current idle fallback as a formally explicit presentation-engine completion signal; add the feature path or a justified deferred-retirement strategy before declaring present-resource retirement complete.
-- Next: confirm uninterrupted visual visibility; enable Vulkan validation/synchronization validation on the target workstation; resolve presentation-resource retirement. Keep the renderer clear-only until these items are complete; do not add RGBA16F or Scene Render/Post yet.
+- User installed `vulkan-validationlayers` `1.3.275.0-1` from Ubuntu Noble Universe.
+- `VulkanContext` already auto-enables `VK_LAYER_KHRONOS_validation` when it is present. Synchronization validation still needs to be explicitly enabled and tested. For the installed 1.3.275 layer, use `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; do not assume the newer `VK_LAYER_VALIDATE_SYNC` alias is available.
+- Device support for `VK_KHR_swapchain_maintenance1` or `VK_EXT_swapchain_maintenance1` and its `swapchainMaintenance1` feature is still unverified.
+- Continue with SyncVal run, then inspect maintenance1 device extension/feature. Implement present fences for correct presentation resource retirement where supported; otherwise document a correct Vulkan 1.2 fallback.
+- Keep the renderer clear-only until validation and present-resource lifetime are resolved; do not add RGBA16F or Scene Render/Post yet.
 
 ## Keep the implementation small
 
