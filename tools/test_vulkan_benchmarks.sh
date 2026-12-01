@@ -5,6 +5,11 @@ repo_root="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 bash -n "$repo_root/tools/run_vulkan_benchmarks.sh"
 bash -n "$repo_root/tools/vulkan_benchmark_profile.env"
 python3 -m py_compile "$repo_root/tools/summarize_vulkan_benchmarks.py"
+grep -Fq "xmake validate-shaders" "$repo_root/tools/run_vulkan_benchmarks.sh"
+if grep -Fq "xmake -y validate-shaders" "$repo_root/tools/run_vulkan_benchmarks.sh"; then
+  echo "Benchmark runner must invoke xmake tasks without the -y target prefix." >&2
+  exit 1
+fi
 
 tmp_dir="$(mktemp -d /tmp/gargantua-bench-report-test.XXXXXX)"
 trap 'rm -rf "$tmp_dir"' EXIT

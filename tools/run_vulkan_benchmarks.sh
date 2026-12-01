@@ -133,7 +133,7 @@ run_test_suite() {
   if command -v xmake >/dev/null 2>&1; then
     echo
     echo "=== xmake shader validation ==="
-    xmake -y validate-shaders
+    xmake validate-shaders
     if command -v cppcheck >/dev/null 2>&1; then
       echo
       echo "=== xmake static analysis ==="
