@@ -65,16 +65,16 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 
 ## Current continuous-presenter checkpoint — 2026-12-01
 
-- One-shot dark-purple frame was visually confirmed on the target AMD Radeon RX 5600 XT with Cinnamon/X11 and Nemo Desktop running.
-- Fixed-extent clear/present tests passed for 30 and 60 seconds: 1804 and 3605 accepted present operations. These rates characterize only the clear-only smoke test.
-- The RandR resize race was fixed in commit `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`: output geometry is separate from actual window extent; only the real changed `ConfigureNotify` triggers swapchain recreation.
-- User's patched 60-second retest switched 1920×1080 → 1680×1050 → 1920×1080 and passed: 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR output geometry events, final extent 1920×1080. User explicitly confirmed the dark-purple frame remained visible continuously during both mode changes and until test completion.
-- GitHub Actions for checkpoint `81a9bc1`: run `46615957328`, success. Static analysis, Python reference tests, analytic GLSL/SPIR-V validation, Xlib tests and Vulkan smoke-test compilations passed.
-- User installed `vulkan-validationlayers` `1.3.275.0-1` from Ubuntu Noble Universe.
-- `VulkanContext` already auto-enables `VK_LAYER_KHRONOS_validation` when it is present. Synchronization validation still needs to be explicitly enabled and tested. For the installed 1.3.275 layer, use `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; do not assume the newer `VK_LAYER_VALIDATE_SYNC` alias is available.
-- Device support for `VK_KHR_swapchain_maintenance1` or `VK_EXT_swapchain_maintenance1` and its `swapchainMaintenance1` feature is still unverified.
-- Continue with SyncVal run, then inspect maintenance1 device extension/feature. Implement present fences for correct presentation resource retirement where supported; otherwise document a correct Vulkan 1.2 fallback.
-- Keep the renderer clear-only until validation and present-resource lifetime are resolved; do not add RGBA16F or Scene Render/Post yet.
+- One-shot dark-purple frame was visually confirmed. During the genuine 60-second resize run, the user confirmed the frame stayed visible throughout both mode changes and until test completion.
+- Genuine resize test passed after X11 race fix: 1920×1080 → 1680×1050 → 1920×1080; 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR geometry events, final 1920×1080.
+- User installed `vulkan-validationlayers` 1.3.275.0. SyncVal was enabled by `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; layer confirmed enabled.
+- Initial SyncVal run reported repeated `SYNC-HAZARD-WRITE-AFTER-READ` on swapchain image layout transition following acquire. Root cause: incoming render pass external dependency had `srcStageMask=TOP_OF_PIPE`, while acquire semaphore wait stage was `COLOR_ATTACHMENT_OUTPUT`.
+- Source commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2` aligns the external subpass dependency stage masks to `COLOR_ATTACHMENT_OUTPUT`, matching Khronos swapchain acquire/present synchronization examples.
+- Source commit `fa344a283b779132826b3b0188f4a941a4061946` counts validation warnings/errors and makes frame-loop smoke test fail if any validation errors are reported. This avoids success exit codes with SyncVal errors.
+- Both source commits require target-device compile-only and SyncVal retest; do not mark the hazard fixed until the user gets `Vulkan validation errors: 0`.
+- RX 5600 XT / RADV Mesa 25.2.8 advertises instance `VK_EXT_surface_maintenance1`, device `VK_EXT_swapchain_maintenance1` and feature `swapchainMaintenance1 = true`.
+- Implement the EXT present-fence feature path next. Present fences guarantee associated presentation resources / wait semaphore payloads are safe to recycle or destroy; they do not necessarily wait for actual scanout completion.
+- Current renderer remains clear-only. Keep two frames in flight and image-indexed present semaphores; don't add HDR targets or Scene Render/Post until SyncVal and present-resource retirement are resolved.
 
 ## Keep the implementation small
 

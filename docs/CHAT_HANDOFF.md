@@ -1,59 +1,64 @@
 # CHAT HANDOFF — Purple Hole Wallpapers
 
-## Current verified checkpoint — 2026-12-01
+## Current checkpoint — 2026-12-01
 
 - Branch: `integration/upstream-azpepoze-dbc43d6`.
-- User pulled through documentation checkpoint `dbc023b94f6d624d6fb8b5609fcdde1bef6a7bde`.
-- Target workstation: Linux Mint 22.3 Cinnamon/X11, display `:0`, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10). Driver reports Vulkan API 1.4.318; application requests Vulkan 1.2.
-- Source fix for the RandR/X11 resize race: `158e4f4d96d3fb5e8e3d6dacfeb4fce500d72263`.
-- User ran compile-only `bash tools/test_vulkan_frame_loop.sh`: passed.
-- User ran the 60-second live harness while switching `1920×1080 → 1680×1050 → 1920×1080`.
-- Live results: 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR output geometry events, final swapchain extent 1920×1080; harness passed.
-- The user explicitly confirmed that the dark-purple frame remained visible throughout the full test, including both resolution changes.
-- GitHub Actions for source/doc checkpoint `81a9bc1`: run `46615957328`, conclusion `success`. Static analysis, Python tests, GLSL/SPIR-V validation, Xlib tests, and Vulkan smoke-test compilation passed.
-- User installed `vulkan-validationlayers` version `1.3.275.0-1` from Ubuntu Noble Universe. The application context already auto-enables `VK_LAYER_KHRONOS_validation` if enumerated.
-- Synchronization validation has NOT yet been confirmed enabled or run.
-- Device extension/feature support for `VK_KHR_swapchain_maintenance1` / `VK_EXT_swapchain_maintenance1` is not yet known; obtain it from `vulkaninfo`.
+- User pulled through documentation checkpoint `69207c64fbc378cee203cb6e994f7c8ff6c48bd6`; current source fixes are published after that point and still need pull/retest.
+- Target: Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10), Mesa 25.2.8; application requests Vulkan 1.2.
+- The genuine resize path is verified: 1920×1080 → 1680×1050 → 1920×1080, 3587 accepted presents, exactly 2 swapchain recreations, 2 X11 window resize events, 2 RandR geometry events, final 1920×1080. User explicitly confirmed the purple frame stayed visible throughout.
+- User installed `vulkan-validationlayers` 1.3.275.0. SyncVal was enabled with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`; layer enablement was confirmed.
+- First SyncVal run produced repeated `SYNC-HAZARD-WRITE-AFTER-READ` at render-pass initial layout transition after WSI image acquire. Harness still printed passed because it previously ignored validation callback counts.
+- Source fix `a0f9382308b97dc0d093ddb6a4801e4b6f468de2`: align external render-pass subpass dependency stages to `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`, matching the acquire semaphore wait stage.
+- Source fix `fa344a283b779132826b3b0188f4a941a4061946`: count validation warnings/errors in VulkanContext and return failure from the smoke harness when validation errors are non-zero.
+- Neither source fix has yet been pulled/retested by the user. CI result for the latest source commit must be checked before claiming compile success.
+- `vulkaninfo` confirms instance `VK_EXT_surface_maintenance1` revision 1, AMD device `VK_EXT_swapchain_maintenance1` revision 1 and `swapchainMaintenance1 = true`. llvmpipe also reports support, but physical-device scoring chooses the RX 5600 XT.
+- Present-fence semantics: signal means associated present-operation resources/wait-semaphore payloads can be safely recycled/destroyed; it does not necessarily mean physical presentation/scanout has finished.
 
-## Current implementation — continuous presenter
+## Current implementation
 
-- Two frame slots, per-slot command buffers/acquire semaphores/fences, image-indexed present semaphores, image-in-flight fence map, swapchain recreation, zero-extent pause, bounded 100 ms acquire polling.
-- XRandR output geometry and actual X11 client-window dimensions are separate. Window dimensions update only on `ConfigureNotify`.
-- RandR `OutputChanged` triggers `XMoveResizeWindow()`; only the subsequent changed `ConfigureNotify` requests swapchain recreation.
-- A real 1920×1080 → 1680×1050 → 1920×1080 test passed with exactly 2 recreations and uninterrupted visible purple output.
-- No queue/device idle in the steady-state loop. Controlled recreation/shutdown still uses `vkDeviceWaitIdle`.
-- Known lifetime limitation: `VK_EXT/KHR_swapchain_maintenance1` present fences are not enabled. Device idle is not a formal proof that every presentation-engine operation has completed.
+- Direct Vulkan 1.2 Xlib presenter, two frame slots and one render-finished semaphore per swapchain image.
+- RandR geometry and actual X11 client-window dimensions are separate; only real changed ConfigureNotify triggers recreation.
+- Clear-only swapchain render pass. No HDR, descriptor sets, offscreen targets or Scene Render/Post yet.
+- No `VK_EXT_swapchain_maintenance1` enabled in code yet.
+- No queue/device idle in steady-state loop; recreation/shutdown still currently use `vkDeviceWaitIdle`. This is not sufficient proof by itself for present-resource lifetime.
 
 ## Next local verification
 
-### 1. Verify loader/device information and maintenance1 support
-
-Run:
-
-```bash
-vulkaninfo --summary
-vulkaninfo 2>/dev/null | grep -E 'deviceName|driverInfo|apiVersion|VK_(EXT|KHR)_swapchain_maintenance1|swapchainMaintenance1'
-```
-
-Paste the output. Device extension and the `swapchainMaintenance1 = true` feature are separate requirements; an extension name alone is not sufficient.
-
-### 2. Run Synchronization Validation
-
-The installed package is version 1.3.275.0. Use the legacy validation-feature environment setting supported by that generation of Khronos layers (the newer `VK_LAYER_VALIDATE_SYNC` alias may not exist in this package):
+Pull the two source changes and the latest handoff:
 
 ```bash
 cd ~/src/purple-hole-wallpapers
+git pull --ff-only
+bash tools/test_vulkan_frame_loop.sh
+```
+
+Run static-extent SyncVal first:
+
+```bash
 VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT \
   bash tools/test_vulkan_frame_loop.sh --seconds 30 --output HDMI-A-0
 ```
 
-The smoke harness requests validation, and `VulkanContext` enables `VK_LAYER_KHRONOS_validation` when it is present. Expect a line confirming the layer enabled. Capture the full output, especially every `[Vulkan][ERROR]` or `[Vulkan][WARNING]` entry. If it reports that no validation layer is enabled, inspect `vulkaninfo --summary` and the installed layer manifest before proceeding.
+New harness prints:
+- `Vulkan validation errors: N`;
+- `Vulkan validation warnings: N`.
 
-### 3. Resolve presentation-resource retirement
+It exits non-zero if validation errors are non-zero. Require `Vulkan validation errors: 0`. Review warnings separately; include the first and last unique warning/error messages if any remain.
 
-Check device extension and feature support. If maintenance1 is supported, enable the matching device extension/feature and associate a present fence with each `vkQueuePresentKHR` operation; wait for those fences before destroying/recycling present semaphores and old swapchain-dependent resources. The current `vkDeviceWaitIdle` fallback is not a formal presentation-engine completion signal.
+After a clean static run, repeat the 60-second resize test with the same environment variable and mode changes:
+`1920×1080 → 1680×1050 → 1920×1080`. Require exactly 2 swapchain recreations, final extent 1920×1080 and 0 validation errors.
 
-Only after synchronization validation and present-resource lifetime are clean should we add per-frame RGBA16F Scene Render targets and the separate post pass. Keep the approved analytic-lensing/disk route; do not restore runtime raymarching for disk thickness.
+Then implement `VK_EXT_swapchain_maintenance1` support. Required wiring:
+- enable instance `VK_EXT_surface_maintenance1` dependency where exposed;
+- query device extension and `VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT`;
+- enable `VK_EXT_swapchain_maintenance1` and `swapchainMaintenance1`;
+- attach `VkSwapchainPresentFenceInfoEXT` to each `VkPresentInfoKHR`;
+- wait for the corresponding present fences before reusing present wait semaphores and before destroying old swapchain-dependent resources;
+- validation-test shutdown and repeated resize.
+
+A present fence means the presentation operation's referenced resources/semaphore payloads can be safely recycled/destroyed; don't describe it as a guaranteed physical scanout completion signal.
+
+Only after SyncVal and present-resource lifetime are clean should we add per-frame RGBA16F Scene Render targets and separate Post pass. Retain the approved analytic-lensing/disk route; do not restore runtime raymarching for disk thickness.
 
 ## Project goal
 

@@ -1,47 +1,62 @@
 # План разработки Purple Hole Wallpapers
 
-## 2026-12-01 — Resize и визуальная непрерывность подтверждены; Validation Layers установлены
+## 2026-12-01 — SyncVal обнаружил acquire/layout dependency hazard; исправление опубликовано
 
-Рабочая ветка пользователя обновлена до документационного checkpoint `dbc023b94f6d624d6fb8b5609fcdde1bef6a7bde`.
+### Что показал первый запуск с Synchronization Validation
 
-### Подтверждённый live Vulkan результат
+Пользователь подтвердил работу `VK_LAYER_KHRONOS_validation` (в логе `[OK] VK_LAYER_KHRONOS_validation enabled`) и запустил harness с:
+`VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
 
-На Linux Mint 22.3 Cinnamon/X11, HDMI-A-0, AMD Radeon RX 5600 XT (RADV NAVI10) пользователь выполнил 60-секундный frame-loop test с реальными изменениями режима:
-`1920×1080 → 1680×1050 → 1920×1080`.
+На AMD Radeon RX 5600 XT / RADV NAVI10, Mesa `25.2.8-0ubuntu0.24.04.5`:
+- 30 секунд;
+- 1804 accepted presents;
+- 0 swapchain recreations;
+- финальный extent 1920×1080;
+- базовый smoke-test напечатал `passed`, но SyncVal выдал повторяющиеся `SYNC-HAZARD-WRITE-AFTER-READ` на `vkQueueSubmit()`, текущий доступ — `SYNC_IMAGE_LAYOUT_TRANSITION` из `vkCmdBeginRenderPass`, предыдущий доступ — `SYNC_PRESENT_ENGINE_SYNCVAL_PRESENT_ACQUIRE_READ_SYNCVAL`.
 
-Лог:
-- `Presented frames: 3587`;
-- `Swapchain recreations: 2`;
-- `X11 window resize events: 2`;
-- `XRandR output geometry events: 2`;
-- `Final swapchain extent: 1920x1080`;
-- `Vulkan continuous frame-loop smoke test: passed`.
+Это не чистый validation run. Старый harness не считал validation callback ошибки и поэтому возвращал success несмотря на них.
 
-Swapchain был один раз создан на 1680×1050 и один раз восстановлен на 1920×1080. Повторных пересозданий со старым размером не было. Пользователь отдельно подтвердил, что тёмно-фиолетовый кадр оставался визуально видимым во время обоих переключений и до конца теста.
+### Диагностика и исправления
 
-### Validation Layers
+Внешняя зависимость входа render pass использовала:
+- `srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT`;
+- acquire semaphore ожидался в `vkQueueSubmit` на `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`.
 
-Пользователь установил пакет Ubuntu Noble:
-- package: `vulkan-validationlayers`;
-- version: `1.3.275.0-1`;
-- источник apt: `noble/universe`.
+Для swapchain acquire Khronos synchronization examples задаёт external dependency с source stage, согласованным с wait stage семафора (`COLOR_ATTACHMENT_OUTPUT`); иначе автоматический initial-layout transition не получает корректную связь с acquire wait. Исправление опубликовано в source commit `a0f9382308b97dc0d093ddb6a4801e4b6f468de2`: обе стадии external subpass dependencies теперь используют `VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT`. См. [Khronos Synchronization Examples — Swapchain Image Acquire and Present](https://github.com/KhronosGroup/Vulkan-Docs/wiki/Synchronization-Examples#swapchain-image-acquire-and-present).
 
-`VulkanContext` уже автоматически включает `VK_LAYER_KHRONOS_validation`, если слой найден. Однако базовый слой не означает, что synchronization validation включена: её нужно активировать отдельно через настройку validation layer. Следующий тест должен проверить, что в логах есть подтверждение включения слоя и нет validation/synchronization ошибок.
+Source commit `fa344a283b779132826b3b0188f4a941a4061946` добавляет счётчики Vulkan validation warnings/errors в `VulkanContext` и выводит их после shutdown. Smoke harness теперь завершается с ошибкой, если число validation errors не равно нулю. Это предотвращает ложный итоговый `passed` при сообщениях validation layer.
 
-Пакет установлен, но пользователь ещё не прислал `vulkaninfo` с перечнем device extensions/features. Поддержка `VK_KHR_swapchain_maintenance1` или `VK_EXT_swapchain_maintenance1` пока не подтверждена на RADV NAVI10.
+Изменённые файлы в `a0f9382`:
+- `src/app/graphics/vulkan/vulkan_presenter.cpp`.
 
-### CI
+Изменённые файлы в `fa344a2`:
+- `src/app/graphics/vulkan/vulkan_context.h`;
+- `src/app/graphics/vulkan/vulkan_context.cpp`;
+- `tests/vulkan_frame_loop_smoke.cpp`.
 
-GitHub Actions для source/doc checkpoint `81a9bc1`: run `46615957328`, conclusion `success`. Успешны static analysis, Python reference math tests, analytic GLSL/SPIR-V validation, Xlib tests и компиляция Vulkan bootstrap / one-shot present / continuous frame-loop smoke tests.
+### Поддержка swapchain maintenance1 подтверждена
 
-### Следующий этап
+Пользовательский вывод `vulkaninfo`:
+- loader/instance Vulkan version: 1.3.275;
+- AMD Radeon RX 5600 XT, driver RADV, Mesa 25.2.8;
+- instance extension `VK_EXT_surface_maintenance1`, revision 1;
+- device extension `VK_EXT_swapchain_maintenance1`, revision 1;
+- `swapchainMaintenance1 = true` для AMD GPU (и также для llvmpipe; приложение выбирает discrete AMD GPU).
 
-1. Запустить frame-loop с включённой synchronization validation и проверить полный лог. Первая цель — ошибки semaphore/fence, submit/present ordering, resource lifetime.
-2. Получить из `vulkaninfo` точный список device extensions и features для maintenance1; выбрать KHR variant, если он рекламируется, иначе EXT variant, если он поддержан и его зависимости удовлетворены.
-3. Реализовать явные present fences и корректный retirement старого swapchain, если maintenance1 доступен. Иначе разработать Vulkan 1.2 fallback, не полагающийся на неподтверждённое предположение о `vkDeviceWaitIdle`.
-4. После чистого validation run и исправления lifetime/synchronization рисков перейти к per-frame RGBA16F Scene Render targets и отдельному Post pass.
+Следовательно, целевой extension path доступен на данной машине при соблюдении зависимостей: instance-level `VK_EXT_surface_maintenance1`, device-level `VK_EXT_swapchain_maintenance1` и включённый `VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT::swapchainMaintenance1`.
 
-До этого момента renderer остаётся clear-only. Не подключать analytic scene shaders и не добавлять HDR pipeline преждевременно.
+Важная точность semantics: present fence подтверждает, что связанные queue/presentation operations и ссылки presentation engine на payload объектов дошли до точки, когда wait semaphores и старый swapchain можно безопасно уничтожить. Это **не обязательно означает, что само изображение уже завершило физический scanout на дисплее**. См. [VkSwapchainPresentFenceInfoKHR](https://docs.vulkan.org/refpages/latest/refpages/source/VkSwapchainPresentFenceInfoKHR.html) и [Swapchain Semaphore Reuse](https://docs.vulkan.org/guide/latest/swapchain_semaphore_reuse.html).
+
+### Следующая проверка
+
+1. Pull последних source commits.
+2. Запустить compile-only harness.
+3. Повторить 30-second SyncVal run с `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`.
+4. Проверить `Vulkan validation errors: 0`; если errors остаются, не продвигаться и анализировать все unique `SYNC-HAZARD`/VUID сообщения.
+5. Если обычный loop чистый, выполнить SyncVal resize test 1920×1080 → 1680×1050 → 1920×1080 и убедиться, что после двух swapchain recreations ошибки отсутствуют.
+6. Затем реализовать EXT present fences: включить зависимости, запросить feature, создавать/прикреплять fence к каждому `vkQueuePresentKHR`, ждать его перед повторным использованием соответствующих wait semaphores и перед уничтожением старого swapchain.
+
+До clean SyncVal run и present-fence retirement review renderer остаётся clear-only. HDR targets и Scene Render/Post не добавлять.
 
 ## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 
