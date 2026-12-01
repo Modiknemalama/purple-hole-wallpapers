@@ -8,6 +8,7 @@
 #include <X11/Xlib.h>
 #include <vulkan/vulkan.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -37,6 +38,13 @@ class VulkanContext {
         return instance_ != VK_NULL_HANDLE && surface_ != VK_NULL_HANDLE && device_ != VK_NULL_HANDLE;
     }
     bool validationEnabled() const noexcept { return validation_enabled_; }
+    std::uint64_t validationErrorCount() const noexcept {
+        return validation_error_count_.load(std::memory_order_relaxed);
+    }
+    std::uint64_t validationWarningCount() const noexcept {
+        return validation_warning_count_.load(std::memory_order_relaxed);
+    }
+    void recordValidationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity) noexcept;
 
     VkInstance instance() const noexcept { return instance_; }
     VkSurfaceKHR surface() const noexcept { return surface_; }
@@ -79,6 +87,8 @@ class VulkanContext {
 
     bool validation_enabled_ = false;
     bool debug_utils_enabled_ = false;
+    std::atomic<std::uint64_t> validation_error_count_{0};
+    std::atomic<std::uint64_t> validation_warning_count_{0};
 };
 
 }  // namespace gargantua::graphics

@@ -47,6 +47,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL debugCallback(VkDebugUtilsMessageSeverityFlagBits
                             : "WARNING";
     const char* message = callback_data && callback_data->pMessage ? callback_data->pMessage
                                                                     : "No validation message text.";
+    if (user_data != nullptr) {
+        static_cast<VulkanContext*>(user_data)->recordValidationMessage(severity);
+    }
     std::cerr << "[Vulkan][" << level << "] " << message << '\n';
     return VK_FALSE;
 }
@@ -170,6 +173,8 @@ bool VulkanContext::initialize(Display* display, Window window, const Config& co
 
     display_ = display;
     window_ = window;
+    validation_error_count_.store(0, std::memory_order_relaxed);
+    validation_warning_count_.store(0, std::memory_order_relaxed);
 
     if (!createInstance(config.enable_validation, error) || !createSurface(error) ||
         !selectPhysicalDevice(error) || !createLogicalDevice(error)) {
@@ -274,6 +279,7 @@ bool VulkanContext::createInstance(bool enable_validation, std::string& error) {
                              VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
                              VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
     debug_info.pfnUserCallback = debugCallback;
+    debug_info.pUserData = this;
 
     VkInstanceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO;
@@ -409,6 +415,14 @@ bool VulkanContext::createLogicalDevice(std::string& error) {
         return false;
     }
     return true;
+}
+
+void VulkanContext::recordValidationMessage(VkDebugUtilsMessageSeverityFlagBitsEXT severity) noexcept {
+    if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0) {
+        validation_error_count_.fetch_add(1, std::memory_order_relaxed);
+    } else if ((severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0) {
+        validation_warning_count_.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 void VulkanContext::shutdown() noexcept {

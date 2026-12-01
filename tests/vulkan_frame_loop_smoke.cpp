@@ -197,7 +197,12 @@ int main(int argc, char** argv) {
     vulkan.shutdown();
     platform.shutdown();
 
-    if (output_unavailable || failed) return 1;
+    const std::uint64_t validation_errors = vulkan.validationErrorCount();
+    const std::uint64_t validation_warnings = vulkan.validationWarningCount();
+    std::cout << "Vulkan validation errors: " << validation_errors << '\n';
+    std::cout << "Vulkan validation warnings: " << validation_warnings << '\n';
+
+    if (output_unavailable || failed || validation_errors != 0) return 1;
     std::cout << "Vulkan continuous frame-loop smoke test: passed.\n";
     return 0;
 }
