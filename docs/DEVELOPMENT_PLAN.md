@@ -9,7 +9,7 @@ The diagnostic-only Scene Render probe now executes on the target RX 5600 XT (RA
 - User-reported 10-second run: 608 presented frames, 1920×1080 B8G8R8A8_UNORM, two same-extent ConfigureNotify events, two swapchain recreations, zero Synchronization Validation errors and zero warnings. The harness passed.
 - The reported black circle on blue is expected from the fixture: the near-black branch marks rays with impact at/below the critical capture boundary; surrounding pixels use constant synthetic blue-weighted material entries and tiny synthetic deflection values. The probe does not draw an annulus or render the wallpaper.
 
-A follow-up commit filters no-op ConfigureNotify events by comparing the event extent to the presenter's current extent. It avoids rebuilding an unchanged swapchain; its new CI run must be checked before reporting that cleanup verified.
+A follow-up commit filters no-op ConfigureNotify events by comparing the event extent to the presenter's current extent. It avoids rebuilding an unchanged swapchain. GitHub Actions run [#91](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46643781750) passed with this fix included.
 
 **This closes the target-GPU LUT upload → descriptor setup → fragment-sampling milestone.** It does not close the production renderer milestone.
 
