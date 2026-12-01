@@ -4,6 +4,7 @@
 #include "app/graphics/vulkan/vulkan_lut_textures.h"
 #include "app/graphics/vulkan/vulkan_scene_descriptors.h"
 #include "app/graphics/vulkan/vulkan_scene_probe_pipeline.h"
+#include "app/graphics/vulkan/vulkan_scene_render_targets.h"
 #include "app/graphics/vulkan/vulkan_presenter.h"
 #include "app/platform/x11_platform/xlib_platform.h"
 
@@ -26,9 +27,144 @@ using gargantua::graphics::VulkanLutTextures;
 using gargantua::graphics::VulkanPresenter;
 using gargantua::graphics::VulkanSceneDescriptors;
 using gargantua::graphics::VulkanSceneProbePipeline;
+using gargantua::graphics::VulkanSceneRenderTargets;
+
+static_assert(VulkanPresenter::kFramesInFlight ==
+              VulkanSceneRenderTargets::kFramesInFlight);
 using gargantua::platform::Event;
 using gargantua::platform::EventType;
 using gargantua::platform::XlibPlatform;
+
+bool renderSceneTargetsOnce(VulkanContext& context,
+                            const VulkanSceneRenderTargets& targets,
+                            std::string& error) {
+    if (!targets.initialized()) {
+        error = "Cannot execute Scene Render passes before targets are initialized.";
+        return false;
+    }
+
+    VkCommandPool command_pool = VK_NULL_HANDLE;
+    VkFence fence = VK_NULL_HANDLE;
+    bool submitted = false;
+    auto cleanup = [&]() {
+        if (submitted) (void)vkDeviceWaitIdle(context.device());
+        if (fence != VK_NULL_HANDLE) vkDestroyFence(context.device(), fence, nullptr);
+        if (command_pool != VK_NULL_HANDLE) {
+            vkDestroyCommandPool(context.device(), command_pool, nullptr);
+        }
+    };
+
+    VkCommandPoolCreateInfo pool_info{};
+    pool_info.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    pool_info.flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+    pool_info.queueFamilyIndex = context.graphicsQueueFamilyIndex();
+    VkResult result = vkCreateCommandPool(context.device(), &pool_info, nullptr,
+                                          &command_pool);
+    if (result != VK_SUCCESS) {
+        error = "vkCreateCommandPool(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    VkCommandBuffer command_buffer = VK_NULL_HANDLE;
+    VkCommandBufferAllocateInfo allocate_info{};
+    allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    allocate_info.commandPool = command_pool;
+    allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    allocate_info.commandBufferCount = 1;
+    result = vkAllocateCommandBuffers(context.device(), &allocate_info, &command_buffer);
+    if (result != VK_SUCCESS) {
+        error = "vkAllocateCommandBuffers(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    VkCommandBufferBeginInfo begin_info{};
+    begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    result = vkBeginCommandBuffer(command_buffer, &begin_info);
+    if (result != VK_SUCCESS) {
+        error = "vkBeginCommandBuffer(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    const VkExtent2D extent = targets.extent();
+    for (std::uint32_t slot = 0; slot < VulkanSceneRenderTargets::kFramesInFlight; ++slot) {
+        if (targets.framebuffer(slot) == VK_NULL_HANDLE ||
+            targets.image(slot) == VK_NULL_HANDLE ||
+            targets.imageView(slot) == VK_NULL_HANDLE) {
+            error = "A Scene Render frame slot has an incomplete HDR target.";
+            cleanup();
+            return false;
+        }
+
+        VkClearValue clear{};
+        clear.color.float32[0] = 0.035F;
+        clear.color.float32[1] = 0.012F;
+        clear.color.float32[2] = 0.085F;
+        clear.color.float32[3] = 1.0F;
+
+        VkRenderPassBeginInfo render_begin{};
+        render_begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+        render_begin.renderPass = targets.renderPass();
+        render_begin.framebuffer = targets.framebuffer(slot);
+        render_begin.renderArea.offset = {0, 0};
+        render_begin.renderArea.extent = extent;
+        render_begin.clearValueCount = 1;
+        render_begin.pClearValues = &clear;
+
+        vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdEndRenderPass(command_buffer);
+    }
+
+    result = vkEndCommandBuffer(command_buffer);
+    if (result != VK_SUCCESS) {
+        error = "vkEndCommandBuffer(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    VkFenceCreateInfo fence_info{};
+    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    result = vkCreateFence(context.device(), &fence_info, nullptr, &fence);
+    if (result != VK_SUCCESS) {
+        error = "vkCreateFence(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &command_buffer;
+    result = vkQueueSubmit(context.graphicsQueue(), 1, &submit, fence);
+    if (result != VK_SUCCESS) {
+        error = "vkQueueSubmit(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+    submitted = true;
+
+    result = vkWaitForFences(context.device(), 1, &fence, VK_TRUE, UINT64_MAX);
+    if (result != VK_SUCCESS) {
+        error = "vkWaitForFences(Scene targets) failed with VkResult " +
+                std::to_string(static_cast<int>(result));
+        cleanup();
+        return false;
+    }
+
+    submitted = false;
+    cleanup();
+    error.clear();
+    return true;
+}
 
 struct Options {
     std::uint32_t seconds = 0;
@@ -91,6 +227,7 @@ int main(int argc, char** argv) {
     VulkanLutTextures lut_textures;
     VulkanSceneDescriptors scene_descriptors;
     VulkanPresenter presenter;
+    VulkanSceneRenderTargets scene_targets;
     VulkanSceneProbePipeline scene_probe;
 
     auto cleanup = [&](bool success) {
@@ -106,6 +243,7 @@ int main(int argc, char** argv) {
         presenter.clearDiagnosticPipeline();
         scene_probe.shutdown();
         presenter.shutdown();
+        scene_targets.shutdown();
         scene_descriptors.shutdown();
         lut_textures.shutdown();
         vulkan.shutdown();
@@ -206,6 +344,27 @@ int main(int argc, char** argv) {
         return cleanup(false);
     }
 
+    if (!scene_targets.initialize(vulkan, presenter.extent(), error)) {
+        std::cerr << "[FAIL] VulkanSceneRenderTargets::initialize: " << error << '\\n';
+        return cleanup(false);
+    }
+    const VkExtent2D scene_extent = scene_targets.extent();
+    if (scene_extent.width != 1056U || scene_extent.height != 594U) {
+        std::cerr << "[FAIL] The 55% Scene Render extent for 1920x1080 must be 1056x594; got "
+                  << scene_extent.width << 'x' << scene_extent.height << '\\n';
+        return cleanup(false);
+    }
+    std::cout << "[OK]   Created " << VulkanSceneRenderTargets::kFramesInFlight
+              << " per-frame HDR targets (RGBA16F) at " << scene_extent.width << 'x'
+              << scene_extent.height << " (55% of " << presenter.extent().width << 'x'
+              << presenter.extent().height << ").\\n";
+    if (!renderSceneTargetsOnce(vulkan, scene_targets, error)) {
+        std::cerr << "[FAIL] Executing Scene Render HDR clear passes: " << error << '\\n';
+        return cleanup(false);
+    }
+    std::cout << "[OK]   Executed both HDR Scene Render passes; images finish in "
+                 "SHADER_READ_ONLY_OPTIMAL.\\n";
+
     if (!scene_probe.initialize(vulkan, presenter.renderPass(), scene_descriptors.layout(),
                                 options.vertex_spirv, options.fragment_spirv, error)) {
         std::cerr << "[FAIL] VulkanSceneProbePipeline::initialize: " << error << '\n';
@@ -249,6 +408,21 @@ int main(int argc, char** argv) {
                     std::cout << "[X11] Window extent changed to " << event.width << 'x'
                               << event.height << '\n';
                     presenter.notifyResize("X11 ConfigureNotify during Scene probe");
+                    if (event.width > 0 && event.height > 0 &&
+                        !scene_targets.resize(
+                            VkExtent2D{static_cast<std::uint32_t>(event.width),
+                                       static_cast<std::uint32_t>(event.height)}, error)) {
+                        std::cerr << "[FAIL] VulkanSceneRenderTargets::resize: " << error << '\\n';
+                        success = false;
+                        break;
+                    }
+                    if (event.width > 0 && event.height > 0 &&
+                        !renderSceneTargetsOnce(vulkan, scene_targets, error)) {
+                        std::cerr << "[FAIL] Rendering resized HDR Scene Render targets: "
+                                  << error << '\\n';
+                        success = false;
+                        break;
+                    }
                 } else {
                     std::cout << "[X11] Ignoring no-op ConfigureNotify (extent unchanged: "
                               << event.width << 'x' << event.height << ").\n";
