@@ -1,3 +1,5 @@
+# План разработки Purple Hole Wallpapers
+
 ## 2026-12-01 — RandR resize race diagnosed and fixed; target retest pending
 
 Пользователь подтвердил реальное изменение разрешения на Linux Mint 22.3 Cinnamon/X11 во время 60-секундного Vulkan frame-loop теста. Использовался поддерживаемый режим HDMI-A-0: 1680×1050 @ 59.88 Гц, затем восстановлен 1920×1080.
@@ -37,8 +39,6 @@
 Точная кратность XRandR-событий зависит от доставки событий сервером; критерий приёмки — именно отсутствие повторных пересозданий до ConfigureNotify и правильные фактические extents.
 
 Пользовательские логи не подтверждают непрерывную визуальную видимость кадра на протяжении всего теста; это нужно спросить отдельно. `VK_LAYER_KHRONOS_validation` по-прежнему не установлен. HDR targets и Scene Render/Post пока не добавлять.
-
-# План разработки Purple Hole Wallpapers
 
 ## Historical checkpoint — 2026-11-30 — Continuous Vulkan present loop
 
