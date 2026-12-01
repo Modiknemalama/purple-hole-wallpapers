@@ -82,6 +82,7 @@ class XlibPlatform {
     Display* display() const noexcept { return display_; }
     Window window() const noexcept { return window_; }
     const OutputGeometry& output() const noexcept { return output_; }
+    // Actual X11 client-window extent; updated only by ConfigureNotify.
     int width() const noexcept { return width_; }
     int height() const noexcept { return height_; }
     const std::string& lastError() const noexcept { return last_error_; }

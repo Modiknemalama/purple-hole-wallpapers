@@ -235,10 +235,13 @@ bool XlibPlatform::refreshOutputGeometry(Event& event) {
     if (!changed) return false;
 
     output_ = std::move(selected);
-    width_ = output_.width;
-    height_ = output_.height;
-    XMoveResizeWindow(display_, window_, output_.x, output_.y, static_cast<unsigned int>(width_),
-                      static_cast<unsigned int>(height_));
+
+    // XMoveResizeWindow is asynchronous. Keep width_/height_ as the actual client-window
+    // extent until the matching ConfigureNotify arrives; the RandR output geometry is
+    // already available separately through output_.
+    XMoveResizeWindow(display_, window_, output_.x, output_.y,
+                      static_cast<unsigned int>(output_.width),
+                      static_cast<unsigned int>(output_.height));
     XFlush(display_);
 
     event.type = EventType::OutputChanged;

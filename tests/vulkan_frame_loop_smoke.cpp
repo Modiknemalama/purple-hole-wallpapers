@@ -139,6 +139,7 @@ int main(int argc, char** argv) {
     bool output_unavailable = false;
     bool failed = false;
     std::uint64_t resize_events = 0;
+    std::uint64_t output_geometry_events = 0;
 
     while (std::chrono::steady_clock::now() < stop_at && !platform.closeRequested()) {
         Event event;
@@ -158,18 +159,10 @@ int main(int argc, char** argv) {
                               << event.width << 'x' << event.height << ").\n";
                 }
             } else if (event.type == EventType::OutputChanged) {
-                const bool extent_changed =
-                    event.width <= 0 || event.height <= 0 ||
-                    static_cast<std::uint32_t>(event.width) != presenter.extent().width ||
-                    static_cast<std::uint32_t>(event.height) != presenter.extent().height;
+                ++output_geometry_events;
                 std::cout << "[X11] Output geometry changed to " << event.width << 'x'
-                          << event.height << '\n';
-                if (extent_changed) {
-                    ++resize_events;
-                    presenter.notifyResize("XRandR output extent change");
-                } else {
-                    std::cout << "[X11] Swapchain extent is unchanged; recreation is unnecessary.\n";
-                }
+                          << event.height
+                          << "; waiting for the actual window ConfigureNotify.\n";
             } else if (event.type == EventType::OutputUnavailable) {
                 output_unavailable = true;
                 std::cerr << "[FAIL] Selected output unavailable: " << platform.lastError() << '\n';
@@ -195,7 +188,8 @@ int main(int argc, char** argv) {
 
     std::cout << "Presented frames: " << presenter.presentedFrameCount() << '\n';
     std::cout << "Swapchain recreations: " << presenter.swapchainRecreationCount() << '\n';
-    std::cout << "X11 resize/output events: " << resize_events << '\n';
+    std::cout << "X11 window resize events: " << resize_events << '\n';
+    std::cout << "XRandR output geometry events: " << output_geometry_events << '\n';
     std::cout << "Final swapchain extent: " << presenter.extent().width << 'x'
               << presenter.extent().height << '\n';
 
