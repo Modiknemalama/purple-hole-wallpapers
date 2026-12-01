@@ -1,0 +1,179 @@
+# Legacy scene visual audit and analytic replacement
+
+Status: source-level audit against `work/native-lut-binary-loader` at review head `fe5a0370760cce836e2a1369624441496dafd1e9` (2026-12-01). This is a shader/material/SceneScript review, not a screenshot A/B or a claim of visual parity.
+
+## Executive conclusion
+
+Keep `scene/shaders/singularity/raymarch.frag` and the old Post shader as visual references only. Do **not** copy their gravitational integration loop or restore volumetric raymarching for disk thickness.
+
+The legacy Scene shader is not a stochastic path tracer. It traces one deterministic camera ray per fragment, numerically bends it with a variable-step force/integration loop, and uses the same loop to accumulate media. The replacement is a different rendering model:
+
+1. Generate a 1D impact-parameter → total-deflection LUT offline.
+2. At runtime, compute the impact parameter for the camera ray, reject captured rays, and construct a two-segment broken-ray approximation.
+3. Intersect each straight segment with the disk's annular footprint analytically.
+4. Integrate the disk's Gaussian vertical density with a bounded quadrature in a Gaussian coordinate (using an exact erf column integral for the near-vertical limit).
+5. Accumulate radiance and transmittance in front-to-back Beer–Lambert order using a second 1D radial material LUT.
+6. Render into per-frame HDR `RGBA16F`, then run the separate Post pass.
+
+This removes the expensive per-pixel numerical gravitational stepping and the old disk-volume raymarch. The remaining quadrature is bounded integration over analytically found intervals, not a uniform raymarch along the whole camera ray.
+
+## 1. What the legacy scene actually does
+
+Primary source files:
+
+- [Legacy Scene fragment shader](../scene/shaders/singularity/raymarch.frag)
+- [Legacy Post fragment shader](../scene/shaders/singularity/post.frag)
+- [SceneScript and scene parameters](../scene/scene.json)
+- [Legacy Scene material](../scene/materials/singularity/raymarch.json)
+- [Legacy Post material](../scene/materials/singularity/post.json)
+- [Two-pass effect definition](../scene/effects/singularity/effect.json)
+
+### Gravitational ray integration
+
+The old fragment shader starts with camera position `p` and ray direction `v`, derives `h² = |p × v|² * uLens`, then repeatedly updates velocity and position with an acceleration proportional to `-1.5 * h² * p / r⁵`. The step length depends on radius, is clamped, and may be reduced near the disk. The loop is capped at 160 iterations; the current material sets `uSteps = 80`. It terminates on the legacy capture rule `r < 1` or after the ray has escaped.
+
+That is a deterministic numerical ray/ODE integration, not Monte Carlo path tracing: there are no stochastic bounce paths, BRDF samples or multi-bounce light transport. The cost comes from doing many sequential position/velocity updates per pixel, with additional procedural-media work inside the loop.
+
+The legacy path bends the background too: after the integration it uses the final direction `normalize(v)` for the starfield and nebula lookup. The analytic diagnostic shader currently does **not** yet match that behavior; it computes `outgoingDirection` but samples its background with the original `rayDirection`. Background remapping is therefore a real outstanding correctness/visual task, not a cosmetic optional improvement.
+
+### Disk, thickness and overlays
+
+The legacy disk is an annulus with inner radius 2.9 and outer radius 10.8. The base sheet material uses radial heat/tint, rotating four-octave procedural noise, radial grooves, a density envelope, and a direction-dependent beaming/tint correction.
+
+Important default values in the checked-in material:
+
+| Parameter | Value | Effect in this scene |
+|---|---:|---|
+| `uDiskOut` | 10.8 | Outer disk radius |
+| `uLens` | 0.9 | Legacy lens strength |
+| `uSteps` | 80 | Numerical ray integration iterations |
+| `uThick` | 0.01 | The old volumetric disk branch is effectively disabled |
+| `uDust` | 0.03 | Low-level diffuse dust is enabled |
+| `uMeteors` | 48 | Up to 48 procedural orbiting meteor points/trails |
+| `uArcs` | 2.0 | Inner-disk arc/ridge glow enabled |
+| `uEmbers` | 0.06 | Sparse embers enabled |
+| `uGlitch` | 0.99 | Glitch envelope can activate |
+| `uNebula` | 0 | Nebula contribution is disabled by the scene preset |
+| `uJets`, `uHolo`, `uFg`, `uAtmo` | 0 | Jets, holographic rings, foreground volume and atmosphere are disabled |
+
+The thickness detail matters: the old volume branch is guarded by `uThick > 0.01`, while the material sets it to exactly `0.01`. Therefore the reference scene is not currently using that volumetric disk march. It mostly renders the disk at a detected plane crossing with `diskSample()`. Do not infer that the old thick-volume branch is a required visual feature.
+
+The active base-sheet details to preserve selectively are:
+
+- Radial hot/mid/outer color gradient and the disk heat envelope.
+- Rotating turbulent swirl and subtle radial grooves.
+- Directional brightness/tint change (the legacy `beamF` and `diskTint` correction).
+- Cyan high-intensity swirl highlights and inner arc ridges, including the cyan↔magenta accent.
+- The active orbiting meteors and their short trails.
+- Sparse dust and embers, if they remain visually important after the analytic core is integrated.
+- The disk edge profile and the dark central capture/shadow region.
+
+The shader also contains sector glitches/chromatic accents, holographic ring planes, jets and foreground effects. Most of those are disabled by the current scene material. The material LUT intentionally does not bake these high-frequency or independently animated overlays into the smooth radial volume profile.
+
+### Background, silhouette and composition
+
+The old starfield is always active and uses clustered, multi-scale procedural stars with per-star tint, twinkle and occasional spikes. The nebula function is present, but its final contribution is multiplied by `uNebula=0` in the checked-in scene preset. The old shader adds two soft ring terms based on the closest radius reached by the integrated ray; these are artistic glow/ring accents, not a full photon-ring solution.
+
+SceneScript animates camera azimuth/elevation, a small camera-radius oscillation around 24 units, pointer parallax, phase, glitch envelope and a 1.6-second click pulse. It also retains a fixed composition offset and a -14° roll. These values are independent of the raymarch implementation and should be preserved in SceneState/animation unless a deliberate visual redesign is requested.
+
+### Legacy Post pass
+
+The effect definition is explicitly two passes: Scene into `_rt_SingularityBH`, then Post samples that image. Keep this separation in the Vulkan version.
+
+The old Post shader includes glitch slice/block displacement, radial ripple/click-pulse coordinates, chromatic aberration, radial shadow masking, glow, anamorphic streaks, scanline modulation, tear-line glitch, vignette, tone/gamma/color adjustment and grain.
+
+With the checked-in Post material, the three chromatic samples, eight glow taps and sixteen anamorphic taps are enabled: 27 texture sampling operations per fragment in the shader. The ten radial-ray taps and ripple are disabled. This is a count of shader sampling operations, not a guarantee of 27 separate physical memory transactions. The current native benchmark's `minimal` and synthetic `spatial27` Post modes are diagnostic workloads, not a completed port of this legacy Post shader.
+
+## 2. The optimized analytic Scene model
+
+### A. Offline deflection LUT
+
+`tools/generate_deflection_lut.py` solves the turning-radius relation for each impact parameter, evaluates the finite-observer Schwarzschild angular integral offline, and stores the total bend in `GARG1DLT`.
+
+Defaults are 2048 float32 samples, effective mass 0.45 (the compatibility normalization for legacy `uLens=0.9`), observer radius 24, and 1024 Simpson integration steps per radial integral. The sample coordinate is hybrid: logarithmic near the critical impact parameter, where deflection changes rapidly, then linear toward the observer's tangent domain. This allocates resolution where a uniform table would undersample the near-capture region.
+
+At runtime, `gargImpactParameter()` obtains the impact parameter from the observer/ray geometry and the static-observer lapse. Rays at or below the critical impact are captured. Other rays sample the 1D LUT and rotate the outgoing direction around the orbital-plane normal.
+
+**Known approximation:** the LUT stores total deflection angle, not the complete `r(φ)` geodesic. `gargBuildBrokenRay()` keeps the incoming straight segment until the Euclidean closest point and then turns the outgoing segment. It is intentionally a bounded thin-lens/broken-ray model, not an exact Schwarzschild trajectory. Far-side crossings, capture boundary and photon-ring appearance still need coordinate tests and visual A/B.
+
+### B. Offline disk material LUT
+
+`tools/generate_disk_material_lut.py` takes the smooth/base part of the old disk material and averages it over azimuth and phase. The default profile has 128 radial entries and uses 128 angular samples × 64 phase samples per radius.
+
+Each radial texel stores:
+
+- `R = K(r)`: effective Gaussian extinction coefficient.
+- `GBA = S₀(r).rgb`: mean source function/radiance.
+
+The generator converts the averaged legacy surface alpha into an equivalent Gaussian-volume optical depth and normalizes the source radiance by the mean alpha. At runtime this gives a compact radial profile without re-running the old procedural density field for every volume sample.
+
+This is an averaged smooth-core representation: it preserves the broad radial color/heat/density character, not the exact instantaneous azimuthal turbulence pattern. Directional beaming/tint is restored at runtime by applying the legacy source correction to `S₀`; it changes source radiance, not extinction.
+
+The LUT deliberately excludes cyan filaments, sharp arcs, holograms, glitches and meteors. Those should remain separate, selectively enabled surface/detail overlays so they can animate and be tuned without corrupting the core extinction profile.
+
+### C. Analytic annulus intersections
+
+For each straight ray leg, the shader projects the path into the disk XZ plane and intersects it with the outer cylinder. It subtracts the inner-cylinder interval, yielding zero, one or two annulus intervals. There is no need to march through empty space looking for a disk crossing.
+
+Each interval is split at known radial-envelope boundaries and the planar closest-approach point. Radial changes are handled with a small capped number of subdivisions. This isolates the places where the radial material profile changes and avoids a large uniform sequence of arbitrary steps.
+
+### D. Bounded Gaussian-coordinate integration
+
+The disk's vertical density is represented by a Gaussian profile:
+
+`ρ(r,y) ∝ K(r) · exp(-1.4 y² / H(r)²)`, with `H(r)=0.10+0.035r` in the current diagnostic call site.
+
+The integrator uses three-point Gauss–Legendre nodes. Shallow pieces are integrated in path distance; steep pieces are transformed to a Gaussian coordinate `x=√1.4·y/H_ref`, with bounded cuts across the Gaussian support. Near-vertical paths use the analytic error-function column integral, avoiding an unstable division by a very small vertical direction component.
+
+This is numerical quadrature, but it is not the old raymarch: its domains are analytically bounded first, the number of radial subdivisions and Gaussian nodes is capped, and it does not advance a gravitationally accelerated ray through the entire scene.
+
+### E. Ordered optical compositing
+
+For every quadrature node, the shader computes `Δτ = K(r) · GaussianWeight`, then applies Beer–Lambert transfer front-to-back:
+
+- `segmentT = exp(-Δτ)`
+- `segmentAlpha = 1 - segmentT`
+- `L += T · S₀ · segmentAlpha`
+- `T *= segmentT`
+
+The same transmittance is carried through all annulus intervals and both legs of the broken ray. It is never reset at the bend. This avoids step-size-dependent alpha and correctly orders near-side/far-side disk contributions within the chosen broken-ray approximation.
+
+## 3. What is implemented versus what is still missing
+
+| Area | Current analytic branch | Required follow-up |
+|---|---|---|
+| Lensing | GARG1DLT generation/reader/upload, impact parameter and broken-ray call site | Direction/sign regressions, far-side/capture validation, assess approximation against image references |
+| Smooth disk core | GARG1DMT profile, radial material sampling, annulus intervals, bounded Gaussian quadrature, Beer–Lambert transfer | GPU-vs-CPU adversarial-ray error budget and target-GPU visual A/B |
+| Background | Diagnostic placeholder star/cloud field | Port the desired legacy starfield/detail and sample it using the bent outgoing direction; verify orientation |
+| Ring/shadow | Analytic impact-space ring accent and critical capture cutoff | Match apparent shadow diameter/edge and ring width to the legacy composition |
+| Turbulence/filaments | Radially averaged core only | Restore selected animated swirl highlights as sparse surface overlays, not volume raymarch samples |
+| Arcs/meteors/embers/dust | Not fully represented in diagnostic analytic Scene | Reintroduce only active/desired layers with bounded analytic or screen-space evaluation |
+| Disabled legacy effects | Most are zero in the current material | Do not port jets/holograms/foreground/nebula merely because functions exist |
+| Post | Separate native diagnostic Post path and synthetic benchmark modes | Port/tune the enabled legacy post effects in the separate Post pass; compare texture-tap budget and visual quality |
+| Animation | Diagnostic shader accepts a phase and fixed UBO fields | Move SceneScript camera/parallax/pulse/glitch parameters into typed SceneState and preserve their behavior |
+| Application | Diagnostic Scene→HDR→Post presenter is runnable | Main app still uses upstream Sokol/Slang; integrate native owners and production assets before deleting old backend |
+
+## 4. Recommended port order
+
+1. Fix and regression-test background direction mapping first. A bent disk with an unbent starfield will look visibly inconsistent.
+2. Establish deterministic SceneState and a fixed camera/phase profile. Verify the capture boundary, far-side disk intervals and broad shadow/ring composition.
+3. Complete the smooth analytic core A/B against the legacy shader. Do not require per-frame equality for details that are intentionally averaged into the LUT.
+4. Add selected details as independent overlays: arcs, cyan filaments/highlights, meteors, sparse embers and subtle dust. Preserve the current material's enabled/disabled states rather than porting every dormant branch.
+5. Port the legacy Post look into the separate Post pass, starting with the currently enabled shadow, chromatic aberration, glow, anamorphic streaks, glitch, scanline/tear, vignette, tone/color and grain effects.
+6. Preserve SceneScript camera motion, pointer smoothing, composition, glitch timing and click pulse through typed SceneState.
+7. Perform deterministic GPU captures and per-pass profiling on the RX 5600 XT. Choose render scale only after visual review.
+
+## 5. Acceptance constraints
+
+- Do not restore the old per-pixel gravitational integration loop.
+- Do not restore the old disk-volume march to implement thickness.
+- Do not replace the analytic disk with a full-scene path tracer or raymarcher.
+- Keep the analytic two-segment lens model explicit about its limitations; do not describe it as an exact GR solver.
+- Keep the Scene Render target linear HDR `RGBA16F` and Post as a separate pass.
+- Keep the legacy shaders as A/B references until visual acceptance; they are not the target runtime implementation.
+
+## Source and verification notes
+
+Reviewed source at `work/native-lut-binary-loader`; source inspection only. No shader/source code was changed by this audit. No build, test, capture or new benchmark was run for this documentation change.
+
+Performance evidence already recorded in [Vulkan benchmark results](VULKAN_BENCHMARKS.md) is diagnostic-only: it measures the analytic probe and Post workloads, not a legacy-vs-analytic visual or performance A/B. The main executable is still on the upstream Sokol App/GFX + runtime Slang path, and the diagnostic native Vulkan presenter is not yet attached to the main application lifecycle.
