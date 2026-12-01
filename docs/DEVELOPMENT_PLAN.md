@@ -536,3 +536,17 @@ Resolution correction: `OUTPUT_SCALE=0.55` sets shader `uRes`; it does not alloc
 Подробная спецификация и ограничения: docs/ANALYTIC_LENSING_DISK.md. Ветка-прототип: work/analytic-lensing-disk-prototype. Прототип пока не подключён к runtime. 1D LUT не содержит полной траектории r(phi); если A/B покажет недостаточную точность дальней стороны диска, рассмотреть 2D trajectory LUT, но не runtime raymarching.
 
 Приоритет следующей интеграции: проверить локальную integration branch и baseline, затем подключить helper/LUT в Vulkan GLSL 450 Scene Render pass. Не менять старый shader до готовности A/B-сравнения.
+
+
+## Native Vulkan X11 presenter verification — 2026-12-01
+
+The clear-only Vulkan/Xlib frame-loop harness is running on Linux Mint 22.3 / Cinnamon / X11 with AMD Radeon RX 5600 XT (RADV NAVI10, Mesa 25.2.8), using the Vulkan 1.2 application path.
+
+User-confirmed live tests:
+- 30-second static-extent run with `VK_LAYER_ENABLES=VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT`: 1805 presented frames, 0 swapchain recreations, 0 Vulkan validation errors, 0 warnings.
+- 60-second resize run with SyncVal enabled: 3583 presented frames, 2 swapchain recreations, final extent 1920×1080, 0 validation errors and 0 warnings.
+- During the resize test the XRandR geometry event counter was 2, while the actual X11 ConfigureNotify counter was 1. The second recreation was triggered by `VK_SUBOPTIMAL_KHR`, not a second logged ConfigureNotify. Record these counters separately; do not describe them as two X11 resize events.
+
+This verifies the current acquire/render/present path and the tested swapchain recreation path under Synchronization Validation. The harness is still a dark-purple clear-only presenter; it is not the final Scene Render/Post renderer and does not verify HDR targets or scene shaders.
+
+Next gate: compile and run the `VK_EXT_swapchain_maintenance1` present-fence path. Query the extension and feature, enable the required instance dependency `VK_EXT_surface_maintenance1` with `VK_KHR_get_surface_capabilities2`, associate a present fence with each present operation, wait before reusing per-image present semaphores, and wait all outstanding present fences before destroying old swapchain resources. Require SyncVal-clean static, resize/recreation and shutdown runs before adding offscreen HDR scene targets.

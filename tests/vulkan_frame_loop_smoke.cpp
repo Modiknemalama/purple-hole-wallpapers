@@ -126,6 +126,11 @@ int main(int argc, char** argv) {
               << VK_VERSION_PATCH(properties.apiVersion) << '\n';
     std::cout << "Frames in flight: " << VulkanPresenter::kFramesInFlight << '\n';
     std::cout << "Present wait semaphores: one per swapchain image\n";
+    std::cout << "Present fences: "
+              << (vulkan.swapchainMaintenance1Enabled()
+                      ? "VK_EXT_swapchain_maintenance1 enabled"
+                      : "unavailable; image reacquire fallback")
+              << '\\n';
     if (vulkan.validationEnabled()) {
         std::cout << "[OK]   VK_LAYER_KHRONOS_validation enabled\n";
     } else {

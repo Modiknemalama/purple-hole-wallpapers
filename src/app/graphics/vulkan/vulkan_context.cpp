@@ -62,10 +62,12 @@ struct DeviceCandidate {
     VkSurfaceCapabilitiesKHR surface_capabilities{};
     std::vector<VkSurfaceFormatKHR> surface_formats;
     std::vector<VkPresentModeKHR> present_modes;
+    bool supports_swapchain_maintenance1 = false;
     int score = std::numeric_limits<int>::min();
 };
 
-bool inspectCandidate(VkPhysicalDevice physical_device, VkSurfaceKHR surface, DeviceCandidate& candidate) {
+bool inspectCandidate(VkPhysicalDevice physical_device, VkSurfaceKHR surface,
+                      bool allow_swapchain_maintenance1, DeviceCandidate& candidate) {
     VkPhysicalDeviceProperties properties{};
     vkGetPhysicalDeviceProperties(physical_device, &properties);
     if (properties.apiVersion < VK_API_VERSION_1_2) return false;
@@ -79,6 +81,20 @@ bool inspectCandidate(VkPhysicalDevice physical_device, VkSurfaceKHR surface, De
             VK_SUCCESS)
         return false;
     if (!hasName(extensions, VK_KHR_SWAPCHAIN_EXTENSION_NAME)) return false;
+
+    if (allow_swapchain_maintenance1 &&
+        hasName(extensions, VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME)) {
+        VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT maintenance_features{};
+        maintenance_features.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_EXT;
+
+        VkPhysicalDeviceFeatures2 features{};
+        features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+        features.pNext = &maintenance_features;
+        vkGetPhysicalDeviceFeatures2(physical_device, &features);
+        candidate.supports_swapchain_maintenance1 =
+            maintenance_features.swapchainMaintenance1 == VK_TRUE;
+    }
 
     std::uint32_t family_count = 0;
     vkGetPhysicalDeviceQueueFamilyProperties(physical_device, &family_count, nullptr);
@@ -243,9 +259,15 @@ bool VulkanContext::createInstance(bool enable_validation, std::string& error) {
 
     const bool validation_layer_available = hasLayer(available_layers, "VK_LAYER_KHRONOS_validation");
     const bool debug_utils_available = hasName(available_extensions, VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    const bool get_surface_capabilities2_available =
+        hasName(available_extensions, VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+    const bool surface_maintenance1_available =
+        hasName(available_extensions, VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME);
 
     validation_enabled_ = enable_validation && validation_layer_available;
     debug_utils_enabled_ = enable_validation && debug_utils_available;
+    surface_maintenance1_enabled_ =
+        surface_maintenance1_available && get_surface_capabilities2_available;
 
     if (enable_validation && !validation_layer_available) {
         std::cerr << "[Vulkan][INFO] VK_LAYER_KHRONOS_validation is not installed; continuing without it.\n";
@@ -259,6 +281,11 @@ bool VulkanContext::createInstance(bool enable_validation, std::string& error) {
         VK_KHR_XLIB_SURFACE_EXTENSION_NAME,
     };
     if (debug_utils_enabled_) enabled_extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+    if (surface_maintenance1_enabled_) {
+        // VK_EXT_surface_maintenance1 depends on VK_KHR_get_surface_capabilities2.
+        enabled_extensions.push_back(VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME);
+        enabled_extensions.push_back(VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME);
+    }
 
     std::vector<const char*> enabled_layers;
     if (validation_enabled_) enabled_layers.push_back("VK_LAYER_KHRONOS_validation");
@@ -351,7 +378,8 @@ bool VulkanContext::selectPhysicalDevice(std::string& error) {
     DeviceCandidate best;
     for (VkPhysicalDevice device : devices) {
         DeviceCandidate candidate;
-        if (inspectCandidate(device, surface_, candidate) && candidate.score > best.score) {
+        if (inspectCandidate(device, surface_, surface_maintenance1_enabled_, candidate) &&
+            candidate.score > best.score) {
             best = std::move(candidate);
         }
     }
@@ -368,6 +396,7 @@ bool VulkanContext::selectPhysicalDevice(std::string& error) {
     surface_capabilities_ = best.surface_capabilities;
     surface_formats_ = std::move(best.surface_formats);
     present_modes_ = std::move(best.present_modes);
+    swapchain_maintenance1_supported_ = best.supports_swapchain_maintenance1;
     return true;
 }
 
@@ -391,15 +420,23 @@ bool VulkanContext::createLogicalDevice(std::string& error) {
         queue_create_infos.push_back(present_queue_info);
     }
 
-    const char* device_extensions[] = {VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    std::vector<const char*> device_extensions{VK_KHR_SWAPCHAIN_EXTENSION_NAME};
+    VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT maintenance_features{};
+    if (swapchain_maintenance1_supported_) {
+        maintenance_features.sType =
+            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_EXT;
+        maintenance_features.swapchainMaintenance1 = VK_TRUE;
+        device_extensions.push_back(VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME);
+    }
     VkPhysicalDeviceFeatures enabled_features{};
 
     VkDeviceCreateInfo create_info{};
     create_info.sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO;
+    create_info.pNext = swapchain_maintenance1_supported_ ? &maintenance_features : nullptr;
     create_info.queueCreateInfoCount = static_cast<std::uint32_t>(queue_create_infos.size());
     create_info.pQueueCreateInfos = queue_create_infos.data();
-    create_info.enabledExtensionCount = 1;
-    create_info.ppEnabledExtensionNames = device_extensions;
+    create_info.enabledExtensionCount = static_cast<std::uint32_t>(device_extensions.size());
+    create_info.ppEnabledExtensionNames = device_extensions.data();
     create_info.pEnabledFeatures = &enabled_features;
 
     const VkResult result = vkCreateDevice(physical_device_, &create_info, nullptr, &device_);
@@ -413,6 +450,12 @@ bool VulkanContext::createLogicalDevice(std::string& error) {
     if (graphics_queue_ == VK_NULL_HANDLE || present_queue_ == VK_NULL_HANDLE) {
         error = "vkGetDeviceQueue returned a null graphics or present queue.";
         return false;
+    }
+    swapchain_maintenance1_enabled_ = swapchain_maintenance1_supported_;
+    if (swapchain_maintenance1_enabled_) {
+        std::cout << "[Vulkan][INFO] VK_EXT_swapchain_maintenance1 present fences enabled.\n";
+    } else {
+        std::cout << "[Vulkan][INFO] VK_EXT_swapchain_maintenance1 unavailable; using image reacquire synchronization.\n";
     }
     return true;
 }
@@ -462,6 +505,9 @@ void VulkanContext::shutdown() noexcept {
     present_modes_.clear();
     validation_enabled_ = false;
     debug_utils_enabled_ = false;
+    surface_maintenance1_enabled_ = false;
+    swapchain_maintenance1_supported_ = false;
+    swapchain_maintenance1_enabled_ = false;
 }
 
 }  // namespace gargantua::graphics

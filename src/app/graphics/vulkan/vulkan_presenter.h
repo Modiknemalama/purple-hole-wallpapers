@@ -52,6 +52,9 @@ class VulkanPresenter {
     bool createRenderPass(std::string& error);
     bool createFramebuffers(std::string& error);
     bool createPresentSemaphores(std::string& error);
+    bool createPresentFences(std::string& error);
+    bool waitForPresentFence(std::uint32_t image_index, std::string& error);
+    bool waitForAllPresentFences(std::string& error);
     bool recordClear(VkCommandBuffer command_buffer, std::uint32_t image_index,
                      std::string& error);
     void destroySwapchainDependents() noexcept;
@@ -69,6 +72,8 @@ class VulkanPresenter {
     std::vector<VkFramebuffer> framebuffers_;
     // Present wait semaphores follow swapchain image indices, not frame-slot indices.
     std::vector<VkSemaphore> render_finished_;
+    std::vector<VkFence> present_fences_;
+    std::vector<std::uint8_t> present_fence_pending_;
     std::vector<VkFence> images_in_flight_;
     std::uint32_t current_frame_ = 0;
     std::uint64_t presented_frames_ = 0;

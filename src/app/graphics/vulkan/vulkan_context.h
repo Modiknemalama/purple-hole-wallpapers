@@ -38,6 +38,7 @@ class VulkanContext {
         return instance_ != VK_NULL_HANDLE && surface_ != VK_NULL_HANDLE && device_ != VK_NULL_HANDLE;
     }
     bool validationEnabled() const noexcept { return validation_enabled_; }
+    bool swapchainMaintenance1Enabled() const noexcept { return swapchain_maintenance1_enabled_; }
     std::uint64_t validationErrorCount() const noexcept {
         return validation_error_count_.load(std::memory_order_relaxed);
     }
@@ -87,6 +88,9 @@ class VulkanContext {
 
     bool validation_enabled_ = false;
     bool debug_utils_enabled_ = false;
+    bool surface_maintenance1_enabled_ = false;
+    bool swapchain_maintenance1_supported_ = false;
+    bool swapchain_maintenance1_enabled_ = false;
     std::atomic<std::uint64_t> validation_error_count_{0};
     std::atomic<std::uint64_t> validation_warning_count_{0};
 };

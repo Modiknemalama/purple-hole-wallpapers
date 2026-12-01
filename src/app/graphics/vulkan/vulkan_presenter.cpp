@@ -260,6 +260,7 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
         error = "vkAcquireNextImageKHR returned an out-of-range swapchain image index.";
         return false;
     }
+    if (!waitForPresentFence(image_index, error)) return false;
 
     if (images_in_flight_[image_index] != VK_NULL_HANDLE &&
         images_in_flight_[image_index] != frame.in_flight) {
@@ -305,8 +306,20 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
         return false;
     }
 
+    VkSwapchainPresentFenceInfoEXT present_fence_info{};
+    if (context_->swapchainMaintenance1Enabled()) {
+        if (image_index >= present_fences_.size() || image_index >= present_fence_pending_.size()) {
+            error = "The acquired swapchain image has no associated present fence.";
+            return false;
+        }
+        present_fence_info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT;
+        present_fence_info.swapchainCount = 1;
+        present_fence_info.pFences = &present_fences_[image_index];
+    }
+
     VkPresentInfoKHR present{};
     present.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
+    present.pNext = context_->swapchainMaintenance1Enabled() ? &present_fence_info : nullptr;
     present.waitSemaphoreCount = 1;
     present.pWaitSemaphores = &render_finished_[image_index];
     present.swapchainCount = 1;
@@ -315,6 +328,15 @@ bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool&
     result = vkQueuePresentKHR(context_->presentQueue(), &present);
     const bool present_suboptimal = result == VK_SUBOPTIMAL_KHR;
     const bool present_out_of_date = result == VK_ERROR_OUT_OF_DATE_KHR;
+    const bool present_request_enqueued =
+        result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR ||
+        result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_ERROR_SURFACE_LOST_KHR ||
+        result == VK_ERROR_FULL_SCREEN_EXCLUSIVE_MODE_LOST_EXT;
+    if (context_->swapchainMaintenance1Enabled() && present_request_enqueued) {
+        // The present fence signals after the presentation engine has released its references
+        // to the present resources and consumed/reset the binary wait semaphore payload.
+        present_fence_pending_[image_index] = 1;
+    }
 
     current_frame_ = (current_frame_ + 1U) % kFramesInFlight;
 
@@ -421,15 +443,15 @@ bool VulkanPresenter::recreateSwapchain(std::uint32_t width, std::uint32_t heigh
               << " swapchain (" << resize_reason_ << ") for "
               << new_extent.width << 'x' << new_extent.height << ".\n";
 
-    // This is a rare resize/shutdown path, not part of the steady-state frame loop.
-    // Present-wait semaphores are per swapchain image and are never recycled by frame index.
-    // A future VK_EXT_swapchain_maintenance1 path can replace this Vulkan 1.2 idle fallback
-    // with explicit present fences where the device exposes that feature.
+    // This is a rare resize path, not part of the steady-state frame loop. Device idle
+    // retires graphics submissions; present fences separately retire presentation-engine
+    // references to wait semaphores and the old swapchain.
     VkResult result = vkDeviceWaitIdle(context_->device());
     if (result != VK_SUCCESS) {
         error = vkResultText("vkDeviceWaitIdle(before swapchain recreation)", result);
         return false;
     }
+    if (!waitForAllPresentFences(error)) return false;
 
     VkSwapchainKHR replacement = VK_NULL_HANDLE;
     result = vkCreateSwapchainKHR(context_->device(), &create_info, nullptr, &replacement);
@@ -486,7 +508,8 @@ bool VulkanPresenter::createSwapchainDependents(std::string& error) {
     swapchain_images_.resize(image_count);
 
     if (!createImageViews(error) || !createRenderPass(error) ||
-        !createFramebuffers(error) || !createPresentSemaphores(error)) {
+        !createFramebuffers(error) || !createPresentSemaphores(error) ||
+        !createPresentFences(error)) {
         return false;
     }
     images_in_flight_.assign(swapchain_images_.size(), VK_NULL_HANDLE);
@@ -619,6 +642,66 @@ bool VulkanPresenter::createPresentSemaphores(std::string& error) {
     return true;
 }
 
+bool VulkanPresenter::createPresentFences(std::string& error) {
+    if (!context_->swapchainMaintenance1Enabled()) return true;
+
+    VkFenceCreateInfo fence_info{};
+    fence_info.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    present_fences_.reserve(swapchain_images_.size());
+    present_fence_pending_.reserve(swapchain_images_.size());
+    for (std::size_t i = 0; i < swapchain_images_.size(); ++i) {
+        VkFence fence = VK_NULL_HANDLE;
+        const VkResult result = vkCreateFence(context_->device(), &fence_info, nullptr, &fence);
+        if (result != VK_SUCCESS) {
+            error = vkResultText("vkCreateFence(presentFence)", result);
+            return false;
+        }
+        present_fences_.push_back(fence);
+        present_fence_pending_.push_back(0);
+    }
+    return true;
+}
+
+bool VulkanPresenter::waitForPresentFence(std::uint32_t image_index, std::string& error) {
+    if (!context_->swapchainMaintenance1Enabled()) return true;
+    if (image_index >= present_fences_.size() || image_index >= present_fence_pending_.size()) {
+        error = "Cannot wait for a present fence outside the swapchain image range.";
+        return false;
+    }
+    if (present_fence_pending_[image_index] == 0) return true;
+
+    const VkFence fence = present_fences_[image_index];
+    VkResult result = vkWaitForFences(context_->device(), 1, &fence, VK_TRUE,
+                                      std::numeric_limits<std::uint64_t>::max());
+    if (result != VK_SUCCESS) {
+        error = vkResultText("vkWaitForFences(presentFence)", result);
+        return false;
+    }
+    result = vkResetFences(context_->device(), 1, &fence);
+    if (result != VK_SUCCESS) {
+        error = vkResultText("vkResetFences(presentFence)", result);
+        return false;
+    }
+    present_fence_pending_[image_index] = 0;
+    return true;
+}
+
+bool VulkanPresenter::waitForAllPresentFences(std::string& error) {
+    if (!context_->swapchainMaintenance1Enabled()) return true;
+    for (std::size_t i = 0; i < present_fences_.size(); ++i) {
+        if (i >= present_fence_pending_.size() || present_fence_pending_[i] == 0) continue;
+        const VkFence fence = present_fences_[i];
+        const VkResult result = vkWaitForFences(context_->device(), 1, &fence, VK_TRUE,
+                                                std::numeric_limits<std::uint64_t>::max());
+        if (result != VK_SUCCESS) {
+            error = vkResultText("vkWaitForFences(presentFence during swapchain retirement)", result);
+            return false;
+        }
+        present_fence_pending_[i] = 0;
+    }
+    return true;
+}
+
 bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t image_index,
                                   std::string& error) {
     VkCommandBufferBeginInfo begin_info{};
@@ -684,6 +767,13 @@ void VulkanPresenter::destroySwapchainDependents() noexcept {
         }
     }
     render_finished_.clear();
+
+    for (VkFence fence : present_fences_) {
+        if (fence != VK_NULL_HANDLE) vkDestroyFence(context_->device(), fence, nullptr);
+    }
+    present_fences_.clear();
+    present_fence_pending_.clear();
+
     swapchain_images_.clear();
     images_in_flight_.clear();
     surface_format_ = VK_FORMAT_UNDEFINED;
@@ -712,8 +802,17 @@ void VulkanPresenter::destroyFrameResources() noexcept {
 
 void VulkanPresenter::shutdown() noexcept {
     if (context_ != nullptr && context_->device() != VK_NULL_HANDLE) {
-        // Shutdown and swapchain retirement are the only blocking idle paths.
-        (void)vkDeviceWaitIdle(context_->device());
+        // Shutdown waits for both graphics submissions and explicit WSI present fences.
+        const VkResult idle_result = vkDeviceWaitIdle(context_->device());
+        if (idle_result == VK_SUCCESS) {
+            std::string present_wait_error;
+            if (!waitForAllPresentFences(present_wait_error)) {
+                std::cerr << "[Vulkan][ERROR] " << present_wait_error << '\\n';
+            }
+        } else {
+            std::cerr << "[Vulkan][ERROR] "
+                      << vkResultText("vkDeviceWaitIdle during presenter shutdown", idle_result) << '\\n';
+        }
         destroySwapchainDependents();
         if (swapchain_ != VK_NULL_HANDLE) {
             vkDestroySwapchainKHR(context_->device(), swapchain_, nullptr);
