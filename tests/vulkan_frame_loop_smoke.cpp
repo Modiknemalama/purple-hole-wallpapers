@@ -163,7 +163,7 @@ int main(int argc, char** argv) {
 
     VulkanSceneDescriptors scene_descriptors;
     if (!scene_descriptors.initialize(vulkan, lut_textures, error)) {
-        std::cerr << "[FAIL] VulkanSceneDescriptors::initialize: " << error << '\\n';
+        std::cerr << "[FAIL] VulkanSceneDescriptors::initialize: " << error << '\n';
         scene_descriptors.shutdown();
         lut_textures.shutdown();
         vulkan.shutdown();
@@ -185,7 +185,7 @@ int main(int argc, char** argv) {
 
     for (std::uint32_t slot = 0; slot < VulkanSceneDescriptors::kFramesInFlight; ++slot) {
         if (!scene_descriptors.updateUniforms(slot, scene_uniforms, error)) {
-            std::cerr << "[FAIL] VulkanSceneDescriptors::updateUniforms: " << error << '\\n';
+            std::cerr << "[FAIL] VulkanSceneDescriptors::updateUniforms: " << error << '\n';
             scene_descriptors.shutdown();
             lut_textures.shutdown();
             vulkan.shutdown();
