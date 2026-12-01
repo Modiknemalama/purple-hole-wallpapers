@@ -48,7 +48,7 @@ Target architecture remains:
 - GLSL 450 is compiled to SPIR-V at build time; no runtime Slang.
 - No audio, no video, and no universal-engine features unless a retained scene callsite proves they are required.
 
-The native Vulkan LUT image owner on PR #5 checks image-format support and creates two 1D sampled textures (`R32_SFLOAT`, `R32G32B32A32_SFLOAT`) from already-validated CPU arrays. It is not yet attached to the main application's startup or descriptors and does not imply a production Scene Render shader exists.
+The native Vulkan LUT image owner on PR #5 checks image-format support and creates two 1D sampled textures (`R32_SFLOAT`, `R32G32B32A32_SFLOAT`) from already-validated CPU arrays. The upload passed on the target RX 5600 XT under Synchronization Validation. A fixed two-frame Scene Render descriptor owner is now added on the feature branch, but its latest CI/target-device validation and shader sampling are pending. None of these helpers are attached to the main application's startup.
 
 ## PR #1 scene/launcher reference
 
