@@ -204,6 +204,40 @@ void VulkanPresenter::notifyResize(const char* reason) noexcept {
     resize_reason_ = reason == nullptr ? "surface changed" : reason;
 }
 
+bool VulkanPresenter::setDiagnosticPipeline(
+    VkPipeline pipeline, VkPipelineLayout pipeline_layout,
+    const std::array<VkDescriptorSet, kFramesInFlight>& descriptor_sets,
+    std::string& error) {
+    error.clear();
+    if (!initialized_ || context_ == nullptr || render_pass_ == VK_NULL_HANDLE) {
+        error = "A diagnostic pipeline can only be attached to an initialized presenter.";
+        return false;
+    }
+    if (pipeline == VK_NULL_HANDLE || pipeline_layout == VK_NULL_HANDLE) {
+        error = "A diagnostic pipeline and pipeline layout must both be valid.";
+        return false;
+    }
+    for (VkDescriptorSet descriptor_set : descriptor_sets) {
+        if (descriptor_set == VK_NULL_HANDLE) {
+            error = "Every diagnostic frame slot must provide a valid descriptor set.";
+            return false;
+        }
+    }
+
+    diagnostic_pipeline_ = pipeline;
+    diagnostic_pipeline_layout_ = pipeline_layout;
+    diagnostic_descriptor_sets_ = descriptor_sets;
+    diagnostic_pipeline_format_ = surface_format_;
+    return true;
+}
+
+void VulkanPresenter::clearDiagnosticPipeline() noexcept {
+    diagnostic_pipeline_ = VK_NULL_HANDLE;
+    diagnostic_pipeline_layout_ = VK_NULL_HANDLE;
+    diagnostic_descriptor_sets_ = {};
+    diagnostic_pipeline_format_ = VK_FORMAT_UNDEFINED;
+}
+
 bool VulkanPresenter::drawFrame(std::uint32_t width, std::uint32_t height, bool& presented,
                                 std::string& error) {
     error.clear();
@@ -704,6 +738,12 @@ bool VulkanPresenter::waitForAllPresentFences(std::string& error) {
 
 bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t image_index,
                                   std::string& error) {
+    if (diagnostic_pipeline_ != VK_NULL_HANDLE &&
+        diagnostic_pipeline_format_ != surface_format_) {
+        error = "The diagnostic pipeline is incompatible with the recreated swapchain format.";
+        return false;
+    }
+
     VkCommandBufferBeginInfo begin_info{};
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
@@ -729,6 +769,23 @@ bool VulkanPresenter::recordClear(VkCommandBuffer command_buffer, std::uint32_t 
     render_begin.pClearValues = &clear;
 
     vkCmdBeginRenderPass(command_buffer, &render_begin, VK_SUBPASS_CONTENTS_INLINE);
+    if (diagnostic_pipeline_ != VK_NULL_HANDLE) {
+        const VkViewport viewport{
+            0.0F, 0.0F, static_cast<float>(extent_.width),
+            static_cast<float>(extent_.height), 0.0F, 1.0F
+        };
+        const VkRect2D scissor{{0, 0}, extent_};
+        const VkDescriptorSet descriptor_set = diagnostic_descriptor_sets_[current_frame_];
+
+        vkCmdBindPipeline(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                          diagnostic_pipeline_);
+        vkCmdBindDescriptorSets(command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+                                diagnostic_pipeline_layout_, 0, 1, &descriptor_set,
+                                0, nullptr);
+        vkCmdSetViewport(command_buffer, 0, 1, &viewport);
+        vkCmdSetScissor(command_buffer, 0, 1, &scissor);
+        vkCmdDraw(command_buffer, 3, 1, 0, 0);
+    }
     vkCmdEndRenderPass(command_buffer);
 
     result = vkEndCommandBuffer(command_buffer);
@@ -821,6 +878,7 @@ void VulkanPresenter::shutdown() noexcept {
         destroyFrameResources();
     }
 
+    clearDiagnosticPipeline();
     context_ = nullptr;
     current_frame_ = 0;
     presented_frames_ = 0;
