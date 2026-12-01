@@ -27,8 +27,9 @@ class VulkanSceneRenderTargets {
     VulkanSceneRenderTargets(VulkanSceneRenderTargets&&) = delete;
     VulkanSceneRenderTargets& operator=(VulkanSceneRenderTargets&&) = delete;
 
-    // output_extent is the drawable/swapchain extent. The Scene Render extent
-    // is rounded to the nearest pixel at 55% on each axis (1920x1080 -> 1056x594).
+    // output_extent is the drawable/swapchain extent. Scale each axis to 55%,
+    // round to the nearest pixel, then round odd results upward to an even value
+    // (1920x1080 -> 1056x594). A single-pixel output remains 1x1.
     bool initialize(VulkanContext& context, VkExtent2D output_extent,
                     std::string& error);
 
