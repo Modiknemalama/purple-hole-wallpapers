@@ -56,3 +56,5 @@ jobs:
         run: bash tools/test_vulkan_present.sh
       - name: Compile native Vulkan continuous frame-loop smoke test
         run: bash tools/test_vulkan_frame_loop.sh
+      - name: Compile Vulkan Scene Render LUT sampling probe
+        run: bash tools/test_vulkan_scene_probe.sh
