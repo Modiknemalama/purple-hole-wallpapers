@@ -1,6 +1,6 @@
 # Legacy scene visual audit and analytic replacement
 
-Status: source-level audit against `work/native-lut-binary-loader` at review head `fe5a0370760cce836e2a1369624441496dafd1e9` (2026-12-01). This is a shader/material/SceneScript review, not a screenshot A/B or a claim of visual parity.
+Status: initial source audit at `fe5a0370760cce836e2a1369624441496dafd1e9`, with a follow-up background-direction source fix on `work/native-lut-binary-loader` through `bacea1351b266ecc1933b470e50d48daccb1650e` (2026-12-01). This remains a source-level review, not a screenshot A/B or a claim of visual parity.
 
 ## Executive conclusion
 
@@ -34,7 +34,7 @@ The old fragment shader starts with camera position `p` and ray direction `v`, d
 
 That is a deterministic numerical ray/ODE integration, not Monte Carlo path tracing: there are no stochastic bounce paths, BRDF samples or multi-bounce light transport. The cost comes from doing many sequential position/velocity updates per pixel, with additional procedural-media work inside the loop.
 
-The legacy path bends the background too: after the integration it uses the final direction `normalize(v)` for the starfield and nebula lookup. The analytic diagnostic shader currently does **not** yet match that behavior; it computes `outgoingDirection` but samples its background with the original `rayDirection`. Background remapping is therefore a real outstanding correctness/visual task, not a cosmetic optional improvement.
+The legacy path bends the background too: after the integration it uses the final direction `normalize(v)` for the starfield and nebula lookup. The analytic shader now matches the direction-selection rule at source level: `gargSelectBackgroundDirection()` chooses `outgoingDirection` for a lensed ray and preserves `rayDirection` for a direct ray. The current background artwork is still only a simplified procedural placeholder, not the legacy multi-scale starfield; the default legacy nebula is disabled. Target-GPU orientation and visual A/B remain outstanding.
 
 ### Disk, thickness and overlays
 
@@ -144,7 +144,7 @@ The same transmittance is carried through all annulus intervals and both legs of
 |---|---|---|
 | Lensing | GARG1DLT generation/reader/upload, impact parameter and broken-ray call site | Direction/sign regressions, far-side/capture validation, assess approximation against image references |
 | Smooth disk core | GARG1DMT profile, radial material sampling, annulus intervals, bounded Gaussian quadrature, Beer–Lambert transfer | GPU-vs-CPU adversarial-ray error budget and target-GPU visual A/B |
-| Background | Diagnostic placeholder star/cloud field | Port the desired legacy starfield/detail and sample it using the bent outgoing direction; verify orientation |
+| Background | Diagnostic placeholder star/cloud field; bent-direction selection is wired for lensed rays and incoming-direction fallback for direct rays | Verify orientation and parallax on the target GPU; then selectively port the active legacy starfield details (nebula is disabled in the default preset) |
 | Ring/shadow | Analytic impact-space ring accent and critical capture cutoff | Match apparent shadow diameter/edge and ring width to the legacy composition |
 | Turbulence/filaments | Radially averaged core only | Restore selected animated swirl highlights as sparse surface overlays, not volume raymarch samples |
 | Arcs/meteors/embers/dust | Not fully represented in diagnostic analytic Scene | Reintroduce only active/desired layers with bounded analytic or screen-space evaluation |
@@ -155,7 +155,7 @@ The same transmittance is carried through all annulus intervals and both legs of
 
 ## 4. Recommended port order
 
-1. Fix and regression-test background direction mapping first. A bent disk with an unbent starfield will look visibly inconsistent.
+1. The source-level background direction fix and regression checks are now in place. Verify the bent background on the target GPU with fixed camera/phase captures and direction-coded/starfield patterns before accepting the coordinate mapping.
 2. Establish deterministic SceneState and a fixed camera/phase profile. Verify the capture boundary, far-side disk intervals and broad shadow/ring composition.
 3. Complete the smooth analytic core A/B against the legacy shader. Do not require per-frame equality for details that are intentionally averaged into the LUT.
 4. Add selected details as independent overlays: arcs, cyan filaments/highlights, meteors, sparse embers and subtle dust. Preserve the current material's enabled/disabled states rather than porting every dormant branch.
@@ -174,6 +174,6 @@ The same transmittance is carried through all annulus intervals and both legs of
 
 ## Source and verification notes
 
-Reviewed source at `work/native-lut-binary-loader`; source inspection only. No shader/source code was changed by this audit. No build, test, capture or new benchmark was run for this documentation change.
+The initial audit itself was source inspection only. A subsequent source patch added `gargSelectBackgroundDirection()` and changed `scene_analytic.frag` to sample the selected bent direction. A Python regression module and CI compile step for the production Scene shader were added with that patch. No build, test, capture or new benchmark has yet been confirmed for the updated head.
 
 Performance evidence already recorded in [Vulkan benchmark results](VULKAN_BENCHMARKS.md) is diagnostic-only: it measures the analytic probe and Post workloads, not a legacy-vs-analytic visual or performance A/B. The main executable is still on the upstream Sokol App/GFX + runtime Slang path, and the diagnostic native Vulkan presenter is not yet attached to the main application lifecycle.
