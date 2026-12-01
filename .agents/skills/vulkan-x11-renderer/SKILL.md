@@ -87,7 +87,7 @@ Destroy resources in reverse dependency order. Wait for in-flight work before de
 - The presenter remains a clear-only swapchain stage; it is not the production Scene Render/Post renderer.
 - Separate owners now exist for LUT images, Scene Render descriptors/UBOs, the diagnostic sampling pipeline, and initial per-frame HDR Scene Render targets.
 - Target-GPU LUT upload, descriptor setup and diagnostic fragment sampling have passed on the RX 5600 XT with Synchronization Validation (608 frames, 0 validation errors/warnings). The diagnostic shader still does not render the disk annulus or the wallpaper.
-- `VulkanSceneRenderTargets` has been added with two RGBA16F images/views/framebuffers at 55% even-rounded extent and a Scene Render render pass ending in `SHADER_READ_ONLY_OPTIMAL`. Its new CI/runtime smoke is pending; do not describe the HDR target owner as target-tested yet.
+- `VulkanSceneRenderTargets` has been added with two RGBA16F images/views/framebuffers at 55% even-rounded extent and a Scene Render render pass ending in `SHADER_READ_ONLY_OPTIMAL`. CI run [#109](https://github.com/Modiknemalama/purple-hole-wallpapers/actions/runs/46646298788) passed its compile and extent tests. Target-device image creation/render-pass execution remains pending.
 - The extension-specific swapchain resize path with present fences remains a separate WSI gap. It should be closed before full application integration; it does not prevent isolated offscreen target development.
 
 ### Analytic Scene Render reference
