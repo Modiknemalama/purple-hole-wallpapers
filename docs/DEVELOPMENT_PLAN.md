@@ -30,6 +30,17 @@
 5. Main executable по-прежнему Sokol App/GFX + runtime Slang; complete main-target build/run CI отсутствует.
 6. Sokol/Slang/audio и лишние generic upstream subsystems не удалялись; dependency/callgraph audit остаётся предварительным.
 
+### Legacy scene visual audit — 2026-12-01
+
+Detailed source-to-target comparison: [docs/LEGACY_SCENE_VISUAL_AUDIT.md](LEGACY_SCENE_VISUAL_AUDIT.md).
+
+Key findings:
+- The legacy fragment shader is a deterministic variable-step ray/ODE integrator, not stochastic path tracing. Its current preset uses 80 iterations.
+- Legacy `uThick=0.01` does not enter the old volume branch (`uThick > 0.01`); the active disk base is sampled at plane crossings. Do not revive the old thickness march.
+- The replacement uses offline GARG1DLT deflection data, a two-segment broken-ray approximation, analytic annulus intersections, bounded Gaussian-coordinate quadrature, a radial GARG1DMT material profile and ordered Beer–Lambert transfer.
+- The averaged material LUT preserves the smooth radial core, not the instantaneous azimuthal turbulence. Active arcs, meteors, cyan accents, dust/embers, starfield and enabled Post effects still need selective restoration/A-B review.
+- The analytic diagnostic background currently samples the original camera ray instead of the bent outgoing direction. Fix this before visual acceptance.
+
 ### Следующий порядок работ
 1. Исправить background remapping и добавить orientation/sign regression tests.
 2. Выполнить GPU/CPU numerical comparison по фиксированному ray corpus.
